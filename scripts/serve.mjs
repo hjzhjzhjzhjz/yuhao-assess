@@ -70,7 +70,7 @@ export async function 啟動服務({ 端口 = 4173, quiet = false } = {}) {
 
 // 直接執行時啟動（preview / e2e）
 if (import.meta.main) {
-  const 端口 = Number(process.argv[2] || process.env.PORT || 4173)
+  const 端口 = Number(process.argv[2] || Bun.env.PORT || 4173)
   const 服務 = await 啟動服務({ 端口 })
   const 關閉 = () => {
     服務.stop()

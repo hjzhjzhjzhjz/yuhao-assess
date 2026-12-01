@@ -2,39 +2,33 @@
  * 方案配置加載模塊
  *
  * 負責：
- * - 解析 JSONC 格式（JSON with Comments），使用 jsonc-parser 庫
+ * - 解析 JSONC 格式（JSON with Comments），使用 Bun 内置的 Bun.JSONC.parse
  * - 加載並驗證方案配置文件
  * - 生成默認方案配置模板（JSONC 格式，含註釋）
  * - 提取碼表元數據（含默認值填充）
  */
 
-import { parse as jsoncParse, type ParseError } from 'jsonc-parser'
 import type { 方案碼表元數據介面, 方案配置介面 } from '../types/scheme'
 
 /**
  * 解析 JSONC 文本（JSON with Comments）
- * 使用 jsonc-parser 庫，支持 // 單行註釋、塊註釋及尾隨逗號。
+ * 使用 Bun 内置的 Bun.JSONC.parse，原生支持 // 單行註釋、塊註釋及尾隨逗號
+ * （實測默認即容忍尾隨逗號，無需額外選項），省去 jsonc-parser 依賴。
  *
  * @param text - JSONC 格式的文本
  * @returns 解析後的 JavaScript 值
  * @throws 當文本包含解析錯誤時抛出包含錯誤詳情的 Error
  */
 export function parseJsonc(text: string): unknown {
-  const errors: ParseError[] = []
-  const result = jsoncParse(text, errors, {
-    allowTrailingComma: true,
-    allowEmptyContent: false,
-    disallowComments: false,
-  })
-
-  if (errors.length > 0) {
-    const details = errors
-      .map(e => `offset ${e.offset}, length ${e.length}, code ${e.error}`)
-      .join('; ')
-    throw new Error('JSONC 解析錯誤：' + details)
+  try {
+    return Bun.JSONC.parse(text)
+  } catch (err: unknown) {
+    // Bun.JSONC.parse 抛 SyntaxError（message 形如 "JSONC Parse error: ..."）
+    // 這裏只取乾淨的錯誤描述，保留原本的中文前綴與 cause，不暴露底層英文堆棧
+    const 詳情 =
+      err instanceof Error ? err.message.replace(/^JSONC Parse error:\s*/, '') : String(err)
+    throw new Error('JSONC 解析錯誤：' + 詳情, { cause: err })
   }
-
-  return result
 }
 
 /**

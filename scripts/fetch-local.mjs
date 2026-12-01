@@ -16,7 +16,7 @@ async function getEnabledSchemes() {
     return []
   }
   try {
-    const 設定 = JSON.parse(await Bun.file(設定路徑).text())
+    const 設定 = await Bun.file(設定路徑).json()
     return 設定.schemes
       .filter(方案 => 方案.enabled)
       .map(方案 => `${方案.key}.json`)

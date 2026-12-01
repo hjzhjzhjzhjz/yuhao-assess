@@ -48,9 +48,7 @@ export async function readJsonFile<T>(filePath: string): Promise<T> {
     const fileName = filePath.split('/').pop() ?? filePath
     throw new Error('[錯誤] 數據文件缺失：' + fileName + '\n請運行 bun run fetch 下載數據文件')
   }
-  const text = await 文件.text()
-
-  const parsed = JSON.parse(text) as T
+  const parsed = (await 文件.json()) as T
   memoryCache.set(filePath, parsed)
   return parsed
 }

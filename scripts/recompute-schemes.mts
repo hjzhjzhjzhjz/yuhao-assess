@@ -125,15 +125,16 @@ async function 取得碼表文本(
 }
 
 /** 計算碼表哈希（與 ProcessTablePage 的算法保持一致） */
-async function 計算碼表哈希(原始碼表: Map<number, [string, string, number]>): Promise<string> {
+function 計算碼表哈希(原始碼表: Map<number, [string, string, number]>): string {
   const 排序數據 = Array.from(原始碼表.entries())
     .sort((a, b) => a[0] - b[0])
     .map(([, [字符, 編碼]]) => `${字符}\t${編碼}`)
     .join('\n')
-  const 哈希緩衝 = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(排序數據))
-  return Array.from(new Uint8Array(哈希緩衝))
-    .map(b => b.toString(16).padStart(2, '0'))
-    .join('')
+  // Bun.CryptoHasher 是標準 SHA-256，輸出與 crypto.subtle.digest 逐字節一致，
+  // 但為同步 API，可省去 TextEncoder 與手寫 hex 轉換（不能用 Bun.hash，那不是 SHA-256）。
+  const 哈希 = new Bun.CryptoHasher('sha256')
+  哈希.update(排序數據)
+  return 哈希.digest().toString('hex')
 }
 
 /** 各分析塊自己帶的時間戳字段，比對時一律忽略 */
@@ -141,15 +142,16 @@ const 時間戳字段 = new Set(['更新時間', '計算時間'])
 
 /** 剥掉時間戳之後深比一份結果；用來判斷「這一塊到底變了没有」 */
 function 内容相同(甲: unknown, 乙: unknown): boolean {
-  return JSON.stringify(去時間戳(甲)) === JSON.stringify(去時間戳(乙))
+  // Bun.deepEquals 按键与值递归比较、与鍵順序無關，
+  // 比 JSON.stringify 更稳（後者會因字段順序不同而誤判爲「變了」），也免去鍵名排序
+  return Bun.deepEquals(去時間戳(甲), 去時間戳(乙))
 }
 
 function 去時間戳(值: unknown): unknown {
   if (Array.isArray(值)) return 值.map(去時間戳)
   if (值 && typeof 值 === 'object') {
-    // 鍵名排序，免得字段順序不同被當成内容不同
     const 出: Record<string, unknown> = {}
-    for (const k of Object.keys(值 as Record<string, unknown>).sort()) {
+    for (const k of Object.keys(值 as Record<string, unknown>)) {
       if (時間戳字段.has(k)) continue
       出[k] = 去時間戳((值 as Record<string, unknown>)[k])
     }
@@ -208,7 +210,7 @@ async function main() {
     }
 
     try {
-      const 配置 = JSON.parse(await Bun.file(方案路徑).text())
+      const 配置 = await Bun.file(方案路徑).json()
       const 碼表元數據 = 配置.碼表元數據 ?? {}
       const 選重鍵表 = 配置.方案參數?.選重鍵表 ?? 默認選重鍵表
 
@@ -279,7 +281,7 @@ async function main() {
         // 在前端被靜靜濾掉，下拉選單裏根本不出現（2026-10-06 魔靈與瀟明就是這樣）。
         分隔符: 碼表元數據.分隔符 ?? '空格',
         第一列類型: 碼表元數據.第一列類型 ?? '字符',
-        哈希值: await 計算碼表哈希(rawCodeTable),
+        哈希值: 計算碼表哈希(rawCodeTable),
         總字符數: 處理結果.全碼表.size,
       }
       if (!内容相同(配置.碼表元數據, 新碼表元數據)) 有變 = true

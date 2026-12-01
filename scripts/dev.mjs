@@ -20,8 +20,8 @@ const 源碼目錄 = path.join(根目錄, 'src')
 const 公眾目錄 = path.join(根目錄, 'public')
 const 首頁路徑 = path.join(根目錄, 'index.html')
 const 產物目錄 = path.join(根目錄, 'dist')
-const 端口 = Number(process.env.PORT || 3000)
-const 基座 = process.env.BASE_PATH || '/'
+const 端口 = Number(Bun.env.PORT || 3000)
+const 基座 = Bun.env.BASE_PATH || '/'
 
 // ─── 監控文件 mtime（輪詢，跨平台穩定）───────────────────────────────────────
 const 監控後綴 = new Set(['.ts', '.tsx', '.css', '.json', '.html'])
@@ -79,14 +79,12 @@ const 刷新腳本 = `<script>
 </script>`
 
 // ─── 啟動服務（帶 SSE 與刷新注入）────────────────────────────────────────────
+// SSE 端點用 Bun.serve 的 routes 聲明式註冊，從靜態文件的 fetch 分支裏拆出來
 const 服務 = Bun.serve({
   port: 端口,
-  async fetch(req) {
-    const url = new URL(req.url)
-
-    // SSE 端點：長連接，註冊客戶端
-    if (url.pathname === '/__dev_reload') {
-      return new Response(
+  routes: {
+    '/__dev_reload': (req) =>
+      new Response(
         new ReadableStream({
           start(控制) {
             客戶端.add(控制)
@@ -97,8 +95,10 @@ const 服務 = Bun.serve({
           },
         }),
         { headers: { 'Content-Type': 'text/event-stream', 'Cache-Control': 'no-cache', Connection: 'keep-alive' } }
-      )
-    }
+      ),
+  },
+  async fetch(req) {
+    const url = new URL(req.url)
 
     // 靜態文件（沿用 serve.mjs 的路徑解析邏輯）
     let 解碼後

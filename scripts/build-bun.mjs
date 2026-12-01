@@ -111,7 +111,7 @@ export async function 構建({ 基座 = '/', minify = true, quiet = false } = {}
 
 // 直接執行時構建（CI / package.json build）
 if (import.meta.main) {
-  const 基座 = process.env.BASE_PATH || '/'
+  const 基座 = Bun.env.BASE_PATH || '/'
   try {
     await 構建({ 基座, minify: true })
   } catch (錯誤) {

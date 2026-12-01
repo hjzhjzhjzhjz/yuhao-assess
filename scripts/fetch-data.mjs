@@ -27,8 +27,7 @@ const TEXT_FILES = ['texts/literature.txt']
 
 async function 取啓用方案() {
   try {
-    const 內容 = await Bun.file(path.join(根目錄, 'public/settings/builtin-schemes.json')).text()
-    const 設定 = JSON.parse(內容)
+    const 設定 = await Bun.file(path.join(根目錄, 'public/settings/builtin-schemes.json')).json()
     return 設定.schemes.filter(方案 => 方案.enabled).map(方案 => `schemes/${方案.key}.json`)
   } catch {
     console.warn('⚠️ 找不到 builtin-schemes.json，跳過方案文件')
