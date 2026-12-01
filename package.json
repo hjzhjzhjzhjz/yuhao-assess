@@ -10,12 +10,11 @@
     "fetch": "bun scripts/fetch-data.mjs",
     "fetchlocal": "bun scripts/fetch-local.mjs",
     "recompute": "bun scripts/recompute-schemes.mts",
-    "dev": "bun --bun vite",
+    "dev": "bun scripts/dev.mjs",
     "build": "bun scripts/typecheck.mjs && bun scripts/build-bun.mjs",
-    "build:vite": "bun scripts/typecheck.mjs && bun --bun vite build",
     "buildcf": "bun scripts/build-cf.mjs",
     "typecheck": "bun scripts/typecheck.mjs",
-    "preview": "bun --bun vite preview",
+    "preview": "bun scripts/serve.mjs",
     "lint": "biome check .",
     "format": "biome format --write .",
     "tc": "bun src/utils/normalize-traditional-chars.ts \"src/**/*.ts\" \"src/**/*.tsx\" \"docs/**/*.md\"",
@@ -46,13 +45,11 @@
     "@types/node": "^26.6.10",
     "@types/react": "^19.3.3",
     "@types/react-dom": "^19.3.0",
-    "@vitejs/plugin-react": "^6.3.0",
     "husky": "^9.1.7",
     "jsonc-parser": "^3.3.1",
     "lint-staged": "^17.6.2",
     "markdownlint-cli2": "^0.24.2",
     "playwright": "^1.65.1",
-    "typescript": "npm:@typescript/typescript6@^6.0.2",
-    "vite": "^8.3.8"
+    "typescript": "npm:@typescript/typescript6@^6.0.2"
   }
 }

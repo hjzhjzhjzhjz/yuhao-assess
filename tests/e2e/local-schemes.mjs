@@ -22,7 +22,7 @@ function 檢查(通過, 說的是, 附註 = '') {
   if (!通過) 失敗 += 1
 }
 
-/** 等 vite preview 起來 */
+/** 等靜態服務起來 */
 async function 等服務(毫秒 = 30000) {
   const 截止 = Date.now() + 毫秒
   while (Date.now() < 截止) {
@@ -36,17 +36,9 @@ async function 等服務(毫秒 = 30000) {
   return false
 }
 
-// 用 Bun.spawn 跑 vite 入口，不經 shell（避免跨平台轉義問題）
-const vite入口 = path.join(
-  import.meta.dir,
-  '..',
-  '..',
-  'node_modules',
-  'vite',
-  'bin',
-  'vite.js'
-)
-const 服務 = Bun.spawn([process.execPath, vite入口, 'preview', '--port', String(端口), '--strictPort'], {
+// 用 Bun.spawn 跑自建靜態服務器（scripts/serve.mjs），不經 shell
+const 服務腳本 = path.join(import.meta.dir, '..', '..', 'scripts', 'serve.mjs')
+const 服務 = Bun.spawn([process.execPath, 服務腳本, String(端口)], {
   stdout: 'ignore',
   stderr: 'ignore',
 })

@@ -30,7 +30,7 @@ jobs:
 
       - name: 建置（ Pages 子路徑 ）
         env:
-          VITE_BASE: /yuhao-assess/
+          BASE_PATH: /yuhao-assess/
         run: bun run build
 
       - name: SPA 路由回退

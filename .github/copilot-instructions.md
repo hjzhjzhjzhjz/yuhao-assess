@@ -200,12 +200,12 @@ src/
 **开发环境**：
 
 ```typescript
-// vite.config.ts
-resolve: {
-  alias: {
-    '@chinese-ime-metrics': resolve(__dirname, '../chinese-ime-metrics/src')
-  }
-}
+// scripts/build-bun.mjs（Bun.build 的 alias 配置）
+const 結果 = await Bun.build({
+  entrypoints: ['src/main.tsx'],
+  // ...
+  // Bun.build 目前無别名選項；開發期可用相對路徑或 tsconfig paths 對齊
+})
 ```
 
 **生产环境**（推荐 CDN 方式）：
@@ -217,7 +217,7 @@ export async function loadMetricsModule() {
   if (import.meta.env.DEV) {
     return await import('@chinese-ime-metrics')
   }
-  return await import(/* @vite-ignore */ `${CDN_BASE}/index.js`)
+  return await import(/* @bun-ignore */ `${CDN_BASE}/index.js`)
 }
 ```
 

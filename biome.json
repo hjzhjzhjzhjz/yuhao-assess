@@ -101,14 +101,7 @@
         "useGetterReturn": "error"
       }
     },
-    "includes": [
-      "**",
-      "!dist/**",
-      "!node_modules/**",
-      "!*.config.ts",
-      "!*.config.js",
-      "!vite.config.ts"
-    ]
+    "includes": ["**", "!dist/**", "!node_modules/**", "!*.config.ts", "!*.config.js"]
   },
   "javascript": {
     "formatter": {
