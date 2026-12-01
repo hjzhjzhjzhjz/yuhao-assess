@@ -6,6 +6,7 @@ import {
   Card,
   Modal,
   message,
+  Pagination,
   Select,
   Space,
   Spin,
@@ -43,6 +44,74 @@ const PageContainer = styled.div`
   }
 `
 
+/* 手機端鍵對明細卡片：替代窄屏難以閱讀的固定宽度表格 */
+const 手機鍵對卡片 = styled.div`
+  border: 1px solid var(--color-border-secondary, #ded8c8);
+  border-radius: 8px;
+  padding: 12px;
+  margin-bottom: 10px;
+  cursor: pointer;
+  background: var(--color-bg-primary, #fffdf8);
+  transition: box-shadow 0.2s;
+
+  &:active {
+    box-shadow: 0 2px 8px -1px rgba(28, 43, 45, 0.18);
+  }
+`
+
+const 手機卡片標題 = styled.div`
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 8px;
+`
+
+const 手機卡片指標 = styled.div`
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 16px;
+  font-size: 13px;
+  color: var(--color-text-secondary, rgba(28, 43, 45, 0.65));
+`
+
+const 手機卡片示例 = styled.div`
+  margin-top: 8px;
+  font-size: 13px;
+  line-height: 1.8;
+  word-break: break-all;
+  color: var(--color-text-secondary, rgba(28, 43, 45, 0.65));
+`
+
+/* 説明標籤：窄屏允許長文案換行，避免被卡片裁切（&& 提高特異性覆蓋 antd） */
+const 説明標籤 = styled(Tag)`
+  && {
+    white-space: normal;
+    height: auto;
+    max-width: 100%;
+    padding: 3px 8px;
+    line-height: 1.5;
+  }
+`
+
+/* 手機端卡片列表：僅窄屏顯示 */
+const 手機明細容器 = styled.div`
+  display: none;
+
+  @media (max-width: 767px) {
+    display: block;
+  }
+`
+
+/* 桌面端表格：僅寬屏顯示 */
+const 桌面明細容器 = styled.div`
+  display: block;
+
+  @media (max-width: 767px) {
+    display: none;
+  }
+`
+
 const 類別顏色: Record<差手感類別, string> = {
   大跨: '#c0543f',
   小跨: '#d48806',
@@ -71,6 +140,7 @@ const FingeringDiagnosisPage: React.FC = () => {
   const [錯誤信息, 設置錯誤信息] = useState<string | null>(null)
   const [碼類型, 設置碼類型] = useState<'全碼' | '簡碼'>('全碼')
   const [詳情鍵對, 設置詳情鍵對] = useState<手感鍵對明細 | null>(null)
+  const [手機頁碼, 設置手機頁碼] = useState(1)
   const 已初始化計算 = useRef(false)
 
   const 處理後碼表 = 碼表數據
@@ -103,6 +173,7 @@ const FingeringDiagnosisPage: React.FC = () => {
         更新時間: new Date().toISOString(),
       }
       設置診斷結果(新結果)
+      設置手機頁碼(1)
       message.success('字根手感診斷完成')
     } catch (錯誤) {
       設置錯誤信息(錯誤 instanceof Error ? 錯誤.message : '診斷失敗')
@@ -238,9 +309,9 @@ const FingeringDiagnosisPage: React.FC = () => {
               </p>
               <Space size={4} wrap>
                 {差手感類別列表.map(類別 => (
-                  <Tag key={類別} color={類別顏色[類別]}>
+                  <説明標籤 key={類別} color={類別顏色[類別]}>
                     {類別}（權重 {差手感權重[類別]}）— {差手感説明[類別]}
-                  </Tag>
+                  </説明標籤>
                 ))}
               </Space>
             </div>
@@ -294,7 +365,10 @@ const FingeringDiagnosisPage: React.FC = () => {
               extra={
                 <Select
                   value={碼類型}
-                  onChange={設置碼類型}
+                  onChange={值 => {
+                    設置碼類型(值)
+                    設置手機頁碼(1)
+                  }}
                   options={[
                     { value: '全碼', label: '全碼' },
                     { value: '簡碼', label: '簡碼' },
@@ -304,24 +378,65 @@ const FingeringDiagnosisPage: React.FC = () => {
                 />
               }
             >
-              <Table
-                columns={明細列定義}
-                dataSource={當前分項.鍵對明細}
-                rowKey="鍵對"
-                size="small"
-                bordered
-                scroll={{ x: 900 }}
-                pagination={{
-                  defaultPageSize: 20,
-                  pageSizeOptions: ['20', '50', '100'],
-                  showSizeChanger: true,
-                  showTotal: (總數, 範圍) => `第 ${範圍[0]}-${範圍[1]} 項，共 ${總數} 個鍵對`,
-                }}
-                onRow={記録 => ({
-                  onClick: () => 設置詳情鍵對(記録),
-                  style: { cursor: 'pointer' },
-                })}
-              />
+              {/* 手機端：卡片列表（CSS 控制僅窄屏顯示） */}
+              <手機明細容器>
+                {當前分項.鍵對明細.slice((手機頁碼 - 1) * 20, 手機頁碼 * 20).map((記録, 索引) => (
+                  <手機鍵對卡片 key={記録.鍵對} onClick={() => 設置詳情鍵對(記録)}>
+                    <手機卡片標題>
+                      <Space size={8}>
+                        <span style={{ color: '#999', fontSize: 12 }}>
+                          {(手機頁碼 - 1) * 20 + 索引 + 1}
+                        </span>
+                        <code style={{ fontSize: 17, fontWeight: 700 }}>{記録.鍵對}</code>
+                        <Space size={2} wrap>
+                          {記録.類別.map(類別 => (
+                            <Tag key={類別} color={類別顏色[類別]} style={{ marginInlineEnd: 0 }}>
+                              {類別}
+                            </Tag>
+                          ))}
+                        </Space>
+                      </Space>
+                      <strong style={{ color: '#c0543f' }}>{記録.影響分數.toFixed(2)}</strong>
+                    </手機卡片標題>
+                    <手機卡片指標>
+                      <span>頻率 {(記録.加權頻率 * 10000).toFixed(2)}‱</span>
+                      <span>字符數 {記録.出現字符數}</span>
+                    </手機卡片指標>
+                    <手機卡片示例>{記録.示例字符.slice(0, 12).join(' ') || '—'}</手機卡片示例>
+                  </手機鍵對卡片>
+                ))}
+                <Pagination
+                  current={手機頁碼}
+                  onChange={設置手機頁碼}
+                  pageSize={20}
+                  total={當前分項.鍵對明細.length}
+                  align="center"
+                  size="small"
+                  showSizeChanger={false}
+                />
+              </手機明細容器>
+
+              {/* 桌面端：完整表格（CSS 控制僅寬屏顯示） */}
+              <桌面明細容器>
+                <Table
+                  columns={明細列定義}
+                  dataSource={當前分項.鍵對明細}
+                  rowKey="鍵對"
+                  size="small"
+                  bordered
+                  scroll={{ x: 900 }}
+                  pagination={{
+                    defaultPageSize: 20,
+                    pageSizeOptions: ['20', '50', '100'],
+                    showSizeChanger: true,
+                    showTotal: (總數, 範圍) => `第 ${範圍[0]}-${範圍[1]} 項，共 ${總數} 個鍵對`,
+                  }}
+                  onRow={記録 => ({
+                    onClick: () => 設置詳情鍵對(記録),
+                    style: { cursor: 'pointer' },
+                  })}
+                />
+              </桌面明細容器>
             </Card>
           </>
         )}
@@ -342,7 +457,8 @@ const FingeringDiagnosisPage: React.FC = () => {
         title={詳情鍵對 ? `鍵對「${詳情鍵對.鍵對}」的示例字符` : '示例字符'}
         open={詳情鍵對 !== null}
         onCancel={() => 設置詳情鍵對(null)}
-        width={700}
+        width="90vw"
+        style={{ maxWidth: 700 }}
         footer={[
           <Button key="close" onClick={() => 設置詳情鍵對(null)}>
             關閉
