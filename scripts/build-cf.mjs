@@ -4,7 +4,7 @@
  *
  * 模擬 Cloudflare Pages 環境：
  * 1. 暫時移走 public/data/ 目録（模擬没有運行 bun run fetch 的情况）
- * 2. 跑型別檢查和 vite build（Bun.$ 執行 shell 命令）
+ * 2. 跑型別檢查和 Bun.build 構建（Bun.$ 執行 shell 命令）
  * 3. 恢復 public/data/ 目録
  *
  * 用途：在本地測試代碼能否在没有 public/data/ 的情况下構建成功
@@ -32,8 +32,8 @@ try {
   console.log('\n🔨 運行 TypeScript 型別檢查...')
   await Bun.$`${process.execPath} check --no-script`.cwd(rootDir).env({ NODE_ENV: 'production' })
 
-  console.log('\n📦 運行 Vite 構建...')
-  await Bun.$`${process.execPath} --bun vite build`
+  console.log('\n📦 運行 Bun.build 構建...')
+  await Bun.$`${process.execPath} scripts/build-bun.mjs`
     .cwd(rootDir)
     .env({ NODE_ENV: 'production' })
 
