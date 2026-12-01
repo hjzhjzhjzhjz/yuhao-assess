@@ -1,6 +1,4 @@
-import { existsSync, readFileSync, writeFileSync } from 'node:fs'
-import { glob } from 'node:fs/promises'
-import { resolve } from 'node:path'
+import path, { resolve } from 'node:path'
 
 /**
  * 字形映射表
@@ -169,12 +167,12 @@ function getCharMappings(): Map<string, string> {
 /**
  * 處理單個文件
  */
-function processFile(filePath: string, charMapping: Map<string, string>): ProcessResult {
-  if (!existsSync(filePath)) {
-    throw new Error(`文件不存在: ${filePath}`)
-  }
-
-  let content = readFileSync(filePath, 'utf-8')
+function processFile(
+  filePath: string,
+  charMapping: Map<string, string>,
+  原內容: string
+): ProcessResult & { 新內容: string } {
+  let content = 原內容
   let modified = false
   const replacements: ProcessResult['replacements'] = []
 
@@ -191,14 +189,11 @@ function processFile(filePath: string, charMapping: Map<string, string>): Proces
     }
   }
 
-  if (modified) {
-    writeFileSync(filePath, content, 'utf-8')
-  }
-
   return {
     filePath,
     modified,
     replacements,
+    新內容: content,
   }
 }
 
@@ -220,25 +215,33 @@ async function main(): Promise<void> {
   const patterns = process.argv.slice(2)
 
   if (patterns.length === 0) {
-    console.log('用法: node src/utils/normalize-traditional-chars.ts <文件1> <文件2> ...')
+    console.log('用法: bun src/utils/normalize-traditional-chars.ts <文件1> <文件2> ...')
     console.log('')
     console.log('功能: 將臺灣繁體字形統一轉換爲大陸通規字形')
     console.log('')
     console.log('示例:')
-    console.log('  node src/utils/normalize-traditional-chars.ts src/App.tsx')
-    console.log('  node src/utils/normalize-traditional-chars.ts docs/*.md')
-    console.log('  node src/utils/normalize-traditional-chars.ts "src/**/*.ts"')
+    console.log('  bun src/utils/normalize-traditional-chars.ts src/App.tsx')
+    console.log('  bun src/utils/normalize-traditional-chars.ts docs/*.md')
+    console.log('  bun src/utils/normalize-traditional-chars.ts "src/**/*.ts"')
     console.log('')
     console.log(`支持的映射: ${CHAR_MAPPINGS.length} 組字形轉換`)
     process.exit(0)
   }
 
-  // 用 Node 24 內建的 fs.glob 展開模式，不再依賴 fast-glob
-  const 匹配到的: string[] = []
-  for await (const 檔案 of glob(patterns)) {
-    if (!應排除(檔案)) 匹配到的.push(檔案)
+  // 用 Bun.Glob 展開每個模式（Bun 原生 glob），再去重。
+  // 絕對路徑（含 disc 符 / 開頭的 /）不適合交給 glob.scan，直接當單文件處理。
+  const 匹配集合 = new Set<string>()
+  for (const pattern of patterns) {
+    if (path.isAbsolute(pattern)) {
+      if ((await Bun.file(pattern).exists()) && !應排除(pattern)) 匹配集合.add(pattern)
+      continue
+    }
+    const glob = new Bun.Glob(pattern)
+    for await (const 檔案 of glob.scan({ dot: false, onlyFiles: true })) {
+      if (!應排除(檔案)) 匹配集合.add(檔案)
+    }
   }
-  const allFiles = 匹配到的
+  const allFiles = [...匹配集合]
 
   if (allFiles.length === 0) {
     console.log('⚠ 未找到匹配的文件')
@@ -251,15 +254,17 @@ async function main(): Promise<void> {
   console.log('')
 
   // 處理所有文件
-  const results: ProcessResult[] = []
   let totalModified = 0
 
   for (const file of allFiles) {
     try {
-      const result = processFile(file, charMapping)
-      results.push(result)
+      const 檔案 = Bun.file(file)
+      if (!(await 檔案.exists())) throw new Error(`文件不存在: ${file}`)
+      const 原內容 = await 檔案.text()
+      const result = processFile(file, charMapping, 原內容)
 
       if (result.modified) {
+        await Bun.write(file, result.新內容)
         totalModified++
         console.log(`✓ 字形統一: ${result.filePath}`)
         result.replacements.forEach(({ from, to, count }) => {

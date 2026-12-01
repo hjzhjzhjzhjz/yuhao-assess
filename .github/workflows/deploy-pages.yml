@@ -21,22 +21,17 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
-      - uses: pnpm/action-setup@9bbca1e9dc2902adb87e8780fe5c98796985a62d # v6.1.1
+      - uses: oven-sh/setup-bun@735343b667d3e6f658f44d0eca948eb6282f2b76 # v2.0.2
         with:
-          version: 12.23.0
-
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
-        with:
-          node-version-file: .nvmrc
-          cache: pnpm
+          bun-version: 1.4.5
 
       - name: 安裝依賴
-        run: pnpm install --frozen-lockfile
+        run: bun install --frozen-lockfile
 
       - name: 建置（ Pages 子路徑 ）
         env:
           VITE_BASE: /yuhao-assess/
-        run: pnpm exec vite build
+        run: bun run build
 
       - name: SPA 路由回退
         # GitHub Pages 對未知路徑返回 404.html；內容用 index.html 讓 React Router 接管

@@ -1,7 +1,7 @@
 /**
  * 數據加載工具
  *
- * 所有數據文件都通過 pnpm run fetch 下載到 public/data/
+ * 所有數據文件都通過 bun run fetch 下載到 public/data/
  * 運行時直接從本地 /data/ 加載（開發和生産環境統一）
  */
 

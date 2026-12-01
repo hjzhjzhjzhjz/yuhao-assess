@@ -7,10 +7,9 @@
  *
  * 用的是本機裝的 Chrome（`channel: 'chrome'`），不下載 playwright 自帶的瀏覽器。
  *
- *   pnpm test:e2e
+ *   bun test:e2e
  */
 
-import { spawn } from 'node:child_process'
 import path from 'node:path'
 import { chromium } from 'playwright'
 
@@ -37,10 +36,9 @@ async function 等服務(毫秒 = 30000) {
   return false
 }
 
-// 直接用 node 跑 vite 入口，不經 npx/shell：
-// Node 24 起 shell: true 帶參數會報 DEP0190，而且 shell 轉義在不同平台上各不相同
+// 用 Bun.spawn 跑 vite 入口，不經 shell（避免跨平台轉義問題）
 const vite入口 = path.join(
-  import.meta.dirname,
+  import.meta.dir,
   '..',
   '..',
   'node_modules',
@@ -48,11 +46,10 @@ const vite入口 = path.join(
   'bin',
   'vite.js'
 )
-const 服務 = spawn(
-  process.execPath,
-  [vite入口, 'preview', '--port', String(端口), '--strictPort'],
-  { stdio: 'ignore' }
-)
+const 服務 = Bun.spawn([process.execPath, vite入口, 'preview', '--port', String(端口), '--strictPort'], {
+  stdout: 'ignore',
+  stderr: 'ignore',
+})
 process.on('exit', () => {
   try {
     服務.kill()
@@ -62,7 +59,7 @@ process.on('exit', () => {
 })
 
 if (!(await 等服務())) {
-  console.error(`起不來 ${網址}——先 pnpm run build 再跑這一支`)
+  console.error(`起不來 ${網址}——先 bun run build 再跑這一支`)
   process.exit(1)
 }
 

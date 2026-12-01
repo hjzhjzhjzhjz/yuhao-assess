@@ -1,26 +1,24 @@
-#!/usr/bin/env node
+#!/usr/bin/env bun
 /**
  * Cloudflare Pages 構建模擬腳本
  *
  * 模擬 Cloudflare Pages 環境：
- * 1. 暫時移走 public/data/ 目録（模擬没有運行 pnpm fetch 的情况）
- * 2. 運行 tsc 和 vite build
+ * 1. 暫時移走 public/data/ 目録（模擬没有運行 bun run fetch 的情况）
+ * 2. 跑型別檢查和 vite build（Bun.$ 執行 shell 命令）
  * 3. 恢復 public/data/ 目録
  *
  * 用途：在本地測試代碼能否在没有 public/data/ 的情况下構建成功
  */
 
-import { execSync } from 'node:child_process'
 import { existsSync, renameSync, rmSync } from 'node:fs'
 import { join } from 'node:path'
 
-const rootDir = join(import.meta.dirname, '..')
+const rootDir = join(import.meta.dir, '..')
 const publicDataDir = join(rootDir, 'public/data')
 const backupDataDir = join(rootDir, 'public/data.backup')
 
 console.log('🚀 Cloudflare Pages 構建模擬開始...\n')
 
-// 檢查是否存在 public/data 目録
 const hasDataDir = existsSync(publicDataDir)
 if (hasDataDir) {
   console.log('📦 暫時移走 public/data/ -> public/data.backup/')
@@ -31,19 +29,13 @@ if (hasDataDir) {
 
 let buildSuccess
 try {
-  console.log('\n🔨 運行 TypeScript 編譯...')
-  execSync('pnpm tsc', {
-    cwd: rootDir,
-    stdio: 'inherit',
-    env: { ...process.env, NODE_ENV: 'production' },
-  })
+  console.log('\n🔨 運行 TypeScript 型別檢查...')
+  await Bun.$`${process.execPath} check --no-script`.cwd(rootDir).env({ NODE_ENV: 'production' })
 
   console.log('\n📦 運行 Vite 構建...')
-  execSync('pnpm vite build', {
-    cwd: rootDir,
-    stdio: 'inherit',
-    env: { ...process.env, NODE_ENV: 'production' },
-  })
+  await Bun.$`${process.execPath} --bun vite build`
+    .cwd(rootDir)
+    .env({ NODE_ENV: 'production' })
 
   buildSuccess = true
   console.log('\n✅ 構建成功！代碼可以在 Cloudflare Pages 環境中構建。')
@@ -51,16 +43,11 @@ try {
   console.error('\n❌ 構建失敗！請檢查錯誤信息。')
   buildSuccess = false
 } finally {
-  // 恢復 public/data 目録
   if (hasDataDir && existsSync(backupDataDir)) {
     console.log('\n🔄 恢復 public/data/ 目録...')
-
-    // 如果构建过程中创建了 public/data，先删除它
-    // （用 fs.rmSync 而非 rm -rf：Windows 上沒有 rm，原本這一步會直接失敗）
     if (existsSync(publicDataDir)) {
       rmSync(publicDataDir, { recursive: true, force: true })
     }
-
     renameSync(backupDataDir, publicDataDir)
     console.log('✅ public/data/ 已恢復')
   }

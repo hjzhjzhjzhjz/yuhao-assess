@@ -24,7 +24,7 @@ export interface CliArgs {
  * @throws 當必填參數缺失或參數值無效時抛出錯誤
  */
 export function parseArgs(argv: string[]): CliArgs {
-  // argv[0] 是 node/tsx 可執行文件路徑，argv[1] 是腳本路徑
+  // argv[0] 是 bun 可執行文件路徑，argv[1] 是腳本路徑
   // 用户參數從 argv[2] 開始
   const args = argv.slice(2)
 
@@ -117,7 +117,7 @@ export function parseArgs(argv: string[]): CliArgs {
  * 輸出幫助信息到 stdout
  */
 export function printHelp(): void {
-  const helpText = `用法：tsx src/cli/index.ts <碼表文件路徑> --scheme <方案配置文件路徑> [選項]
+  const helpText = `用法：bun src/cli/index.ts <碼表文件路徑> --scheme <方案配置文件路徑> [選項]
 
 參數：
   <碼表文件路徑>              碼表文件路徑（必填），支持 .txt、.csv、.tsv、.yaml、.yml 格式
@@ -132,9 +132,9 @@ export function printHelp(): void {
   --help, -h                 顯示此幫助信息並退出
 
 示例：
-  tsx src/cli/index.ts ./rime-ice.dict.yaml --scheme ./my-scheme.jsonc
-  tsx src/cli/index.ts ./table.txt --scheme ./scheme.jsonc --format table
-  tsx src/cli/index.ts ./table.txt --scheme ./scheme.jsonc --output ./result.json
+  bun src/cli/index.ts ./rime-ice.dict.yaml --scheme ./my-scheme.jsonc
+  bun src/cli/index.ts ./table.txt --scheme ./scheme.jsonc --format table
+  bun src/cli/index.ts ./table.txt --scheme ./scheme.jsonc --output ./result.json
 `
   process.stdout.write(helpText)
 }

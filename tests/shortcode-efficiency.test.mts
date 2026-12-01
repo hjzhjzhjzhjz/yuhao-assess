@@ -1,11 +1,12 @@
 /**
- * 简码效率优化后的对照测试
+ * 简码效率优化后的对照测试（bun:test）
  *
  * 用原实现（28 次 Set 遍历）作为参考，随机生成多组码表+字频，
  * 验证前缀和实现的输出字符串与每个 N 值的加权码长都一致。
  *
- *   pnpm exec tsx tests/shortcode-efficiency.mts
+ *   bun test tests/shortcode-efficiency.mts
  */
+import { describe, expect, it } from 'bun:test'
 import {
   簡碼效率N值列表,
   計算指定字頻下之簡碼效率,
@@ -78,12 +79,6 @@ function 造數據(規模: number, seedBase: number) {
   return { 字頻數據, 簡碼映射, 全碼映射 }
 }
 
-let 失敗 = 0
-function 檢查(通過: boolean, 説的是: string, 附註 = '') {
-  console.log(`${通過 ? '✅' : '❌'}  ${説的是}${附註 ? '   [' + 附註 + ']' : ''}`)
-  if (!通過) 失敗 += 1
-}
-
 const N列表 = [...簡碼效率N值列表]
 const 場景 = [
   { 規模: 15000, 最大碼長: 4, seed: 1 },
@@ -93,31 +88,24 @@ const 場景 = [
   { 規模: 50, 最大碼長: 3, seed: 5 },
 ]
 
-for (const { 規模, 最大碼長, seed } of 場景) {
-  const { 字頻數據, 簡碼映射, 全碼映射 } = 造數據(規模, seed)
-  const 新 = 計算指定字頻下之簡碼效率(字頻數據, 簡碼映射, 全碼映射, 最大碼長, N列表)
-  const 舊 = 參考實現(字頻數據, 簡碼映射, 全碼映射, 最大碼長, N列表)
+describe('简码效率优化对照', () => {
+  for (const { 規模, 最大碼長, seed } of 場景) {
+    it(`规模${規模}/码长${最大碼長}：输出与原实现一致`, () => {
+      const { 字頻數據, 簡碼映射, 全碼映射 } = 造數據(規模, seed)
+      const 新 = 計算指定字頻下之簡碼效率(字頻數據, 簡碼映射, 全碼映射, 最大碼長, N列表)
+      const 舊 = 參考實現(字頻數據, 簡碼映射, 全碼映射, 最大碼長, N列表)
 
-  檢查(新.完整字符字符串 === 舊.完整字符字符串, `规模${規模}/码长${最大碼長}: 完整字符字符串一致`)
-  檢查(新.N值結果.length === 舊.N值結果.length, `规模${規模}/码长${最大碼長}: N值数量一致`)
+      expect(新.完整字符字符串).toBe(舊.完整字符字符串)
+      expect(新.N值結果.length).toBe(舊.N值結果.length)
 
-  let 最大誤差 = 0
-  for (let i = 0; i < N列表.length; i++) {
-    最大誤差 = Math.max(
-      最大誤差,
-      Math.abs(新.N值結果[i]!.字頻加權碼長 - 舊.N值結果[i]!.字頻加權碼長)
-    )
+      let 最大誤差 = 0
+      for (let i = 0; i < N列表.length; i++) {
+        最大誤差 = Math.max(
+          最大誤差,
+          Math.abs(新.N值結果[i]!.字頻加權碼長 - 舊.N值結果[i]!.字頻加權碼長)
+        )
+      }
+      expect(最大誤差).toBeLessThan(1e-10)
+    })
   }
-  檢查(
-    最大誤差 < 1e-10,
-    `规模${規模}/码长${最大碼長}: 加权码长一致`,
-    `最大误差 ${最大誤差.toExponential(2)}`
-  )
-}
-
-console.log('')
-if (失敗 > 0) {
-  console.error(`❌ ${失敗} 项检查失败`)
-  process.exit(1)
-}
-console.log('🎉 全部检查通过：优化实现与原实现数值一致')
+})

@@ -1,13 +1,12 @@
 /**
- * Node.js 適配層
+ * Bun 運行時適配層
  *
- * 在 Node.js 環境中替代瀏覽器 API：
- * - 用 fs.promises.readFile 替代 fetch
+ * 在 Bun 環境中替代瀏覽器 API：
+ * - 用 Bun.file().text() 替代 fetch 讀本地文件
  * - 用進程内存 Map 替代 localStorage
  * - 初始化時將數據注入 Jotai 默認 store，使現有 charsetService 的同步函數可用
  */
 
-import { promises as fs } from 'node:fs'
 import { join } from 'node:path'
 import { getDefaultStore } from 'jotai'
 import type { CJK區塊數據型别, 字符集數據型别 } from '../atoms/charset'
@@ -16,9 +15,9 @@ import type { 當量表介面, 頻數數據型别, 頻率數據型别 } from '..
 
 // ─── 路徑定位 ────────────────────────────────────────────────────────────────
 
-// 用 import.meta.dirname 定位到項目根目録下的 public/ 目録
+// 用 Bun 的 import.meta.dir 定位到項目根目録下的 public/ 目録
 // 本文件位於 src/cli/node-adapter.ts，向上兩級到項目根
-const PROJECT_ROOT = join(import.meta.dirname, '..', '..')
+const PROJECT_ROOT = join(import.meta.dir, '..', '..')
 
 export function getPublicDataDir(): string {
   return join(PROJECT_ROOT, 'public', 'data')
@@ -36,7 +35,7 @@ const memoryCache = new Map<string, unknown>()
 
 /**
  * 讀取並解析 JSON 文件，帶進程内存緩存
- * 文件缺失時抛出含文件名和 pnpm run fetch 提示的錯誤
+ * 文件缺失時抛出含文件名和 bun run fetch 提示的錯誤
  */
 export async function readJsonFile<T>(filePath: string): Promise<T> {
   const cached = memoryCache.get(filePath)
@@ -44,18 +43,12 @@ export async function readJsonFile<T>(filePath: string): Promise<T> {
     return cached as T
   }
 
-  let text: string
-  try {
-    text = await fs.readFile(filePath, 'utf-8')
-  } catch (err: unknown) {
-    if (isNodeError(err) && err.code === 'ENOENT') {
-      const fileName = filePath.split('/').pop() ?? filePath
-      throw new Error('[錯誤] 數據文件缺失：' + fileName + '\n請運行 pnpm run fetch 下載數據文件', {
-        cause: err,
-      })
-    }
-    throw err
+  const 文件 = Bun.file(filePath)
+  if (!(await 文件.exists())) {
+    const fileName = filePath.split('/').pop() ?? filePath
+    throw new Error('[錯誤] 數據文件缺失：' + fileName + '\n請運行 bun run fetch 下載數據文件')
   }
+  const text = await 文件.text()
 
   const parsed = JSON.parse(text) as T
   memoryCache.set(filePath, parsed)
@@ -174,10 +167,4 @@ export async function initAdapter(): Promise<void> {
 
   store.set(CJK區塊數據原子狀態, cjkData)
   store.set(字符集數據原子狀態, charsetData)
-}
-
-// ─── 工具函數 ────────────────────────────────────────────────────────────────
-
-function isNodeError(err: unknown): err is NodeJS.ErrnoException {
-  return err instanceof Error && 'code' in err
 }

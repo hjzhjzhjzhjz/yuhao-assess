@@ -2,10 +2,9 @@
  * yuhao-assess CLI 入口
  *
  * 用法：
- *   tsx src/cli/index.ts <碼表文件路徑> --scheme <方案配置文件路徑> [--format json|table]
+ *   bun src/cli/index.ts <碼表文件路徑> --scheme <方案配置文件路徑> [--format json|table]
  */
 
-import { promises as fs } from 'node:fs'
 import { extname } from 'node:path'
 import { 碼表處理服務實例 } from '../services/codeTableService'
 import type { 方案配置介面 } from '../types/scheme'
@@ -92,9 +91,7 @@ async function main(): Promise<void> {
   }
 
   // 5. 驗證碼表文件存在
-  try {
-    await fs.access(args.codeTablePath)
-  } catch {
+  if (!(await Bun.file(args.codeTablePath).exists())) {
     process.stderr.write('[錯誤] 碼表文件不存在或不可讀：' + args.codeTablePath + '\n')
     process.exit(1)
   }
@@ -112,7 +109,7 @@ async function main(): Promise<void> {
   const meta = getCodeTableMeta(scheme)
   let codeTableText: string
   try {
-    codeTableText = await fs.readFile(args.codeTablePath, 'utf-8')
+    codeTableText = await Bun.file(args.codeTablePath).text()
   } catch (err: unknown) {
     const msg = err instanceof Error ? err.message : String(err)
     process.stderr.write('[錯誤] 讀取碼表文件失敗：' + msg + '\n')
@@ -183,7 +180,7 @@ async function main(): Promise<void> {
 
   if (args.outputPath) {
     try {
-      await fs.writeFile(args.outputPath, formatted + '\n', 'utf-8')
+      await Bun.write(args.outputPath, formatted + '\n')
       process.stderr.write('[完成] 結果已寫入：' + args.outputPath + '\n')
     } catch (err: unknown) {
       const msg = err instanceof Error ? err.message : String(err)

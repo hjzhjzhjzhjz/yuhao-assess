@@ -1,4 +1,4 @@
-#!/usr/bin/env tsx
+#!/usr/bin/env bun
 /**
  * 批量重算内置方案的測評結果，並回寫 yuhao-assess-data/schemes/
  *
@@ -14,7 +14,7 @@
  * 而 charsets.json 是 6763），五筆986 的 GB2312 重碼字數更是 427 對 123——
  * 都是「不重算就永遠不會回到新口徑」。既然如此就全部重算，别再分類。
  *
- * 六項直接調 `src/cli/analyzer.ts` 的 `runAllAnalyses`，與 `pnpm cli` 同一支。
+ * 六項直接調 `src/cli/analyzer.ts` 的 `runAllAnalyses`，與 `bun cli` 同一支。
  *
  * **算出來一樣就不動那個文件**：各分析塊逐項比對（忽略它自己的時間戳），
  * 全等就把舊的那一塊原樣留下，連 更新時間 都不改；整個方案都没變就根本不寫盤。
@@ -25,19 +25,18 @@
  *   2. 方案 JSON 的 元數據.碼表下載鏈接（自動下載，緩存到 .cache/tables/）
  *
  * 用法：
- *   pnpm recompute            重算並回寫
- *   pnpm recompute --dry-run  只報告差異，不寫文件
- *   pnpm recompute --refresh  忽略碼表下載緩存，全部重新拉取和重算
- *   pnpm recompute xuma sky   只重算指定方案
+ *   bun recompute            重算並回寫
+ *   bun recompute --dry-run  只報告差異，不寫文件
+ *   bun recompute --refresh  忽略碼表下載緩存，全部重新拉取和重算
+ *   bun recompute xuma sky   只重算指定方案
  *
  * 注意：腳本直接複用 src/services 下的生産代碼，不另寫一份解析邏輯，
  * 以免和網頁端算出不同的結果。瀏覽器 API（fetch）在下面用本地文件墊片。
  */
 
-import fs from 'fs'
-import path from 'path'
+import path from 'node:path'
 
-const APP_DIR = path.resolve(import.meta.dirname, '..')
+const APP_DIR = path.resolve(import.meta.dir, '..')
 const PUBLIC_DIR = path.join(APP_DIR, 'public')
 const DATA_REPO = path.resolve(APP_DIR, '../yuhao-assess-data')
 const TABLES_DIR = path.join(DATA_REPO, 'tables')
@@ -52,8 +51,8 @@ globalThis.fetch = (async (資源: unknown, 選項?: unknown) => {
   const url = String(資源)
   if (url.startsWith('/')) {
     const 文件路徑 = path.join(PUBLIC_DIR, url)
-    if (!fs.existsSync(文件路徑)) return new Response('', { status: 404 })
-    return new Response(fs.readFileSync(文件路徑))
+    if (!(await Bun.file(文件路徑).exists())) return new Response('', { status: 404 })
+    return new Response(Bun.file(文件路徑))
   }
   return 原生fetch(資源 as string, 選項 as RequestInit)
 }) as typeof fetch
@@ -74,8 +73,8 @@ const { 默認選重鍵表 } = await import('../src/types/scheme.ts')
  * 直接按 UTF-8 讀會得到滿是空字節的亂碼、解析出 0 個字符，
  * 所以先按 BOM 判斷編碼。
  */
-function 讀取碼表文本(文件路徑: string): string {
-  const 緩衝 = fs.readFileSync(文件路徑)
+async function 讀取碼表文本(文件路徑: string): Promise<string> {
+  const 緩衝 = Buffer.from(await Bun.file(文件路徑).arrayBuffer())
   if (緩衝.length >= 2 && 緩衝[0] === 0xff && 緩衝[1] === 0xfe) {
     return 緩衝.subarray(2).toString('utf16le')
   }
@@ -105,25 +104,24 @@ async function 取得碼表文本(
   強制刷新: boolean
 ): Promise<{ 文本: string; 來源: string } | null> {
   const 本地路徑 = path.join(TABLES_DIR, `${鍵名}.txt`)
-  if (fs.existsSync(本地路徑)) {
-    return { 文本: 讀取碼表文本(本地路徑), 來源: '本地' }
+  if (await Bun.file(本地路徑).exists()) {
+    return { 文本: await 讀取碼表文本(本地路徑), 來源: '本地' }
   }
 
   if (!下載鏈接) return null
 
   const 緩存路徑 = path.join(CACHE_DIR, `${鍵名}.txt`)
-  if (!強制刷新 && fs.existsSync(緩存路徑)) {
-    return { 文本: 讀取碼表文本(緩存路徑), 來源: '緩存' }
+  if (!強制刷新 && (await Bun.file(緩存路徑).exists())) {
+    return { 文本: await 讀取碼表文本(緩存路徑), 來源: '緩存' }
   }
 
   const 響應 = await 原生fetch(下載鏈接, { signal: AbortSignal.timeout(60_000) })
   if (!響應.ok) {
     throw new Error(`下載碼表失敗 HTTP ${響應.status}: ${下載鏈接}`)
   }
-  const 緩衝 = Buffer.from(await 響應.arrayBuffer())
-  fs.mkdirSync(CACHE_DIR, { recursive: true })
-  fs.writeFileSync(緩存路徑, 緩衝)
-  return { 文本: 讀取碼表文本(緩存路徑), 來源: '線上' }
+  // Bun.write 會自動建立上級目録
+  await Bun.write(緩存路徑, await 響應.arrayBuffer())
+  return { 文本: await 讀取碼表文本(緩存路徑), 來源: '線上' }
 }
 
 /** 計算碼表哈希（與 ProcessTablePage 的算法保持一致） */
@@ -170,7 +168,8 @@ async function main() {
   const 強制刷新 = 參數.includes('--refresh')
   const 指定方案 = 參數.filter(a => !a.startsWith('--'))
 
-  if (!fs.existsSync(SCHEMES_DIR)) {
+  const { existsSync } = await import('node:fs')
+  if (!existsSync(SCHEMES_DIR)) {
     console.error(`❌ 找不到方案目録: ${SCHEMES_DIR}`)
     console.error('   請確保 yuhao-assess-data 與 yuhao-assess 在同一層目録')
     process.exit(1)
@@ -183,7 +182,7 @@ async function main() {
   console.log('')
 
   const 内置 = JSON.parse(
-    fs.readFileSync(path.join(PUBLIC_DIR, 'settings/builtin-schemes.json'), 'utf8')
+    await Bun.file(path.join(PUBLIC_DIR, 'settings/builtin-schemes.json')).text()
   )
   let 方案鍵名列表: string[] = 内置.schemes
     .filter((s: { enabled?: boolean }) => s.enabled)
@@ -203,13 +202,13 @@ async function main() {
   for (const 鍵名 of 方案鍵名列表) {
     const 方案路徑 = path.join(SCHEMES_DIR, `${鍵名}.json`)
 
-    if (!fs.existsSync(方案路徑)) {
+    if (!(await Bun.file(方案路徑).exists())) {
       已跳過.push({ 方案: 鍵名, 原因: '找不到方案 JSON' })
       continue
     }
 
     try {
-      const 配置 = JSON.parse(fs.readFileSync(方案路徑, 'utf8'))
+      const 配置 = JSON.parse(await Bun.file(方案路徑).text())
       const 碼表元數據 = 配置.碼表元數據 ?? {}
       const 選重鍵表 = 配置.方案參數?.選重鍵表 ?? 默認選重鍵表
 
@@ -237,7 +236,7 @@ async function main() {
         continue
       }
 
-      // 六項測評全交給 CLI 那支 runAllAnalyses，與 `pnpm cli` 同一條路；
+      // 六項測評全交給 CLI 那支 runAllAnalyses，與 `bun cli` 同一條路；
       // 這裏不再自己拼速度當量與鍵位熱力，免得兩邊慢慢長歪。
       const 六項 = await runAllAnalyses({
         processedCodeTable: 處理結果,
@@ -290,8 +289,8 @@ async function main() {
       if (有變) 配置.元數據.更新時間 = new Date().toISOString()
 
       const 新文本 = JSON.stringify(配置, null, 2) + '\n'
-      const 落盤 = 有變 && 新文本 !== fs.readFileSync(方案路徑, 'utf8')
-      if (!試運行 && 落盤) fs.writeFileSync(方案路徑, 新文本)
+      const 落盤 = 有變 && 新文本 !== (await Bun.file(方案路徑).text())
+      if (!試運行 && 落盤) await Bun.write(方案路徑, 新文本)
 
       const 差值文字 = Number.isNaN(差值)
         ? '（無舊值）'
@@ -325,7 +324,7 @@ async function main() {
   if (!試運行 && 已更新.length > 0) {
     console.log('')
     console.log('💡 接下來：cd ../yuhao-assess-data && ./update-data.sh 推送，')
-    console.log('   然後在 yuhao-assess 跑 pnpm fetchlocal 同步到 public/')
+    console.log('   然後在 yuhao-assess 跑 bun fetchlocal 同步到 public/')
   }
 }
 

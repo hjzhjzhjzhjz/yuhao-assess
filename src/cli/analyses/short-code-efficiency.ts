@@ -20,7 +20,7 @@ export async function analyzeShortCodeEfficiency(
   maxCodeLength: number,
   /**
    * N 值網格。默認是 CLI 自己這一組（一路到五萬，給大碼表看全貌）。
-   * `pnpm recompute` 會換成 `簡碼效率N值列表`——存檔要與網頁端對得上，
+   * `bun run recompute` 會換成 `簡碼效率N值列表`——存檔要與網頁端對得上，
    * 對比頁按 N 值反查 0/25/50/100/200/500 那幾欄，網格不含就只能畫「-」。
    */
   N值列表: readonly number[] = N_VALUES

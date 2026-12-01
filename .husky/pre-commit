@@ -1,1 +1,14 @@
-pnpm exec lint-staged
+#!/usr/bin/env sh
+
+# 定位 Bun（強制 Bun 工具鏈）：優先 PATH，其次官方默認安裝路徑
+BUN_BIN="$(command -v bun 2>/dev/null || true)"
+if [ -z "$BUN_BIN" ] && [ -x "$HOME/.bun/bin/bun" ]; then
+  BUN_BIN="$HOME/.bun/bin/bun"
+fi
+if [ -z "$BUN_BIN" ]; then
+  echo "✖ 找不到 Bun，請先安裝 Bun 1.4.3+（https://bun.sh）" >&2
+  exit 1
+fi
+
+# 用 Bun 直接跑本地 lint-staged 入口，不经 bunx / 網絡
+"$BUN_BIN" node_modules/lint-staged/bin/lint-staged.js

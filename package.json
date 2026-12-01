@@ -4,29 +4,29 @@
   "description": "宇浩測評網 - 輸入法性能測評工具",
   "type": "module",
   "engines": {
-    "node": ">=24.2.0"
+    "bun": ">=1.4.3"
   },
   "scripts": {
-    "fetch": "node scripts/fetch-data.mjs",
-    "fetchlocal": "node scripts/fetch-local.js",
-    "recompute": "tsx scripts/recompute-schemes.mts",
-    "dev": "vite",
-    "build": "node scripts/typecheck.mjs && vite build",
-    "buildcf": "node scripts/build-cf.js",
-    "typecheck": "node scripts/typecheck.mjs",
-    "preview": "vite preview",
+    "fetch": "bun scripts/fetch-data.mjs",
+    "fetchlocal": "bun scripts/fetch-local.mjs",
+    "recompute": "bun scripts/recompute-schemes.mts",
+    "dev": "bun --bun vite",
+    "build": "bun scripts/typecheck.mjs && bun --bun vite build",
+    "buildcf": "bun scripts/build-cf.mjs",
+    "typecheck": "bun scripts/typecheck.mjs",
+    "preview": "bun --bun vite preview",
     "lint": "biome check .",
     "format": "biome format --write .",
-    "tc": "node src/utils/normalize-traditional-chars.ts \"src/**/*.ts\" \"src/**/*.tsx\" \"docs/**/*.md\"",
-    "cli": "tsx src/cli/index.ts",
-    "test:e2e": "node tests/e2e/local-schemes.mjs",
-    "test": "tsx tests/shortcode-efficiency.mts && tsx tests/ts-opt.mts",
+    "tc": "bun src/utils/normalize-traditional-chars.ts \"src/**/*.ts\" \"src/**/*.tsx\" \"docs/**/*.md\"",
+    "cli": "bun src/cli/index.ts",
+    "test:e2e": "bun tests/e2e/local-schemes.mjs",
+    "test": "bun test",
     "prepare": "husky",
     "lint:fix": "biome check --write ."
   },
   "lint-staged": {
-    "*.{ts,tsx}": ["node src/utils/normalize-traditional-chars.ts", "biome check --write"],
-    "*.md": ["node src/utils/normalize-traditional-chars.ts", "markdownlint-cli2 --fix"],
+    "*.{ts,tsx}": ["bun src/utils/normalize-traditional-chars.ts", "biome check --write"],
+    "*.md": ["bun src/utils/normalize-traditional-chars.ts", "markdownlint-cli2 --fix"],
     "*.{json,css}": ["biome format --write"]
   },
   "dependencies": {
@@ -41,6 +41,7 @@
   },
   "devDependencies": {
     "@biomejs/biome": "2.6.9",
+    "@types/bun": "^1.4.5",
     "@types/node": "^26.6.10",
     "@types/react": "^19.3.3",
     "@types/react-dom": "^19.3.0",
@@ -50,7 +51,6 @@
     "lint-staged": "^17.6.2",
     "markdownlint-cli2": "^0.24.2",
     "playwright": "^1.65.1",
-    "tsx": "^4.23.15",
     "typescript": "npm:@typescript/typescript6@^6.0.2",
     "vite": "^8.3.8"
   }

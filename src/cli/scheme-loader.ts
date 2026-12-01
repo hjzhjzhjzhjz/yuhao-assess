@@ -8,7 +8,6 @@
  * - 提取碼表元數據（含默認值填充）
  */
 
-import { promises as fs } from 'node:fs'
 import { parse as jsoncParse, type ParseError } from 'jsonc-parser'
 import type { 方案碼表元數據介面, 方案配置介面 } from '../types/scheme'
 
@@ -108,23 +107,20 @@ export function generateSchemeTemplate(): string {
  * @returns 解析並驗證後的方案配置對象
  */
 export async function loadScheme(filePath: string): Promise<方案配置介面> {
+  const 文件 = Bun.file(filePath)
   let text: string
 
-  try {
-    text = await fs.readFile(filePath, 'utf-8')
-  } catch (err: unknown) {
-    if (isNodeError(err) && err.code === 'ENOENT') {
-      const template = generateSchemeTemplate()
-      await fs.writeFile(filePath, template, 'utf-8')
-      process.stderr.write(
-        '[提示] 方案配置文件不存在，已在以下路徑生成模板文件，請填寫後重新運行：\n  ' +
-          filePath +
-          '\n'
-      )
-      process.exit(0)
-    }
-    throw err
+  if (!(await 文件.exists())) {
+    const template = generateSchemeTemplate()
+    await Bun.write(filePath, template)
+    process.stderr.write(
+      '[提示] 方案配置文件不存在，已在以下路徑生成模板文件，請填寫後重新運行：\n  ' +
+        filePath +
+        '\n'
+    )
+    process.exit(0)
   }
+  text = await 文件.text()
 
   // 解析 JSONC
   let parsed: unknown
@@ -174,10 +170,4 @@ export function getCodeTableMeta(scheme: 方案配置介面): 方案碼表元數
     總字符數: meta?.總字符數,
     哈希值: meta?.哈希值,
   }
-}
-
-// ─── 工具函數 ────────────────────────────────────────────────────────────────
-
-function isNodeError(err: unknown): err is NodeJS.ErrnoException {
-  return err instanceof Error && 'code' in err
 }
