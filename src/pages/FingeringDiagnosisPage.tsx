@@ -200,6 +200,11 @@ const FingeringDiagnosisPage: React.FC = () => {
 
   const 當前分項 = 診斷結果 ? (碼類型 === '全碼' ? 診斷結果.全碼 : 診斷結果.簡碼) : null
 
+  /** 所有問題鍵對的影響分數之和，用於把影響分數換算成百分比。 */
+  const 總影響分數 = 當前分項
+    ? 當前分項.鍵對明細.reduce((總和, 記録) => 總和 + 記録.影響分數, 0)
+    : 0
+
   const 明細列定義: TableColumnsType<手感鍵對明細> = useMemo(
     () => [
       {
@@ -228,21 +233,22 @@ const FingeringDiagnosisPage: React.FC = () => {
         ),
       },
       {
-        title: '影響分數',
+        title: '影響占比',
         dataIndex: '影響分數',
         width: 110,
         align: 'right',
         sorter: (甲, 乙) => 甲.影響分數 - 乙.影響分數,
         defaultSortOrder: 'descend',
-        render: (值: number) => 值.toFixed(2),
+        render: (值: number) =>
+          `${總影響分數 > 0 ? ((值 / 總影響分數) * 100).toFixed(2) : '0.00'}%`,
       },
       {
-        title: '加權頻率（‱）',
+        title: '加權頻率（%）',
         dataIndex: '加權頻率',
         width: 130,
         align: 'right',
         sorter: (甲, 乙) => 甲.加權頻率 - 乙.加權頻率,
-        render: (值: number) => (值 * 10000).toFixed(2),
+        render: (值: number) => `${(值 * 100).toFixed(2)}%`,
       },
       {
         title: '字符數',
@@ -257,7 +263,7 @@ const FingeringDiagnosisPage: React.FC = () => {
         render: (字符列表: string[]) => 字符列表.slice(0, 12).join(' '),
       },
     ],
-    []
+    [總影響分數]
   )
 
   return (
@@ -340,18 +346,23 @@ const FingeringDiagnosisPage: React.FC = () => {
               </Card>
               <Card size="small">
                 <Statistic
-                  title="受影響字符數"
-                  value={當前分項.命中字符數}
-                  suffix={`/ ${當前分項.參照字符數}`}
+                  title={`受影響字符占比（${當前分項.命中字符數}/${當前分項.參照字符數}）`}
+                  value={
+                    當前分項.參照字符數 > 0
+                      ? (當前分項.命中字符數 / 當前分項.參照字符數) * 100
+                      : 0
+                  }
+                  precision={2}
+                  suffix="%"
                 />
               </Card>
               {差手感類別列表.map(類別 => (
                 <Card size="small" key={類別}>
                   <Statistic
                     title={`${類別}（權重 ${差手感權重[類別]}）`}
-                    value={當前分項.類別統計[類別].加權頻率 * 10000}
-                    precision={1}
-                    suffix="‱"
+                    value={當前分項.類別統計[類別].加權頻率 * 100}
+                    precision={2}
+                    suffix="%"
                     valueStyle={{ color: 類別顏色[類別] }}
                   />
                 </Card>
@@ -396,10 +407,15 @@ const FingeringDiagnosisPage: React.FC = () => {
                           ))}
                         </Space>
                       </Space>
-                      <strong style={{ color: '#c0543f' }}>{記録.影響分數.toFixed(2)}</strong>
+                      <strong style={{ color: '#c0543f' }}>
+                        {總影響分數 > 0
+                          ? ((記録.影響分數 / 總影響分數) * 100).toFixed(2)
+                          : '0.00'}
+                        %
+                      </strong>
                     </手機卡片標題>
                     <手機卡片指標>
-                      <span>頻率 {(記録.加權頻率 * 10000).toFixed(2)}‱</span>
+                      <span>頻率 {(記録.加權頻率 * 100).toFixed(2)}%</span>
                       <span>字符數 {記録.出現字符數}</span>
                     </手機卡片指標>
                     <手機卡片示例>{記録.示例字符.slice(0, 12).join(' ') || '—'}</手機卡片示例>
