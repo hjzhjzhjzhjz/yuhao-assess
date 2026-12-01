@@ -212,7 +212,7 @@ function 應排除(檔案: string): boolean {
  * 主函數
  */
 async function main(): Promise<void> {
-  const patterns = process.argv.slice(2)
+  const patterns = Bun.argv.slice(2)
 
   if (patterns.length === 0) {
     console.log('用法: bun src/utils/normalize-traditional-chars.ts <文件1> <文件2> ...')

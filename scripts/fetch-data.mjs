@@ -59,7 +59,7 @@ async function main() {
 
   console.log(`🚀 FetchSession 並行下載 ${任務.length} 個文件...`)
   console.log(`📦 CDN: ${CDN_BASE}`)
-  const 開始 = performance.now()
+  const 開始 = Bun.nanoseconds()
   const session = new Bun.FetchSession({
     keepAlive: { idleTimeout: 30, maxIdleSockets: 8 },
   })
@@ -73,7 +73,7 @@ async function main() {
   } finally {
     session.close()
   }
-  const 耗時 = ((performance.now() - 開始) / 1000).toFixed(2)
+  const 耗時 = ((Bun.nanoseconds() - 開始) / 1e9).toFixed(2)
   console.log(`🎉 ${任務.length} 個文件全部完成（${耗時} 秒）`)
 }
 

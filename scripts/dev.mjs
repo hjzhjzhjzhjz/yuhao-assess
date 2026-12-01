@@ -147,10 +147,10 @@ const 定時器 = setInterval(async () => {
     舊簽名 = 新簽名
     重建中 = true
     console.log('[dev] 檢測到文件變化，重建中...')
-    const t = performance.now()
+    const t = Bun.nanoseconds()
     try {
       await 構建({ 基座, minify: false, quiet: true })
-      console.log(`[dev] 重建完成 (${(performance.now() - t).toFixed(0)}ms)，通知瀏覽器刷新`)
+      console.log(`[dev] 重建完成 (${((Bun.nanoseconds() - t) / 1e6).toFixed(0)}ms)，通知瀏覽器刷新`)
       通知刷新()
     } catch (錯誤) {
       console.error('[dev] 重建失敗：', 錯誤 instanceof Error ? 錯誤.message : 錯誤)

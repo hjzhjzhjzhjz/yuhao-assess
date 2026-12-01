@@ -44,7 +44,7 @@ async function main(): Promise<void> {
   // 1. 解析參數（只校驗 --scheme 必填，碼表路徑延遲校驗）
   let args
   try {
-    args = parseArgs(process.argv)
+    args = parseArgs(Bun.argv)
   } catch (err: unknown) {
     const msg = err instanceof Error ? err.message : String(err)
     process.stderr.write('[錯誤] ' + msg + '\n')

@@ -74,21 +74,15 @@ const { 默認選重鍵表 } = await import('../src/types/scheme.ts')
  * 所以先按 BOM 判斷編碼。
  */
 async function 讀取碼表文本(文件路徑: string): Promise<string> {
-  const 緩衝 = Buffer.from(await Bun.file(文件路徑).arrayBuffer())
-  if (緩衝.length >= 2 && 緩衝[0] === 0xff && 緩衝[1] === 0xfe) {
-    return 緩衝.subarray(2).toString('utf16le')
+  const 字節 = new Uint8Array(await Bun.file(文件路徑).arrayBuffer())
+  // BOM 判斷編碼；TextDecoder 原生支持 utf-16le / utf-16be，無需 Buffer 或手動字節對調
+  if (字節.length >= 2 && 字節[0] === 0xff && 字節[1] === 0xfe) {
+    return new TextDecoder('utf-16le').decode(字節.subarray(2))
   }
-  if (緩衝.length >= 2 && 緩衝[0] === 0xfe && 緩衝[1] === 0xff) {
-    // UTF-16BE：先做字節對調再按 LE 解
-    const 對調 = Buffer.from(緩衝.subarray(2))
-    for (let i = 0; i + 1 < 對調.length; i += 2) {
-      const t = 對調[i] as number
-      對調[i] = 對調[i + 1] as number
-      對調[i + 1] = t
-    }
-    return 對調.toString('utf16le')
+  if (字節.length >= 2 && 字節[0] === 0xfe && 字節[1] === 0xff) {
+    return new TextDecoder('utf-16be').decode(字節.subarray(2))
   }
-  return 緩衝.toString('utf8').replace(/^﻿/, '')
+  return new TextDecoder('utf-8').decode(字節).replace(/^﻿/, '')
 }
 
 /**
@@ -165,7 +159,7 @@ function 去時間戳(值: unknown): unknown {
 // ---------------------------------------------------------------------------
 
 async function main() {
-  const 參數 = process.argv.slice(2)
+  const 參數 = Bun.argv.slice(2)
   const 試運行 = 參數.includes('--dry-run')
   const 強制刷新 = 參數.includes('--refresh')
   const 指定方案 = 參數.filter(a => !a.startsWith('--'))
