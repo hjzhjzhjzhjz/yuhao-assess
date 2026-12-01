@@ -21,7 +21,7 @@ const 公眾目錄 = path.join(根目錄, 'public')
 const 首頁路徑 = path.join(根目錄, 'index.html')
 const 產物目錄 = path.join(根目錄, 'dist')
 const 端口 = Number(process.env.PORT || 3000)
-const 基座 = process.env.BASE_PATH || process.env.VITE_BASE || '/'
+const 基座 = process.env.BASE_PATH || '/'
 
 // ─── 監控文件 mtime（輪詢，跨平台穩定）───────────────────────────────────────
 const 監控後綴 = new Set(['.ts', '.tsx', '.css', '.json', '.html'])
