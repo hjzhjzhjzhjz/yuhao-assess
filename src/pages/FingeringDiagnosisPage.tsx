@@ -1,0 +1,390 @@
+import { ReloadOutlined } from '@ant-design/icons'
+import type { TableColumnsType } from 'antd'
+import {
+  Alert,
+  Button,
+  Card,
+  Modal,
+  message,
+  Select,
+  Space,
+  Spin,
+  Statistic,
+  Table,
+  Tag,
+} from 'antd'
+import { useAtom } from 'jotai'
+import React, { useEffect, useMemo, useRef, useState } from 'react'
+import styled from 'styled-components'
+import type { 字頻表類型 } from '@/atoms/charFrequency'
+import { 當前字頻表類型原子狀態 } from '@/atoms/charFrequency'
+import { 碼表原子狀態 } from '@/atoms/codeTable'
+import type { 手感診斷結果介面 } from '@/atoms/fingeringDiagnosis'
+import { 手感診斷分析原子狀態 } from '@/atoms/fingeringDiagnosis'
+import { 當前方案原子狀態 } from '@/atoms/scheme'
+import { 字頻表服務類别 } from '@/services/charFrequencyService'
+import {
+  差手感權重,
+  差手感説明,
+  type 差手感類別,
+  差手感類別列表,
+  type 手感鍵對明細,
+  診斷碼表手感,
+} from '@/services/fingeringDiagnosisService'
+import { 默認選重鍵表 } from '@/types/scheme'
+
+const PageContainer = styled.div`
+  padding: 24px;
+  max-width: 1400px;
+  margin: 0 auto;
+
+  @media (max-width: 768px) {
+    padding: 12px;
+  }
+`
+
+const 類別顏色: Record<差手感類別, string> = {
+  大跨: '#c0543f',
+  小跨: '#d48806',
+  干擾: '#722ed1',
+  錯手: '#c41d7f',
+}
+
+const 字頻選項: { value: 字頻表類型; label: string }[] = [
+  { value: '北語簡體字頻', label: '北語簡體字頻' },
+  { value: '知乎簡體字頻', label: '知乎簡體字頻' },
+  { value: '臺標繁體字頻', label: '臺標繁體字頻' },
+  { value: '古籍繁體字頻', label: '古籍繁體字頻' },
+  { value: '繁簡聯合字頻', label: '繁簡聯合字頻' },
+]
+
+/**
+ * 字根手感診斷頁面
+ */
+const FingeringDiagnosisPage: React.FC = () => {
+  const [碼表數據] = useAtom(碼表原子狀態)
+  const [診斷結果, 設置診斷結果] = useAtom(手感診斷分析原子狀態)
+  const [當前字頻表, 設置當前字頻表] = useAtom(當前字頻表類型原子狀態)
+  const [當前方案] = useAtom(當前方案原子狀態)
+
+  const [計算中, 設置計算中] = useState(false)
+  const [錯誤信息, 設置錯誤信息] = useState<string | null>(null)
+  const [碼類型, 設置碼類型] = useState<'全碼' | '簡碼'>('全碼')
+  const [詳情鍵對, 設置詳情鍵對] = useState<手感鍵對明細 | null>(null)
+  const 已初始化計算 = useRef(false)
+
+  const 處理後碼表 = 碼表數據
+  const 選重鍵表 = 當前方案?.方案參數?.選重鍵表 ?? 默認選重鍵表
+
+  /** 重新計算手感診斷。 */
+  const 重新計算 = async () => {
+    if (!處理後碼表) {
+      設置錯誤信息('請先在「碼表解析」頁面上傳碼表')
+      return
+    }
+
+    設置計算中(true)
+    設置錯誤信息(null)
+
+    try {
+      const 字頻 = await 字頻表服務類别.加載字頻表(當前字頻表)
+      if (Object.keys(字頻).length === 0) {
+        設置錯誤信息(`「${當前字頻表}」尚未加載成功，請稍後重試`)
+        return
+      }
+
+      const 全碼分項 = 診斷碼表手感(處理後碼表.全碼加選重鍵表, 字頻, 選重鍵表)
+      const 簡碼分項 = 診斷碼表手感(處理後碼表.簡碼加選重鍵表, 字頻, 選重鍵表)
+
+      const 新結果: 手感診斷結果介面 = {
+        字頻來源: 當前字頻表,
+        全碼: 全碼分項,
+        簡碼: 簡碼分項,
+        更新時間: new Date().toISOString(),
+      }
+      設置診斷結果(新結果)
+      message.success('字根手感診斷完成')
+    } catch (錯誤) {
+      設置錯誤信息(錯誤 instanceof Error ? 錯誤.message : '診斷失敗')
+    } finally {
+      設置計算中(false)
+    }
+  }
+
+  // 切換字頻時清空結果，避免展示與選項不符的舊數據
+  const 處理字頻切換 = (值: 字頻表類型) => {
+    設置當前字頻表(值)
+    已初始化計算.current = false
+    設置診斷結果(null)
+  }
+
+  // 組件掛載時自動計算一次
+  // biome-ignore lint/correctness/useExhaustiveDependencies: 已初始化計算 ref 守衛確保只自動計算一次
+  useEffect(() => {
+    if (!診斷結果 && 處理後碼表 && !已初始化計算.current) {
+      已初始化計算.current = true
+      void 重新計算()
+    }
+  }, [處理後碼表, 診斷結果])
+
+  const 當前分項 = 診斷結果 ? (碼類型 === '全碼' ? 診斷結果.全碼 : 診斷結果.簡碼) : null
+
+  const 明細列定義: TableColumnsType<手感鍵對明細> = useMemo(
+    () => [
+      {
+        title: '#',
+        render: (_值, _記録, 索引) => 索引 + 1,
+        width: 56,
+      },
+      {
+        title: '鍵對',
+        dataIndex: '鍵對',
+        width: 90,
+        render: (值: string) => <code style={{ fontSize: 15, fontWeight: 700 }}>{值}</code>,
+      },
+      {
+        title: '差手感類別',
+        dataIndex: '類別',
+        width: 150,
+        render: (類別列表: 差手感類別[]) => (
+          <Space size={2} wrap>
+            {類別列表.map(類別 => (
+              <Tag key={類別} color={類別顏色[類別]} style={{ marginInlineEnd: 0 }}>
+                {類別}
+              </Tag>
+            ))}
+          </Space>
+        ),
+      },
+      {
+        title: '影響分數',
+        dataIndex: '影響分數',
+        width: 110,
+        align: 'right',
+        sorter: (甲, 乙) => 甲.影響分數 - 乙.影響分數,
+        defaultSortOrder: 'descend',
+        render: (值: number) => 值.toFixed(2),
+      },
+      {
+        title: '加權頻率（‱）',
+        dataIndex: '加權頻率',
+        width: 130,
+        align: 'right',
+        sorter: (甲, 乙) => 甲.加權頻率 - 乙.加權頻率,
+        render: (值: number) => (值 * 10000).toFixed(2),
+      },
+      {
+        title: '字符數',
+        dataIndex: '出現字符數',
+        width: 90,
+        align: 'right',
+        sorter: (甲, 乙) => 甲.出現字符數 - 乙.出現字符數,
+      },
+      {
+        title: '示例字符',
+        dataIndex: '示例字符',
+        render: (字符列表: string[]) => 字符列表.slice(0, 12).join(' '),
+      },
+    ],
+    []
+  )
+
+  return (
+    <PageContainer>
+      <Space orientation="vertical" size="large" style={{ width: '100%' }}>
+        {/* 操作區 */}
+        <Space wrap>
+          <Select
+            value={當前字頻表}
+            options={字頻選項}
+            onChange={處理字頻切換}
+            style={{ width: 160 }}
+            aria-label="字頻來源"
+          />
+          <Button
+            type="primary"
+            icon={<ReloadOutlined />}
+            onClick={重新計算}
+            loading={計算中}
+            disabled={!處理後碼表}
+          >
+            重新計算
+          </Button>
+        </Space>
+
+        {/* 錯誤提示 */}
+        {錯誤信息 && (
+          <Alert title={錯誤信息} type="error" closable onClose={() => 設置錯誤信息(null)} />
+        )}
+
+        {/* 加載中 */}
+        {計算中 && (
+          <div style={{ textAlign: 'center', padding: '48px 0' }}>
+            <Spin size="large" />
+            <p style={{ marginTop: 16 }}>正在診斷字根手感...</p>
+          </div>
+        )}
+
+        {/* 説明 */}
+        <Alert
+          type="info"
+          showIcon
+          message="什麽是字根手感診斷？"
+          description={
+            <div>
+              <p style={{ margin: '0 0 8px' }}>
+                把編碼中相鄰兩鍵組成的「鍵對」按指法分為五類，同手不算差手感，其餘四類算。
+                按字頻加權統計，占比越低説明碼表手感越順。
+              </p>
+              <Space size={4} wrap>
+                {差手感類別列表.map(類別 => (
+                  <Tag key={類別} color={類別顏色[類別]}>
+                    {類別}（權重 {差手感權重[類別]}）— {差手感説明[類別]}
+                  </Tag>
+                ))}
+              </Space>
+            </div>
+          }
+        />
+
+        {/* 結果 */}
+        {!計算中 && 診斷結果 && 當前分項 && (
+          <>
+            {/* 概覽卡片 */}
+            <div
+              style={{
+                display: 'grid',
+                gridTemplateColumns: 'repeat(auto-fit, minmax(160px, 1fr))',
+                gap: 16,
+              }}
+            >
+              <Card size="small">
+                <Statistic
+                  title={`差手感占比（${診斷結果.字頻來源}）`}
+                  value={當前分項.差手感占比 * 100}
+                  precision={2}
+                  suffix="%"
+                  valueStyle={{ color: 當前分項.差手感占比 > 0.3 ? '#c0543f' : '#2a9d8f' }}
+                />
+              </Card>
+              <Card size="small">
+                <Statistic
+                  title="受影響字符數"
+                  value={當前分項.命中字符數}
+                  suffix={`/ ${當前分項.參照字符數}`}
+                />
+              </Card>
+              {差手感類別列表.map(類別 => (
+                <Card size="small" key={類別}>
+                  <Statistic
+                    title={`${類別}（權重 ${差手感權重[類別]}）`}
+                    value={當前分項.類別統計[類別].加權頻率 * 10000}
+                    precision={1}
+                    suffix="‱"
+                    valueStyle={{ color: 類別顏色[類別] }}
+                  />
+                </Card>
+              ))}
+            </div>
+
+            {/* 鍵對明細 */}
+            <Card
+              size="small"
+              title="問題鍵對明細"
+              extra={
+                <Select
+                  value={碼類型}
+                  onChange={設置碼類型}
+                  options={[
+                    { value: '全碼', label: '全碼' },
+                    { value: '簡碼', label: '簡碼' },
+                  ]}
+                  style={{ width: 100 }}
+                  aria-label="碼類型"
+                />
+              }
+            >
+              <Table
+                columns={明細列定義}
+                dataSource={當前分項.鍵對明細}
+                rowKey="鍵對"
+                size="small"
+                bordered
+                scroll={{ x: 900 }}
+                pagination={{
+                  defaultPageSize: 20,
+                  pageSizeOptions: ['20', '50', '100'],
+                  showSizeChanger: true,
+                  showTotal: (總數, 範圍) => `第 ${範圍[0]}-${範圍[1]} 項，共 ${總數} 個鍵對`,
+                }}
+                onRow={記録 => ({
+                  onClick: () => 設置詳情鍵對(記録),
+                  style: { cursor: 'pointer' },
+                })}
+              />
+            </Card>
+          </>
+        )}
+
+        {/* 無數據提示 */}
+        {!計算中 && !診斷結果 && !錯誤信息 && (
+          <Alert
+            title="請點擊「重新計算」來查看診斷結果"
+            type="info"
+            showIcon
+            style={{ marginTop: 16 }}
+          />
+        )}
+      </Space>
+
+      {/* 示例字符 Modal */}
+      <Modal
+        title={詳情鍵對 ? `鍵對「${詳情鍵對.鍵對}」的示例字符` : '示例字符'}
+        open={詳情鍵對 !== null}
+        onCancel={() => 設置詳情鍵對(null)}
+        width={700}
+        footer={[
+          <Button key="close" onClick={() => 設置詳情鍵對(null)}>
+            關閉
+          </Button>,
+        ]}
+      >
+        {詳情鍵對 && (
+          <div>
+            <Space size={4} wrap style={{ marginBottom: 16 }}>
+              {詳情鍵對.類別.map(類別 => (
+                <Tag key={類別} color={類別顏色[類別]}>
+                  {類別}
+                </Tag>
+              ))}
+            </Space>
+            <p style={{ color: '#666', margin: '0 0 12px' }}>
+              共 {詳情鍵對.出現字符數} 個字符（按字頻排序），此處最多顯示 {詳情鍵對.示例字符.length}{' '}
+              個。
+            </p>
+            <div style={{ lineHeight: 2.2, fontSize: 16 }}>
+              {詳情鍵對.示例字符.map(字符 => (
+                <span
+                  key={字符}
+                  style={{
+                    display: 'inline-block',
+                    minWidth: 32,
+                    textAlign: 'center',
+                    border: '1px solid #ded8c8',
+                    borderRadius: 4,
+                    margin: 2,
+                    padding: '0 6px',
+                  }}
+                >
+                  {字符}
+                </span>
+              ))}
+            </div>
+          </div>
+        )}
+      </Modal>
+    </PageContainer>
+  )
+}
+
+export default FingeringDiagnosisPage

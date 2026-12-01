@@ -30,6 +30,9 @@ export type {
 export { 動態選重分析原子狀態 } from './dynamicDuplicate'
 // 當量表原子狀態
 export { 當量表加載中原子狀態, 當量表原子狀態, 當量表錯誤原子狀態 } from './equivTable'
+export type { 手感診斷結果介面 } from './fingeringDiagnosis'
+// 字根手感診斷原子狀態
+export { 手感診斷分析原子狀態 } from './fingeringDiagnosis'
 export type { 鍵位熱力分析結果介面 } from './keyboardHeatmap'
 // 鍵位熱力分析原子狀態
 export { 鍵位熱力分析原子狀態 } from './keyboardHeatmap'

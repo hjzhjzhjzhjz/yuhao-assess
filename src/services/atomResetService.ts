@@ -5,6 +5,7 @@
 
 import type { 編碼預覽項 } from '@/atoms/codeTable'
 import type { 動態選重分析結果介面 } from '@/atoms/dynamicDuplicate'
+import type { 手感診斷結果介面 } from '@/atoms/fingeringDiagnosis'
 import type { 鍵位熱力分析結果介面 } from '@/atoms/keyboardHeatmap'
 import type { 簡碼效率分析結果介面 } from '@/atoms/shortCodeEfficiency'
 import type { 當量詳情數據介面, 速度當量分析結果介面 } from '@/atoms/speedEquivalent'
@@ -23,6 +24,7 @@ export interface AtomSetters {
   設置當量詳情: (value: 當量詳情數據介面 | null) => void
   設置簡碼效率分析結果: (value: 簡碼效率分析結果介面 | null) => void
   設置鍵位熱力分析結果: (value: 鍵位熱力分析結果介面 | null) => void
+  設置手感診斷分析結果: (value: 手感診斷結果介面 | null) => void
 }
 
 /**
@@ -38,6 +40,7 @@ export function 清空所有Atom(setters: AtomSetters) {
   setters.設置當量詳情(null)
   setters.設置簡碼效率分析結果(null)
   setters.設置鍵位熱力分析結果(null)
+  setters.設置手感診斷分析結果(null)
 }
 
 /** 套用方案時還要改當前方案本身，比單純清空多這一個 setter */

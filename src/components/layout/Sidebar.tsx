@@ -4,6 +4,7 @@
  * 全平台統一：從左側滑出的導航抽屜，由頂欄按鈕或頁面空白處喚出。
  */
 import {
+  AimOutlined,
   BarChartOutlined,
   DashboardOutlined,
   FireOutlined,
@@ -83,6 +84,11 @@ export function Sidebar({ open, onClose }: SidebarProps) {
       key: '/heatmap',
       icon: <FireOutlined />,
       label: '鍵位熱力',
+    },
+    {
+      key: '/fingering',
+      icon: <AimOutlined />,
+      label: '字根手感',
     },
     {
       key: '/comparison',
