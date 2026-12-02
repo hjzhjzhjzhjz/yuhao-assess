@@ -143,6 +143,8 @@ const FingeringDiagnosisPage: React.FC = () => {
   const [碼類型, 設置碼類型] = useState<'全碼' | '簡碼'>('全碼')
   const [詳情鍵對, 設置詳情鍵對] = useState<手感鍵對明細 | null>(null)
   const [手機頁碼, 設置手機頁碼] = useState(1)
+  /** 舊結果缺完整明細時，用字頻表即時補全頻率（編碼/權重由鍵對資訊推算）。 */
+  const [補全字頻, 設置補全字頻] = useState<Record<string, number> | null>(null)
   const 已初始化計算 = useRef(false)
 
   const 處理後碼表 = 碼表數據
@@ -311,37 +313,75 @@ const FingeringDiagnosisPage: React.FC = () => {
     [總影響分數, 表頭, 可調, 寬]
   )
 
-  /** 複製鍵對的完整字符明細（製表符分隔，便於貼進試算表）。 */
-  const 複製明細 = useCallback(async (記録: 手感鍵對明細) => {
-    const 明細: 鍵對字符明细[] =
-      記録.字符明细 ?? 記録.示例字符.map(字符 => ({ 字符, 編碼: '', 頻率: 0, 權重: 0 }))
-    const 標頭 = '字符\t編碼\t頻率\t權重'
-    const 行 = 明細.map(項 =>
-      [
-        項.字符,
-        項.編碼,
-        項.頻率 > 0 ? (項.頻率 * 100).toFixed(4) + '%' : '—',
-        項.權重 > 0 ? 項.權重 : '—',
-      ].join('\t')
-    )
-    const 文本 = `鍵對\t${記録.鍵對}\n類别\t${記録.類别.join('、')}\n\n${標頭}\n${行.join('\n')}`
-    try {
-      await navigator.clipboard.writeText(文本)
-      message.success(`已複製 ${明細.length} 條字符明細`)
-    } catch {
-      // 剪貼簿不可用（非 HTTPS 或權限拒絶）時降級到 textarea + execCommand
-      const 臨時 = document.createElement('textarea')
-      臨時.value = 文本
-      臨時.style.position = 'fixed'
-      臨時.style.opacity = '0'
-      document.body.appendChild(臨時)
-      臨時.select()
-      const 成功 = document.execCommand('copy')
-      document.body.removeChild(臨時)
-      if (成功) message.success(`已複製 ${明細.length} 條字符明細`)
-      else message.error('複製失敗，請檢查瀏覽器權限')
+  /** 舊結果打開時，按其字頻來源即時加載字頻表，用來補全明細里的頻率。 */
+  useEffect(() => {
+    if (!詳情鍵對 || 詳情鍵對.字符明细) return
+    let 已取消 = false
+    字頻表服務類别
+      .加載字頻表((診斷結果?.字頻來源 ?? 當前字頻表) as 字頻表類型)
+      .then(字頻 => {
+        if (!已取消) 設置補全字頻(字頻)
+      })
+      .catch(() => {
+        if (!已取消) 設置補全字頻({})
+      })
+    return () => {
+      已取消 = true
     }
-  }, [])
+  }, [詳情鍵對, 診斷結果, 當前字頻表])
+
+  /**
+   * 把鍵對明細還原成完整字符明細。
+   * 新結果直接用已存明細；舊結果只有示例字符，這裏用字頻表補頻率、
+   * 用鍵對類别的最高權重補權重，編碼因舊結果未存而留空（界面標註）。
+   */
+  const 還原明細 = useCallback(
+    (記録: 手感鍵對明細): 鍵對字符明细[] => {
+      if (記録.字符明细) return 記録.字符明细
+      const 最高權重 = Math.max(0, ...記録.類别.map(類别 => 差手感權重[類别] ?? 0))
+      return 記録.示例字符.map(字符 => ({
+        字符,
+        編碼: '',
+        頻率: 補全字頻?.[字符] ?? 0,
+        權重: 最高權重,
+      }))
+    },
+    [補全字頻]
+  )
+
+  /** 複製鍵對的完整字符明細（製表符分隔，便於貼進試算表）。 */
+  const 複製明細 = useCallback(
+    async (記録: 手感鍵對明細) => {
+      const 明細 = 還原明細(記録)
+      const 標頭 = '字符\t編碼\t頻率\t權重'
+      const 行 = 明細.map(項 =>
+        [
+          項.字符,
+          項.編碼,
+          項.頻率 > 0 ? (項.頻率 * 100).toFixed(4) + '%' : '—',
+          項.權重 > 0 ? 項.權重 : '—',
+        ].join('\t')
+      )
+      const 文本 = `鍵對\t${記録.鍵對}\n類别\t${記録.類别.join('、')}\n\n${標頭}\n${行.join('\n')}`
+      try {
+        await navigator.clipboard.writeText(文本)
+        message.success(`已複製 ${明細.length} 條字符明細`)
+      } catch {
+        // 剪貼簿不可用（非 HTTPS 或權限拒絶）時降級到 textarea + execCommand
+        const 臨時 = document.createElement('textarea')
+        臨時.value = 文本
+        臨時.style.position = 'fixed'
+        臨時.style.opacity = '0'
+        document.body.appendChild(臨時)
+        臨時.select()
+        const 成功 = document.execCommand('copy')
+        document.body.removeChild(臨時)
+        if (成功) message.success(`已複製 ${明細.length} 條字符明細`)
+        else message.error('複製失敗，請檢查瀏覽器權限')
+      }
+    },
+    [還原明細]
+  )
 
   return (
     <PageContainer>
@@ -555,34 +595,36 @@ const FingeringDiagnosisPage: React.FC = () => {
       >
         {詳情鍵對 &&
           (() => {
-            const 明細: 鍵對字符明细[] =
-              詳情鍵對.字符明细 ??
-              詳情鍵對.示例字符.map(字符 => ({ 字符, 編碼: '', 頻率: 0, 權重: 0 }))
+            const 明細 = 還原明細(詳情鍵對)
             const 是舊數據 = !詳情鍵對.字符明细
+            const 補全中 = 是舊數據 && 補全字頻 === null
+            const 表頭 = (文字: string) => <span style={{ whiteSpace: 'nowrap' }}>{文字}</span>
             const 明細列: TableColumnsType<鍵對字符明细> = [
-              { title: '#', render: (_值, _記録, 索引) => 索引 + 1, width: 50 },
+              { title: '#', render: (_值, _記録, 索引) => 索引 + 1, width: 40 },
               {
-                title: '字符',
+                title: 表頭('字符'),
                 dataIndex: '字符',
-                width: 80,
+                width: 64,
                 render: (字符: string) => <span style={{ fontSize: 16 }}>{字符}</span>,
               },
               {
-                title: '編碼',
+                title: 表頭('編碼'),
                 dataIndex: '編碼',
-                render: (編碼: string) => <code>{編碼 || '—'}</code>,
+                width: 是舊數據 ? 96 : 130,
+                render: (編碼: string) =>
+                  編碼 ? <code>{編碼}</code> : <span style={{ color: '#bbb' }}>舊結果未存</span>,
               },
               {
-                title: '頻率',
+                title: 表頭('頻率'),
                 dataIndex: '頻率',
-                width: 100,
+                width: 92,
                 align: 'right',
                 render: (頻率: number) => (頻率 > 0 ? `${(頻率 * 100).toFixed(4)}%` : '—'),
               },
               {
-                title: '權重',
+                title: 表頭('權重'),
                 dataIndex: '權重',
-                width: 80,
+                width: 56,
                 align: 'right',
                 render: (權重: number) => (權重 > 0 ? 權重 : '—'),
               },
@@ -605,21 +647,27 @@ const FingeringDiagnosisPage: React.FC = () => {
                   <Button size="small" type="primary" onClick={() => void 複製明細(詳情鍵對)}>
                     複製完整明細
                   </Button>
-                  {是舊數據 && (
-                    <span style={{ marginLeft: 12, color: '#999', fontSize: 12 }}>
-                      舊結果僅存前 30 個示例字符，重新計算可獲得完整明細
-                    </span>
-                  )}
                 </div>
-                <Table
-                  columns={明細列}
-                  dataSource={明細}
-                  rowKey={(記録, 索引) => `${記録.字符}-${索引}`}
-                  size="small"
-                  bordered
-                  scroll={{ y: 400 }}
-                  pagination={{ pageSize: 50, showSizeChanger: false }}
-                />
+                {是舊數據 && (
+                  <Alert
+                    type="info"
+                    showIcon
+                    style={{ marginBottom: 12 }}
+                    message="舊格式結果：頻率與權重已按目前字頻表補全，編碼未隨舊結果保存"
+                    description="重新計算（需先在上傳碼表頁載入碼表）即可獲得每個字符的完整編碼。"
+                  />
+                )}
+                <Spin spinning={補全中} tip="正在補全字頻…">
+                  <Table
+                    columns={明細列}
+                    dataSource={明細}
+                    rowKey={(記録, 索引) => `${記録.字符}-${索引}`}
+                    size="small"
+                    bordered
+                    scroll={{ x: 400, y: 400 }}
+                    pagination={{ pageSize: 50, showSizeChanger: false }}
+                  />
+                </Spin>
               </div>
             )
           })()}
