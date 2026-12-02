@@ -70,7 +70,6 @@ export {
   type 手感鍵對明細,
   type 手感類别統計,
   診斷碼表手感,
-  type 鍵對字符明细,
 } from './fingeringDiagnosisService'
 // 導出簡碼效率服務
 export { 計算指定字頻下之簡碼效率 } from './shortCodeEfficiencyService'

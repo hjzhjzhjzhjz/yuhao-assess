@@ -15,7 +15,7 @@ import {
   Tag,
 } from 'antd'
 import { useAtom } from 'jotai'
-import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import React, { useEffect, useMemo, useRef, useState } from 'react'
 import styled from 'styled-components'
 import type { 字頻表類型 } from '@/atoms/charFrequency'
 import { 當前字頻表類型原子狀態 } from '@/atoms/charFrequency'
@@ -23,7 +23,6 @@ import { 碼表原子狀態 } from '@/atoms/codeTable'
 import type { 手感診斷結果介面 } from '@/atoms/fingeringDiagnosis'
 import { 手感診斷分析原子狀態 } from '@/atoms/fingeringDiagnosis'
 import { 當前方案原子狀態 } from '@/atoms/scheme'
-import { 用可調列寬, 用多重排序 } from '@/hooks/useTableEnhancements'
 import { 字頻表服務類别 } from '@/services/charFrequencyService'
 import {
   差手感權重,
@@ -32,7 +31,6 @@ import {
   差手感類别列表,
   type 手感鍵對明細,
   診斷碼表手感,
-  type 鍵對字符明细,
 } from '@/services/fingeringDiagnosisService'
 import { 默認選重鍵表 } from '@/types/scheme'
 
@@ -143,8 +141,6 @@ const FingeringDiagnosisPage: React.FC = () => {
   const [碼類型, 設置碼類型] = useState<'全碼' | '簡碼'>('全碼')
   const [詳情鍵對, 設置詳情鍵對] = useState<手感鍵對明細 | null>(null)
   const [手機頁碼, 設置手機頁碼] = useState(1)
-  /** 舊結果缺完整明細時，用字頻表即時補全頻率（編碼/權重由鍵對資訊推算）。 */
-  const [補全字頻, 設置補全字頻] = useState<Record<string, number> | null>(null)
   const 已初始化計算 = useRef(false)
 
   const 處理後碼表 = 碼表數據
@@ -209,46 +205,6 @@ const FingeringDiagnosisPage: React.FC = () => {
     ? 當前分項.鍵對明細.reduce((總和, 記録) => 總和 + 記録.影響分數, 0)
     : 0
 
-  /** 多重排序取值：把每列映射成可比較的數字或字符串。 */
-  const 取值 = useCallback((記録: 手感鍵對明細, 列: string): string | number => {
-    switch (列) {
-      case '鍵對':
-        return 記録.鍵對
-      case '類别':
-        return 記録.類别.join('、')
-      case '影響分數':
-        return 記録.影響分數
-      case '加權頻率':
-        return 記録.加權頻率
-      case '出現字符數':
-        return 記録.出現字符數
-      default:
-        return ''
-    }
-  }, [])
-
-  const 行們 = 當前分項?.鍵對明細 ?? []
-  const { 表頭, 行們排序後 } = 用多重排序({
-    標識: `手感診斷:${碼類型}`,
-    默認: [{ 列: '影響分數', 方向: 'descend' }],
-    行們,
-    取值,
-    起始方向: {
-      影響分數: 'descend',
-      加權頻率: 'descend',
-      出現字符數: 'descend',
-      鍵對: 'ascend',
-    },
-  })
-  const { 寬, 可調 } = 用可調列寬(`手感診斷:${碼類型}`, {
-    鍵對: 90,
-    類别: 150,
-    影響分數: 110,
-    加權頻率: 130,
-    出現字符數: 90,
-    示例字符: 160,
-  })
-
   const 明細列定義: TableColumnsType<手感鍵對明細> = useMemo(
     () => [
       {
@@ -257,15 +213,15 @@ const FingeringDiagnosisPage: React.FC = () => {
         width: 56,
       },
       {
-        title: 可調('鍵對', 表頭('鍵對', '鍵對', '相鄰兩鍵；點擊排序')),
+        title: '鍵對',
         dataIndex: '鍵對',
-        width: 寬('鍵對'),
+        width: 90,
         render: (值: string) => <code style={{ fontSize: 15, fontWeight: 700 }}>{值}</code>,
       },
       {
-        title: 可調('類别', 表頭('類别', '差手感類别', '該鍵對命中的差手感類别；點擊排序')),
+        title: '差手感類别',
         dataIndex: '類别',
-        width: 寬('類别'),
+        width: 150,
         render: (類别列表: 差手感類别[]) => (
           <Space size={2} wrap>
             {類别列表.map(類别 => (
@@ -277,110 +233,37 @@ const FingeringDiagnosisPage: React.FC = () => {
         ),
       },
       {
-        title: 可調(
-          '影響分數',
-          表頭('影響分數', '影響占比', '字頻 × 命中類别最高權重之和的占比；點擊排序')
-        ),
+        title: '影響占比',
         dataIndex: '影響分數',
-        width: 寬('影響分數'),
+        width: 110,
         align: 'right',
+        sorter: (甲, 乙) => 甲.影響分數 - 乙.影響分數,
+        defaultSortOrder: 'descend',
         render: (值: number) =>
           `${總影響分數 > 0 ? ((值 / 總影響分數) * 100).toFixed(2) : '0.00'}%`,
       },
       {
-        title: 可調(
-          '加權頻率',
-          表頭('加權頻率', '加權頻率（%）', '用到該鍵對的字符字頻之和；點擊排序')
-        ),
+        title: '加權頻率（%）',
         dataIndex: '加權頻率',
-        width: 寬('加權頻率'),
+        width: 130,
         align: 'right',
+        sorter: (甲, 乙) => 甲.加權頻率 - 乙.加權頻率,
         render: (值: number) => `${(值 * 100).toFixed(2)}%`,
       },
       {
-        title: 可調('出現字符數', 表頭('出現字符數', '字符數', '用到該鍵對的字符個數；點擊排序')),
+        title: '字符數',
         dataIndex: '出現字符數',
-        width: 寬('出現字符數'),
+        width: 90,
         align: 'right',
+        sorter: (甲, 乙) => 甲.出現字符數 - 乙.出現字符數,
       },
       {
-        title: 可調('示例字符', '示例字符'),
+        title: '示例字符',
         dataIndex: '示例字符',
-        width: 寬('示例字符'),
         render: (字符列表: string[]) => 字符列表.slice(0, 12).join(' '),
       },
     ],
-    [總影響分數, 表頭, 可調, 寬]
-  )
-
-  /** 舊結果打開時，按其字頻來源即時加載字頻表，用來補全明細里的頻率。 */
-  useEffect(() => {
-    if (!詳情鍵對 || 詳情鍵對.字符明细) return
-    let 已取消 = false
-    字頻表服務類别
-      .加載字頻表((診斷結果?.字頻來源 ?? 當前字頻表) as 字頻表類型)
-      .then(字頻 => {
-        if (!已取消) 設置補全字頻(字頻)
-      })
-      .catch(() => {
-        if (!已取消) 設置補全字頻({})
-      })
-    return () => {
-      已取消 = true
-    }
-  }, [詳情鍵對, 診斷結果, 當前字頻表])
-
-  /**
-   * 把鍵對明細還原成完整字符明細。
-   * 新結果直接用已存明細；舊結果只有示例字符，這裏用字頻表補頻率、
-   * 用鍵對類别的最高權重補權重，編碼因舊結果未存而留空（界面標註）。
-   */
-  const 還原明細 = useCallback(
-    (記録: 手感鍵對明細): 鍵對字符明细[] => {
-      if (記録.字符明细) return 記録.字符明细
-      const 最高權重 = Math.max(0, ...記録.類别.map(類别 => 差手感權重[類别] ?? 0))
-      return 記録.示例字符.map(字符 => ({
-        字符,
-        編碼: '',
-        頻率: 補全字頻?.[字符] ?? 0,
-        權重: 最高權重,
-      }))
-    },
-    [補全字頻]
-  )
-
-  /** 複製鍵對的完整字符明細（製表符分隔，便於貼進試算表）。 */
-  const 複製明細 = useCallback(
-    async (記録: 手感鍵對明細) => {
-      const 明細 = 還原明細(記録)
-      const 標頭 = '字符\t編碼\t頻率\t權重'
-      const 行 = 明細.map(項 =>
-        [
-          項.字符,
-          項.編碼,
-          項.頻率 > 0 ? (項.頻率 * 100).toFixed(4) + '%' : '—',
-          項.權重 > 0 ? 項.權重 : '—',
-        ].join('\t')
-      )
-      const 文本 = `鍵對\t${記録.鍵對}\n類别\t${記録.類别.join('、')}\n\n${標頭}\n${行.join('\n')}`
-      try {
-        await navigator.clipboard.writeText(文本)
-        message.success(`已複製 ${明細.length} 條字符明細`)
-      } catch {
-        // 剪貼簿不可用（非 HTTPS 或權限拒絶）時降級到 textarea + execCommand
-        const 臨時 = document.createElement('textarea')
-        臨時.value = 文本
-        臨時.style.position = 'fixed'
-        臨時.style.opacity = '0'
-        document.body.appendChild(臨時)
-        臨時.select()
-        const 成功 = document.execCommand('copy')
-        document.body.removeChild(臨時)
-        if (成功) message.success(`已複製 ${明細.length} 條字符明細`)
-        else message.error('複製失敗，請檢查瀏覽器權限')
-      }
-    },
-    [還原明細]
+    [總影響分數]
   )
 
   return (
@@ -506,7 +389,7 @@ const FingeringDiagnosisPage: React.FC = () => {
             >
               {/* 手機端：卡片列表（CSS 控制僅窄屏顯示） */}
               <手機明細容器>
-                {行們排序後.slice((手機頁碼 - 1) * 20, 手機頁碼 * 20).map((記録, 索引) => (
+                {當前分項.鍵對明細.slice((手機頁碼 - 1) * 20, 手機頁碼 * 20).map((記録, 索引) => (
                   <手機鍵對卡片 key={記録.鍵對} onClick={() => 設置詳情鍵對(記録)}>
                     <手機卡片標題>
                       <Space size={8}>
@@ -548,7 +431,7 @@ const FingeringDiagnosisPage: React.FC = () => {
               <桌面明細容器>
                 <Table
                   columns={明細列定義}
-                  dataSource={行們排序後}
+                  dataSource={當前分項.鍵對明細}
                   rowKey="鍵對"
                   size="small"
                   bordered
@@ -580,97 +463,52 @@ const FingeringDiagnosisPage: React.FC = () => {
         )}
       </Space>
 
-      {/* 鍵對洞察彈窗：下鑽查看是哪些字符造成該鍵對的差手感，並可一鍵複製完整明細 */}
+      {/* 示例字符 Modal */}
       <Modal
-        title={詳情鍵對 ? `鍵對「${詳情鍵對.鍵對}」洞察` : '鍵對洞察'}
+        title={詳情鍵對 ? `鍵對「${詳情鍵對.鍵對}」的示例字符` : '示例字符'}
         open={詳情鍵對 !== null}
         onCancel={() => 設置詳情鍵對(null)}
         width="90vw"
-        style={{ maxWidth: 900 }}
+        style={{ maxWidth: 700 }}
         footer={[
           <Button key="close" onClick={() => 設置詳情鍵對(null)}>
             關閉
           </Button>,
         ]}
       >
-        {詳情鍵對 &&
-          (() => {
-            const 明細 = 還原明細(詳情鍵對)
-            const 是舊數據 = !詳情鍵對.字符明细
-            const 補全中 = 是舊數據 && 補全字頻 === null
-            const 表頭 = (文字: string) => <span style={{ whiteSpace: 'nowrap' }}>{文字}</span>
-            const 明細列: TableColumnsType<鍵對字符明细> = [
-              { title: '#', render: (_值, _記録, 索引) => 索引 + 1, width: 40 },
-              {
-                title: 表頭('字符'),
-                dataIndex: '字符',
-                width: 64,
-                render: (字符: string) => <span style={{ fontSize: 16 }}>{字符}</span>,
-              },
-              {
-                title: 表頭('編碼'),
-                dataIndex: '編碼',
-                width: 是舊數據 ? 96 : 130,
-                render: (編碼: string) =>
-                  編碼 ? <code>{編碼}</code> : <span style={{ color: '#bbb' }}>舊結果未存</span>,
-              },
-              {
-                title: 表頭('頻率'),
-                dataIndex: '頻率',
-                width: 92,
-                align: 'right',
-                render: (頻率: number) => (頻率 > 0 ? `${(頻率 * 100).toFixed(4)}%` : '—'),
-              },
-              {
-                title: 表頭('權重'),
-                dataIndex: '權重',
-                width: 56,
-                align: 'right',
-                render: (權重: number) => (權重 > 0 ? 權重 : '—'),
-              },
-            ]
-            return (
-              <div>
-                <Space size={4} wrap style={{ marginBottom: 12 }}>
-                  {詳情鍵對.類别.map(類别 => (
-                    <Tag key={類别} color={類别顔色[類别]}>
-                      {類别}
-                    </Tag>
-                  ))}
-                </Space>
-                <Space wrap style={{ marginBottom: 12 }}>
-                  <span>共 {詳情鍵對.出現字符數} 個字符（按字頻降序）</span>
-                  <span>· 加權頻率 {(詳情鍵對.加權頻率 * 100).toFixed(4)}%</span>
-                  <span>· 影響分數 {詳情鍵對.影響分數.toFixed(2)}</span>
-                </Space>
-                <div style={{ marginBottom: 12 }}>
-                  <Button size="small" type="primary" onClick={() => void 複製明細(詳情鍵對)}>
-                    複製完整明細
-                  </Button>
-                </div>
-                {是舊數據 && (
-                  <Alert
-                    type="info"
-                    showIcon
-                    style={{ marginBottom: 12 }}
-                    message="舊格式結果：頻率與權重已按目前字頻表補全，編碼未隨舊結果保存"
-                    description="重新計算（需先在上傳碼表頁載入碼表）即可獲得每個字符的完整編碼。"
-                  />
-                )}
-                <Spin spinning={補全中} tip="正在補全字頻…">
-                  <Table
-                    columns={明細列}
-                    dataSource={明細}
-                    rowKey={(記録, 索引) => `${記録.字符}-${索引}`}
-                    size="small"
-                    bordered
-                    scroll={{ x: 400, y: 400 }}
-                    pagination={{ pageSize: 50, showSizeChanger: false }}
-                  />
-                </Spin>
-              </div>
-            )
-          })()}
+        {詳情鍵對 && (
+          <div>
+            <Space size={4} wrap style={{ marginBottom: 16 }}>
+              {詳情鍵對.類别.map(類别 => (
+                <Tag key={類别} color={類别顔色[類别]}>
+                  {類别}
+                </Tag>
+              ))}
+            </Space>
+            <p style={{ color: '#666', margin: '0 0 12px' }}>
+              共 {詳情鍵對.出現字符數} 個字符（按字頻排序），此處最多顯示 {詳情鍵對.示例字符.length}{' '}
+              個。
+            </p>
+            <div style={{ lineHeight: 2.2, fontSize: 16 }}>
+              {詳情鍵對.示例字符.map(字符 => (
+                <span
+                  key={字符}
+                  style={{
+                    display: 'inline-block',
+                    minWidth: 32,
+                    textAlign: 'center',
+                    border: '1px solid #ded8c8',
+                    borderRadius: 4,
+                    margin: 2,
+                    padding: '0 6px',
+                  }}
+                >
+                  {字符}
+                </span>
+              ))}
+            </div>
+          </div>
+        )}
       </Modal>
     </PageContainer>
   )
