@@ -64,12 +64,13 @@ export {
   取指法集合,
   差手感權重,
   差手感説明,
-  type 差手感類別,
-  差手感類別列表,
+  type 差手感類别,
+  差手感類别列表,
   type 手感診斷分項,
   type 手感鍵對明細,
-  type 手感類別統計,
+  type 手感類别統計,
   診斷碼表手感,
+  type 鍵對字符明细,
 } from './fingeringDiagnosisService'
 // 導出簡碼效率服務
 export { 計算指定字頻下之簡碼效率 } from './shortCodeEfficiencyService'
