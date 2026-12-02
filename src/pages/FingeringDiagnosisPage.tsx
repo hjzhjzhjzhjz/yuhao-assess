@@ -486,13 +486,19 @@ const FingeringDiagnosisPage: React.FC = () => {
               ))}
             </Space>
             <p style={{ color: '#666', margin: '0 0 12px' }}>
-              共 {詳情鍵對.出現字符數} 個字符（按字頻排序），此處最多顯示 {詳情鍵對.示例字符.length}{' '}
-              個。
+              共 {詳情鍵對.示例字符.length} 個字符（按字頻降序，全部顯示）。
             </p>
-            <div style={{ lineHeight: 2.2, fontSize: 16 }}>
-              {詳情鍵對.示例字符.map(字符 => (
+            <div
+              style={{
+                lineHeight: 2.2,
+                fontSize: 16,
+                maxHeight: '60vh',
+                overflowY: 'auto',
+              }}
+            >
+              {詳情鍵對.示例字符.map((字符, 索引) => (
                 <span
-                  key={字符}
+                  key={`${字符}-${索引}`}
                   style={{
                     display: 'inline-block',
                     minWidth: 32,
