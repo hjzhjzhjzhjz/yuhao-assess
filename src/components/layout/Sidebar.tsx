@@ -5,6 +5,7 @@
  */
 import {
   AimOutlined,
+  AlignLeftOutlined,
   BarChartOutlined,
   BranchesOutlined,
   DashboardOutlined,
@@ -95,6 +96,11 @@ export function Sidebar({ open, onClose }: SidebarProps) {
       key: '/bigram',
       icon: <BranchesOutlined />,
       label: '連擊分析',
+    },
+    {
+      key: '/sentence',
+      icon: <AlignLeftOutlined />,
+      label: '整句測評',
     },
     {
       key: '/comparison',
