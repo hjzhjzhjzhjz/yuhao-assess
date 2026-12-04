@@ -1,6 +1,21 @@
 import { PlusOutlined, ReloadOutlined } from '@ant-design/icons'
 import type { TableColumnsType, TableColumnType } from 'antd'
-import { Button, Checkbox, Input, Modal, message, Segmented, Space, Spin, Table, Tag } from 'antd'
+import {
+  Button,
+  Card,
+  Checkbox,
+  Collapse,
+  Grid,
+  Input,
+  Modal,
+  message,
+  Segmented,
+  Space,
+  Spin,
+  Table,
+  Tag,
+  Typography,
+} from 'antd'
 import { useAtom, useAtomValue } from 'jotai'
 import React, { useEffect, useMemo, useRef, useState } from 'react'
 import styled from 'styled-components'
@@ -28,12 +43,44 @@ import { type 内置方案配置, 加載方案, 獲取内置方案列表 } from 
 import type { 全碼簡碼型别, 字頻來源型别 } from '@/types'
 import type { 方案配置介面 } from '@/types/scheme'
 
-// 對比頁容器：窄屏收緊内邊距
-const ComparisonContainer = styled.div`
-  padding: 24px;
+const { Title, Paragraph, Text } = Typography
 
+/* 内容區（MainLayout 的 ContentInner）已自帶 24px 内邊距（窄屏 12px）與 1800px 限寬，
+   這裏不再套一層 padding，否則寬表白白少 48px 可用寬度。 */
+const 頁面容器 = styled.div`
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+`
+
+/* 工具列：左邊設定、右邊動作；窄屏自動換行 */
+const 工具列 = styled.div`
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 12px 20px;
+`
+
+const 工具列設定 = styled.div`
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  flex: 1 1 auto;
+  min-width: 0;
+`
+
+const 工具列行 = styled.div`
+  display: flex;
+  align-items: center;
+  gap: 8px 12px;
+  flex-wrap: wrap;
+`
+
+/* 卡片右上角的補充説明：窄屏會把卡片標題擠成省略號，直接收起來 */
+const 卡片補充 = styled.span`
   @media (max-width: 576px) {
-    padding: 12px;
+    display: none;
   }
 `
 
@@ -45,13 +92,14 @@ const 主題色 = {
   載入遮罩: 'rgba(245, 242, 234, 0.86)',
 } as const
 
-// 分析類型切换控件：桌面用 Segmented，手机用两列按钮组，6 個選項全部可見
+/* 分析類型切换控件：桌面用 Segmented；窄於 768 時改成按鈕組——
+   6 個選項的 Segmented 需要 ~620px，576~768 之間的平板會被擠出容器。 */
 const 分析類型手機容器 = styled.div`
   display: none;
 
-  @media (max-width: 576px) {
+  @media (max-width: 768px) {
     display: grid;
-    grid-template-columns: repeat(2, 1fr);
+    grid-template-columns: repeat(auto-fit, minmax(140px, 1fr));
     gap: 8px;
     width: 100%;
   }
@@ -74,9 +122,13 @@ const 分析類型手機按鈕 = styled.button<{ $選中: boolean }>`
   }
 `
 
-// 桌面端的 Segmented 分析類型控件在手机上隐藏（改用上面的两列按钮组）
+// 桌面端的分析類型行（標籤 + Segmented）在手机上隐藏，改用上面的两列按钮组
 const 分析類型桌面控件 = styled.div`
-  @media (max-width: 576px) {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+
+  @media (max-width: 768px) {
     display: none;
   }
 `
@@ -198,6 +250,17 @@ const 分析類型選項: { label: string; value: 分析型别 }[] = [
   { label: '速度當量', value: '速度當量' },
   { label: '簡碼效率', value: '簡碼效率' },
 ]
+
+// 表格卡片標題用全名——分段控件爲了省寬度用了縮寫，卡片上補齊並帶上單位
+const 分析類型全名: Record<分析型别, string> = {
+  靜態重碼: '靜態重碼字數',
+  靜態選重個數: '靜態選重個數',
+  頻率降序動態選重: '頻率降序動態選重（‱，越低越少選重）',
+  原始碼表動態選重: '原始碼表動態選重（‱，越低越少選重）',
+  速度當量: '速度當量（越低越快）',
+  簡碼效率: '簡碼效率（N 簡碼下的加權碼長，越低越短）',
+}
+
 const 字頻來源選項: { label: string; value: 字頻來源型别 }[] = [
   { label: '知乎簡體', value: '知乎簡體' },
   { label: '北語簡體', value: '北語簡體' },
@@ -288,6 +351,10 @@ const 靜態缺失顯示 = (record: 對比方案數據介面, dataKey: 累積漢
 }
 
 const ComparisonPage: React.FC = () => {
+  // 手機上方案名列要收窄，否則 366px 的屏寬全被它佔掉、看不到數據列
+  const 屏幕 = Grid.useBreakpoint()
+  const 手機 = 屏幕.md === false
+
   const [當前方案] = useAtom(當前方案原子狀態)
   // 頂欄已經把所有内置方案（含測評結果）加載到這個原子裏，
   // 對比頁直接複用，避免重複 fetch 同一批 JSON 造成「載入失敗」。
@@ -627,6 +694,10 @@ const ComparisonPage: React.FC = () => {
     ] as TableColumnsType<對比方案數據介面>
   }
 
+  /* 窄表（當量 / 簡碼效率只有 4~6 列）的方案名列：定死寬度，剩下的寬度由數值列均分。
+     不然 antd 會把方案名撑到 700+ px，數字全擠在最右邊。 */
+  const 窄表方案列: 對比列 = { ...方案名列, width: 手機 ? 112 : 260 }
+
   // 速度當量列（根據字頻來源動態生成，顯示4列）
   const 獲取速度當量列 = (字頻來源: 字頻來源型别): TableColumnsType<對比方案數據介面> => {
     const 前綴 = 字頻前綴映射[字頻來源]
@@ -634,7 +705,7 @@ const ComparisonPage: React.FC = () => {
       (record.速度當量分析 as Record<string, number> | null)?.[`${前綴}${suffix}`]
 
     return [
-      方案名列,
+      窄表方案列,
       ...當量配置.map(
         ({ key, title, suffix }): 對比列 => ({
           title,
@@ -724,7 +795,7 @@ const ComparisonPage: React.FC = () => {
     }
 
     return [
-      方案名列,
+      窄表方案列,
       ...N值配置.map(
         ({ key, title, N值 }): 對比列 => ({
           title,
@@ -776,6 +847,8 @@ const ComparisonPage: React.FC = () => {
       const 原渲染 = col.render as 渲染函數
       return {
         ...col,
+        // 數值列右對齊：同列數字小數點上下對齊，比左對齊好掃讀
+        align: 'right',
         render: (value: unknown, record: 對比方案數據介面, index: number) => {
           const 内容 = 原渲染(value, record, index)
           return 提取(record) === 最優 ? (
@@ -810,67 +883,156 @@ const ComparisonPage: React.FC = () => {
       }
     })()
     return 高亮最優列(原始列)
-  }, [當前分析類型, 當前字頻來源, 對比方案列表])
+  }, [當前分析類型, 當前字頻來源, 對比方案列表, 手機])
+
+  const 分析類型標題 = 分析類型全名[當前分析類型]
+  const 需字頻來源 = 當前分析類型 === '速度當量' || 當前分析類型 === '簡碼效率'
+  /** 當量與簡碼效率列少，按固定列寬排；其餘分析是 15 列的寬表，交由内容撑開 */
+  const 窄表 = 需字頻來源
+  /** 窄表的最小内容寬：方案名列 + 每個數值列的下限，不足時由外層橫向滚動 */
+  const 窄表最小寬 = (手機 ? 112 : 260) + (當前分析類型 === '速度當量' ? 4 : 6) * (手機 ? 140 : 150)
 
   return (
-    <ComparisonContainer>
-      <Space orientation="vertical" size="large" style={{ width: '100%' }}>
-        {/* 第一行：分析種類選擇（桌面 Segmented / 手机两列按钮组） */}
-        <分析類型桌面控件>
-          <Segmented
-            options={分析類型選項}
-            value={當前分析類型}
-            onChange={value => 設置當前分析類型(value as 分析型别)}
-          />
-        </分析類型桌面控件>
-        <分析類型手機容器>
-          {分析類型選項.map(選項 => (
-            <分析類型手機按鈕
-              key={選項.value}
-              type="button"
-              $選中={當前分析類型 === 選項.value}
-              onClick={() => 設置當前分析類型(選項.value as 分析型别)}
-            >
-              {選項.label}
-            </分析類型手機按鈕>
-          ))}
-        </分析類型手機容器>
-
-        {/* 第二行：字頻來源選擇（僅在當量和簡碼效率時顯示） */}
-        {(當前分析類型 === '速度當量' || 當前分析類型 === '簡碼效率') && (
-          <横滑容器>
-            <Segmented
-              size="small"
-              options={字頻來源選項}
-              value={當前字頻來源}
-              onChange={value => 設置當前字頻來源(value as 字頻來源型别)}
-            />
-          </横滑容器>
-        )}
-
-        {/* 操作按鈕 */}
-        <Space>
-          <Button
-            type="primary"
-            icon={<PlusOutlined />}
-            onClick={打開選擇彈窗}
-            disabled={載入進度 !== null}
-          >
-            選擇對比方案
-          </Button>
-          <Button
-            icon={<ReloadOutlined />}
-            onClick={刷新對比數據}
-            loading={載入進度 !== null}
-            disabled={載入進度 !== null}
-          >
-            刷新
-          </Button>
+    <頁面容器>
+      <div>
+        <Space align="center" size={10} wrap>
+          <Title level={4} style={{ margin: 0 }}>
+            方案對比
+          </Title>
+          {當前方案?.元數據?.方案名 && <Tag bordered={false}>當前：{當前方案.元數據.方案名}</Tag>}
         </Space>
+        <Paragraph type="secondary" style={{ margin: '6px 0 0' }}>
+          把多個方案擺在同一張表裏比：重碼、選重、速度當量、簡碼效率，所有指標都是越低越好，
+          每列最低值已標緑。
+        </Paragraph>
+        <Collapse
+          ghost
+          size="small"
+          style={{ marginTop: 2 }}
+          items={[
+            {
+              key: '口徑',
+              label: <Text type="secondary">口徑與表格符號</Text>,
+              children: (
+                <>
+                  <Paragraph style={{ fontSize: 13, marginBottom: 8 }}>
+                    <Text strong>靜態重碼字數</Text>：各字集裏與别的字同碼的字數；
+                    <Text strong> 靜態選重個數</Text> = 重碼字數 − 重碼組數，即真正要按選重鍵的字。
+                    全碼、簡碼兩組並列，口徑只跟字集有關。
+                  </Paragraph>
+                  <Paragraph style={{ fontSize: 13, marginBottom: 8 }}>
+                    <Text strong>動態選重</Text>
+                    ：候選按字頻降序（或保留原始碼表序）排好後，統計需要選重的比例，單位 ‱
+                    （萬分之）。兩者同樣是全碼、簡碼並列，五種字頻來源各一列。
+                  </Paragraph>
+                  <Paragraph style={{ fontSize: 13, marginBottom: 8 }}>
+                    <Text strong>速度當量</Text>
+                    ：按字頻加權的相鄰鍵位當量，越小代表打起來越快；
+                    <Text strong> 簡碼效率</Text>：取 N 個最優簡碼後的字頻加權平均碼長，越小越好。
+                    這兩項共用上方的「字頻來源」選擇。
+                  </Paragraph>
+                  <Paragraph type="secondary" style={{ fontSize: 12, marginBottom: 0 }}>
+                    表格裏每列的
+                    <span style={{ color: 主題色.青瓷緑, fontWeight: 700 }}>最低值</span>
+                    以青瓷緑加粗；方案名後的 † 表示「出簡不出全」、‡ 表示「選重編碼化」；
+                    字集覆蓋率不足（靜態 &lt; 99%、動態 &lt; 97.5%）顯示「缺字」。
+                  </Paragraph>
+                </>
+              ),
+            },
+          ]}
+        />
+      </div>
 
-        {/* 對比表格。下載時蓋住表格，已有數字留在下面，避免卸掉再閃回來 */}
-        <div style={{ position: 'relative', minHeight: 載入進度 ? 220 : undefined }}>
+      {/* 工具列：上面選分析類型與字頻來源，右邊是方案選擇與刷新 */}
+      <Card size="small" styles={{ body: { padding: '12px 16px' } }}>
+        <工具列>
+          <工具列設定>
+            <分析類型桌面控件>
+              <Text type="secondary">分析</Text>
+              <Segmented
+                options={分析類型選項}
+                value={當前分析類型}
+                onChange={value => 設置當前分析類型(value as 分析型别)}
+              />
+            </分析類型桌面控件>
+            {/* 手机端：6 個分析類型两列排開，全部可见 */}
+            <分析類型手機容器>
+              {分析類型選項.map(選項 => (
+                <分析類型手機按鈕
+                  key={選項.value}
+                  type="button"
+                  $選中={當前分析類型 === 選項.value}
+                  onClick={() => 設置當前分析類型(選項.value as 分析型别)}
+                >
+                  {選項.label}
+                </分析類型手機按鈕>
+              ))}
+            </分析類型手機容器>
+
+            {需字頻來源 && (
+              <工具列行>
+                <Text type="secondary">字頻來源</Text>
+                <横滑容器>
+                  <Segmented
+                    size="small"
+                    options={字頻來源選項}
+                    value={當前字頻來源}
+                    onChange={value => 設置當前字頻來源(value as 字頻來源型别)}
+                  />
+                </横滑容器>
+              </工具列行>
+            )}
+          </工具列設定>
+
+          <Space size={10} wrap>
+            <Button
+              type="primary"
+              icon={<PlusOutlined />}
+              onClick={打開選擇彈窗}
+              disabled={載入進度 !== null}
+            >
+              選擇對比方案
+            </Button>
+            <Button
+              icon={<ReloadOutlined />}
+              onClick={刷新對比數據}
+              loading={載入進度 !== null}
+              disabled={載入進度 !== null}
+            >
+              刷新
+            </Button>
+          </Space>
+        </工具列>
+      </Card>
+
+      {/* 對比表格。下載時蓋住表格，已有數字留在下面，避免卸掉再閃回來 */}
+      <Card
+        size="small"
+        title={分析類型標題}
+        extra={
+          <卡片補充>
+            <Text type="secondary" style={{ fontSize: 12 }}>
+              {對比方案列表.length > 0
+                ? `已選 ${對比方案列表.length} 個方案 · 每列最低值標緑`
+                : '尚未選擇方案'}
+            </Text>
+          </卡片補充>
+        }
+        styles={{ body: { padding: '4px 12px 12px' } }}
+      >
+        <div
+          style={{
+            position: 'relative',
+            minHeight: 載入進度 ? 220 : undefined,
+            // 窄表（當量 / 簡碼效率只有 4~6 列）改成整頁橫向滚動：表格自身不設 x，
+            // 固定寬的數值列就能生效，多餘寬度全歸方案名列，數字不再孤零零貼右邊。
+            overflowX: 窄表 ? 'auto' : undefined,
+          }}
+        >
           <Table
+            bordered
+            style={窄表 ? { minWidth: 窄表最小寬 } : undefined}
             columns={當前列定義}
             dataSource={對比方案列表}
             rowKey="唯一鍵"
@@ -878,7 +1040,7 @@ const ComparisonPage: React.FC = () => {
             // 只保留「升序 → 降序」两态循环，去掉第三态「取消排序」：
             // antd 依 sortDirections[目前索引 + 1] 切换；末尾再补一個 ascend 讓 descend 後回到 ascend，永不落在 undefined。
             sortDirections={['ascend', 'descend', 'ascend']}
-            scroll={{ x: 'max-content', y: 560 }}
+            scroll={窄表 ? { y: 560 } : { x: 'max-content', y: 560 }}
             locale={{ emptyText: '尚未選擇對比方案，請點「選擇對比方案」開始' }}
           />
           {載入進度 && (
@@ -887,18 +1049,17 @@ const ComparisonPage: React.FC = () => {
                 position: 'absolute',
                 inset: 0,
                 zIndex: 2,
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'center',
                 background: 主題色.載入遮罩,
               }}
             >
               <div
                 style={{
-                  position: 'sticky',
-                  top: 80,
-                  height: 220,
                   display: 'flex',
                   flexDirection: 'column',
                   alignItems: 'center',
-                  justifyContent: 'center',
                   gap: 16,
                   color: 主題色.正文,
                 }}
@@ -911,7 +1072,7 @@ const ComparisonPage: React.FC = () => {
             </div>
           )}
         </div>
-      </Space>
+      </Card>
 
       {/* 選擇方案彈窗 */}
       <Modal
@@ -1035,7 +1196,7 @@ const ComparisonPage: React.FC = () => {
           </div>
         </Space>
       </Modal>
-    </ComparisonContainer>
+    </頁面容器>
   )
 }
 
