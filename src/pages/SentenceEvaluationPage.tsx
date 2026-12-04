@@ -5,6 +5,7 @@ import {
   Card,
   Collapse,
   Divider,
+  Grid,
   message,
   Progress,
   Segmented,
@@ -94,6 +95,12 @@ const 統計值 = styled.span`
   font-variant-numeric: tabular-nums;
 `
 
+/* 簡碼相對全碼的增減着色：省＝青瓷緑（與方案對比頁「最優值」同色），費＝赭紅 */
+const 強調色 = {
+  省: '#2a9d8f',
+  費: '#c0392b',
+} as const
+
 const 句數選項 = [
   { value: 500, label: '500 句' },
   { value: 1000, label: '1000 句' },
@@ -147,72 +154,83 @@ const 指標卡配置表: 指標卡配置[] = [
   },
 ]
 
-interface 對比行 {
-  類型: string
-  指標: 整句指標介面
-  句準: 句準結果 | null
+/* 全碼／簡碼對比用縱表：一行一個指標。之前是 10 列 × 2 行的橫表，
+   手機要橫滚、簡碼行的句準列永遠是「-」，還看不出簡碼到底省了多少。 */
+interface 對比指標配置 {
+  名稱: string
+  取值: (指標: 整句指標介面) => number
+  格式: (值: number) => string
 }
 
-const 對比列: ColumnsType<對比行> = [
+// 這幾項都是越低越好，故「簡碼 vs 全碼」一律按降幅判斷優劣
+const 對比指標配置表: 對比指標配置[] = [
+  { 名稱: '每字按鍵', 取值: 指標 => 指標.每字按鍵, 格式: 值 => 值.toFixed(3) },
+  { 名稱: '每字碼長', 取值: 指標 => 指標.每字碼長, 格式: 值 => 值.toFixed(2) },
+  { 名稱: '每句按鍵', 取值: 指標 => 指標.每句按鍵, 格式: 值 => 值.toFixed(1) },
+  { 名稱: '選重率', 取值: 指標 => 指標.選重率, 格式: 值 => `${值.toFixed(2)}%` },
+  { 名稱: '零選重句', 取值: 指標 => 指標.零選重句佔比, 格式: 值 => `${值.toFixed(1)}%` },
+  { 名稱: '鍵均當量', 取值: 指標 => 指標.鍵均當量, 格式: 值 => 值.toFixed(3) },
+  { 名稱: '同指連擊', 取值: 指標 => 指標.同指率, 格式: 值 => `${值.toFixed(2)}%` },
+]
+
+interface 對比行 {
+  名稱: string
+  格式: (值: number) => string
+  全碼值: number
+  簡碼值: number
+}
+
+/* 簡碼換成全碼的幅度：負數即簡碼更省，用青瓷緑；正數變差，用赭紅。
+   桌面寫「省 / 多」，手機列寬不够，「省 108.8%」會被拆成兩三行，
+   故窄屏只留帶符號的數字（−108.8% / +2.6%）。 */
+const 變化單元: React.FC<{ 全碼值: number; 簡碼值: number; 手機: boolean }> = ({
+  全碼值,
+  簡碼值,
+  手機,
+}) => {
+  if (!Number.isFinite(全碼值) || !Number.isFinite(簡碼值)) return <Text type="secondary">—</Text>
+  // 全碼爲 0 時百分比没法算；若簡碼也是 0，那就是「都没發生」，算持平
+  if (全碼值 === 0) {
+    return <Text type="secondary">{簡碼值 === 0 ? '持平' : '—'}</Text>
+  }
+  const 幅度 = ((簡碼值 - 全碼值) / 全碼值) * 100
+  if (Math.abs(幅度) < 0.05) return <Text type="secondary">持平</Text>
+  const 更省 = 幅度 < 0
+  return (
+    <span
+      style={{
+        color: 更省 ? 強調色.省 : 強調色.費,
+        fontVariantNumeric: 'tabular-nums',
+        whiteSpace: 'nowrap',
+      }}
+    >
+      {手機 ? (更省 ? '−' : '+') : 更省 ? '省 ' : '多 '}
+      {Math.abs(幅度).toFixed(1)}%
+    </span>
+  )
+}
+
+const 建立對比列 = (手機: boolean): ColumnsType<對比行> => [
+  { title: '指標', dataIndex: '名稱', width: 手機 ? '34%' : '36%' },
   {
-    title: '碼表',
-    dataIndex: '類型',
-    width: 90,
-    render: (值: string) => <Tag color={值 === '簡碼' ? 'cyan' : 'default'}>{值}</Tag>,
+    title: '全碼',
+    align: 'right',
+    width: 手機 ? '20%' : '21%',
+    render: (_, 行) => 行.格式(行.全碼值),
   },
   {
-    title: '句準率',
+    title: '簡碼',
     align: 'right',
-    width: 100,
-    render: (_, 行) => (行.句準 ? `${行.句準.首準率.toFixed(1)}%` : '-'),
+    width: 手機 ? '20%' : '21%',
+    render: (_, 行) => (
+      <span style={{ fontVariantNumeric: 'tabular-nums' }}>{行.格式(行.簡碼值)}</span>
+    ),
   },
   {
-    title: '平均名次',
+    title: '變化',
     align: 'right',
-    width: 100,
-    render: (_, 行) => (行.句準 ? 行.句準.平均名次.toFixed(2) : '-'),
-  },
-  {
-    title: '每字按鍵',
-    align: 'right',
-    width: 100,
-    render: (_, 行) => 行.指標.每字按鍵.toFixed(3),
-  },
-  {
-    title: '每字碼長',
-    align: 'right',
-    width: 100,
-    render: (_, 行) => 行.指標.每字碼長.toFixed(2),
-  },
-  {
-    title: '選重率',
-    align: 'right',
-    width: 100,
-    render: (_, 行) => `${行.指標.選重率.toFixed(2)}%`,
-  },
-  {
-    title: '零選重句',
-    align: 'right',
-    width: 100,
-    render: (_, 行) => `${行.指標.零選重句佔比.toFixed(1)}%`,
-  },
-  {
-    title: '鍵均當量',
-    align: 'right',
-    width: 100,
-    render: (_, 行) => 行.指標.鍵均當量.toFixed(3),
-  },
-  {
-    title: '同指連擊',
-    align: 'right',
-    width: 100,
-    render: (_, 行) => `${行.指標.同指率.toFixed(2)}%`,
-  },
-  {
-    title: '每句按鍵',
-    align: 'right',
-    width: 100,
-    render: (_, 行) => 行.指標.每句按鍵.toFixed(1),
+    width: 手機 ? '26%' : '22%',
+    render: (_, 行) => <變化單元 全碼值={行.全碼值} 簡碼值={行.簡碼值} 手機={手機} />,
   },
 ]
 
@@ -365,25 +383,40 @@ const 整句測評頁: React.FC = () => {
     }
   }, [處理後碼表, 待測句子, 當量表, 選重鍵表, 句數])
 
-  // 碼表就緒（或換了新碼表、句數變了）時自動測評一次
+  /* 碼表就緒、句數變了、或換了語料時自動測評一次。
+     語料也進比對鍵——不然上傳句子／恢復内置語料後句數没變就不會重跑，得手動點一下。 */
   const 上次碼表 = useRef<unknown>(null)
   const 上次句數 = useRef<number>(0)
+  const 上次語料 = useRef<string[] | null>(null)
   useEffect(() => {
     if (!處理後碼表 || 待測句子.length === 0) return
-    if (上次碼表.current === 處理後碼表 && 上次句數.current === 句數) return
+    if (
+      上次碼表.current === 處理後碼表 &&
+      上次句數.current === 句數 &&
+      上次語料.current === 當前語料
+    ) {
+      return
+    }
     上次碼表.current = 處理後碼表
     上次句數.current = 句數
+    上次語料.current = 當前語料
     void 執行測評()
-  }, [處理後碼表, 待測句子.length, 句數, 執行測評])
+  }, [處理後碼表, 待測句子.length, 句數, 當前語料, 執行測評])
+
+  const 屏幕 = Grid.useBreakpoint()
+  const 手機 = 屏幕.md === false
 
   const 簡碼指標 = 結果?.簡碼
   const 當前指標 = 結果 ? (指標口徑 === '全碼' ? 結果.全碼 : 結果.簡碼) : null
   const 對比數據: 對比行[] = 結果
-    ? [
-        { 類型: '全碼', 指標: 結果.全碼, 句準 },
-        { 類型: '簡碼', 指標: 結果.簡碼, 句準: null },
-      ]
+    ? 對比指標配置表.map(配置 => ({
+        名稱: 配置.名稱,
+        格式: 配置.格式,
+        全碼值: 配置.取值(結果.全碼),
+        簡碼值: 配置.取值(結果.簡碼),
+      }))
     : []
+  const 對比列 = useMemo(() => 建立對比列(手機), [手機])
 
   const 進度文案 = 句準進度 > 0 ? `整句解碼 ${句準進度}%` : '統計按鍵…'
 
@@ -424,19 +457,24 @@ const 整句測評頁: React.FC = () => {
       </div>
 
       <Card size="small" title="全碼 / 簡碼 對比">
+        {/* 不給 scroll：縱表 4 列，交給表格自動鋪滿容器，右側就不會留一片空白 */}
         <Table
-          rowKey="類型"
+          rowKey="名稱"
           size="small"
           bordered
+          tableLayout="fixed"
           pagination={false}
           columns={對比列}
           dataSource={對比數據}
-          scroll={{ x: 'max-content' }}
         />
         <Paragraph type="secondary" style={{ marginTop: 12, marginBottom: 0, fontSize: 12 }}>
           參與統計 {簡碼指標.句數.toLocaleString()} 句 · 共 {簡碼指標.總字數.toLocaleString()} 字 ·
           缺字跳過 {結果.缺字句數.toLocaleString()} 句
           {結果.缺字例.length > 0 && `（例：${結果.缺字例[0]}）`}
+        </Paragraph>
+        <Paragraph type="secondary" style={{ marginTop: 4, marginBottom: 0, fontSize: 12 }}>
+          「變化」是簡碼相對全碼的增減幅度：減號（桌面寫「省」）即改善，加號（「多」）即變差。
+          句準率只有全碼口徑，見下方句準率卡。
         </Paragraph>
       </Card>
 
