@@ -3,14 +3,16 @@ import {
   Alert,
   Button,
   Card,
-  Col,
+  Collapse,
+  Divider,
   message,
   Progress,
-  Row,
+  Segmented,
   Select,
   Space,
   Statistic,
   Table,
+  Tabs,
   Tag,
   Typography,
   Upload,
@@ -36,10 +38,60 @@ import { 公開路徑 } from '@/utils/publicPath'
 
 const { Title, Paragraph, Text } = Typography
 
+/* 内容區（MainLayout 的 ContentInner）已自帶 24px 内邊距與 1400px 限寬，
+   這裏不再加一層 padding / max-width，否則表格白白少 48px 可用寬度。 */
 const 頁面容器 = styled.div`
-  padding: 24px;
-  max-width: 1400px;
-  margin: 0 auto;
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+`
+
+/* 指標卡不再按 24 栅格切 8 格（7 張卡必剩一個空位），改用自適應網格鋪滿一行 */
+const 指標格 = styled.div`
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(146px, 1fr));
+  gap: 12px;
+`
+
+const 區塊題 = styled.div`
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 8px 12px;
+  margin-bottom: 10px;
+`
+
+const 工具列 = styled.div`
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 12px 20px;
+`
+
+/* 分組用的豎線：窄屏換行後會孤零零掛在行尾，乾脆隱藏 */
+const 工具列分隔 = styled(Divider)`
+  && {
+    margin: 0;
+  }
+
+  @media (max-width: 768px) {
+    display: none;
+  }
+`
+
+const 統計項 = styled.div`
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+`
+
+const 統計值 = styled.span`
+  font-size: 18px;
+  font-weight: 600;
+  line-height: 1.25;
+  font-variant-numeric: tabular-nums;
 `
 
 const 句數選項 = [
@@ -65,7 +117,7 @@ const 指標卡配置表: 指標卡配置[] = [
   {
     名稱: '句準率',
     取值: (_, 句準) => 句準?.首準率 ?? null,
-    説明: '整句解碼排第一的比例',
+    説明: '全碼鍵流解碼排第一的比例',
     後綴: '%',
     精度: 1,
   },
@@ -164,6 +216,19 @@ const 對比列: ColumnsType<對比行> = [
   },
 ]
 
+/** 句準率卡裏的緊凑數字條：標題在上、數值在下，比一段長文字好掃讀 */
+const 數字條: React.FC<{ 名稱: string; 值: string }> = ({ 名稱, 值 }) => (
+  <統計項>
+    <Text type="secondary" style={{ fontSize: 12 }}>
+      {名稱}
+    </Text>
+    <統計值>{值}</統計值>
+  </統計項>
+)
+
+type 視圖鍵 = '概覽' | '連擊' | '手感'
+type 指標口徑 = '簡碼' | '全碼'
+
 const 整句測評頁: React.FC = () => {
   const [碼表數據] = useAtom(碼表原子狀態)
   const [當前方案] = useAtom(當前方案原子狀態)
@@ -183,6 +248,8 @@ const 整句測評頁: React.FC = () => {
   const [計算中, 設置計算中] = useState(false)
   const [錯誤信息, 設置錯誤信息] = useState<string | null>(null)
   const [句準錯誤, 設置句準錯誤] = useState<string | null>(null)
+  const [視圖, 設置視圖] = useState<視圖鍵>('概覽')
+  const [指標口徑, 設置指標口徑] = useState<指標口徑>('簡碼')
 
   // 進頁加載内置語料（2.7MB，懶加載，不進首屏）
   useEffect(() => {
@@ -287,6 +354,7 @@ const 整句測評頁: React.FC = () => {
   }, [處理後碼表, 待測句子.length, 句數, 執行測評])
 
   const 簡碼指標 = 結果?.簡碼
+  const 當前指標 = 結果 ? (指標口徑 === '全碼' ? 結果.全碼 : 結果.簡碼) : null
   const 對比數據: 對比行[] = 結果
     ? [
         { 類型: '全碼', 指標: 結果.全碼, 句準 },
@@ -294,48 +362,190 @@ const 整句測評頁: React.FC = () => {
       ]
     : []
 
+  const 進度文案 = 句準進度 > 0 ? `整句解碼 ${句準進度}%` : '統計按鍵…'
+
+  const 概覽内容 = 簡碼指標 && 結果 && (
+    <Space orientation="vertical" size={16} style={{ width: '100%' }}>
+      <div>
+        <區塊題>
+          <Space size={10} wrap>
+            <Text strong>核心指標</Text>
+            <Segmented
+              size="small"
+              value={指標口徑}
+              onChange={值 => 設置指標口徑(值 as 指標口徑)}
+              options={[
+                { value: '簡碼', label: '簡碼' },
+                { value: '全碼', label: '全碼' },
+              ]}
+            />
+          </Space>
+          <Text type="secondary" style={{ fontSize: 12 }}>
+            句準率固定爲全碼鍵流口徑，不隨此處切換
+          </Text>
+        </區塊題>
+        <指標格>
+          {指標卡配置表.map(配置 => {
+            const 值 = 配置.取值(當前指標 ?? 簡碼指標, 句準)
+            if (值 === null) return null
+            return (
+              <Card key={配置.名稱} size="small">
+                <Statistic title={配置.名稱} value={值} precision={配置.精度} suffix={配置.後綴} />
+                <Text type="secondary" style={{ fontSize: 12 }}>
+                  {配置.説明}
+                </Text>
+              </Card>
+            )
+          })}
+        </指標格>
+      </div>
+
+      <Card size="small" title="全碼 / 簡碼 對比">
+        <Table
+          rowKey="類型"
+          size="small"
+          bordered
+          pagination={false}
+          columns={對比列}
+          dataSource={對比數據}
+          scroll={{ x: 'max-content' }}
+        />
+        <Paragraph type="secondary" style={{ marginTop: 12, marginBottom: 0, fontSize: 12 }}>
+          有效句 {簡碼指標.句數.toLocaleString()} 句 · 共 {簡碼指標.總字數.toLocaleString()} 字 ·
+          缺字句 {結果.缺字句數.toLocaleString()} 句
+          {結果.缺字例.length > 0 && `（例：${結果.缺字例[0]}）`}
+        </Paragraph>
+      </Card>
+
+      <Card size="small" title="句準率（整句逐字全碼連打）">
+        {句準錯誤 && <Alert type="error" showIcon style={{ marginBottom: 12 }} title={句準錯誤} />}
+        {!句準 && !句準錯誤 && (
+          <Text type="secondary">
+            {計算中 ? '整句解碼中…（句數越多越慢）' : '測評後在此顯示句準率與錯例'}
+          </Text>
+        )}
+        {句準 && (
+          <>
+            {/* 用 flex 而非 Space：Space 是 inline-flex，後面的「没有錯例」文字會接在同一行 */}
+            <div style={{ display: 'flex', flexWrap: 'wrap', gap: 32, marginBottom: 14 }}>
+              <數字條 名稱="句準率" 值={`${句準.首準率.toFixed(1)}%`} />
+              <數字條 名稱="平均名次" 值={句準.平均名次.toFixed(2)} />
+              <數字條 名稱="有效句" 值={句準.句數.toLocaleString()} />
+              <數字條 名稱="缺字句" 值={句準.缺字句.toLocaleString()} />
+            </div>
+            {句準.錯例.length > 0 ? (
+              <Table
+                size="small"
+                rowKey={(行, 序) => `${序}-${行.碼.slice(0, 12)}`}
+                dataSource={句準.錯例}
+                pagination={{ pageSize: 10, showSizeChanger: false }}
+                columns={[
+                  { title: '原句', dataIndex: '句子', ellipsis: true },
+                  { title: '解碼首選', dataIndex: '首選', ellipsis: true, width: 320 },
+                  {
+                    title: '名次',
+                    dataIndex: '名次',
+                    width: 80,
+                    align: 'right',
+                    render: (值: number) => (值 >= 6 ? '候選外' : 值),
+                  },
+                ]}
+              />
+            ) : (
+              <Text type="secondary">
+                没有錯例——原句全部排在第一位。方案的全碼本身足够唯一時就是這個結果，屬正常。
+              </Text>
+            )}
+            <Paragraph type="secondary" style={{ marginTop: 12, marginBottom: 0, fontSize: 12 }}>
+              模型只用語料後 45,000 句訓練，測評取前 {句準.句數.toLocaleString()} 句，兩者不重疊。
+            </Paragraph>
+          </>
+        )}
+      </Card>
+    </Space>
+  )
+
   return (
     <頁面容器>
-      <Space orientation="vertical" size={16} style={{ width: '100%' }}>
-        <div>
-          <Title level={3} style={{ marginBottom: 4 }}>
+      <div>
+        <Space align="center" size={10} wrap>
+          <Title level={4} style={{ margin: 0 }}>
             整句測評
           </Title>
-          <Paragraph type="secondary" style={{ marginBottom: 0 }}>
-            拿真實句子編碼，模擬一次連續打完：句準率走<b>整句逐字全碼連打</b>——把每字最長全碼拼成
-            一條鍵流（不含上屏與選重鍵），交給内置形碼整句引擎（HFNGMF v1 三元模型 + 詞圖 + beam
-            解碼）解回候選句子，看原句排第幾，排第一即「句準率」。
-            按鍵與當量另算：分詞用正向最大匹配（最長 8 字），每字按鍵含上屏鍵與選重鍵，鍵均當量
-            按真實鍵串的相鄰鍵對統計（口徑對齊 Hime 的 equiv/key）。簡碼靠選重定位，不做整句句準。
-            内置語料取自 Hime 的 test_sentences_50k（MIT 授權）。
-            頁面底部並入「鍵間連擊分析」與「字根手感診斷」——前者按字頻加權統計相鄰兩鍵落在
-            同一手指（SFB）/ 同一隻手（HSB）的比例，後者把鍵對按指法分成大跨、小跨、干擾、
-            錯手四類差手感，看同一套碼打起來順不順手。
-          </Paragraph>
-        </div>
+          {當前方案?.元數據?.方案名 && <Tag bordered={false}>方案：{當前方案.元數據.方案名}</Tag>}
+        </Space>
+        <Paragraph type="secondary" style={{ margin: '6px 0 0' }}>
+          拿真實句子模擬一次連續打完：解碼準不準（句準率）、按鍵省不省（按鍵 / 選重 / 當量）、
+          落鍵順不順手（連擊 / 字根手感），一頁看完。
+        </Paragraph>
+        <Collapse
+          ghost
+          size="small"
+          style={{ marginTop: 2 }}
+          items={[
+            {
+              key: '口徑',
+              label: <Text type="secondary">口徑與數據來源</Text>,
+              children: (
+                <>
+                  <Paragraph style={{ fontSize: 13, marginBottom: 8 }}>
+                    <Text strong>句準率</Text>：把每字最長全碼拼成一條鍵流（不含上屏與選重鍵），
+                    交給内置形碼整句引擎（HFNGMF v1 三元模型 + 詞圖 + beam 解碼）解回候選句子，
+                    看原句排第幾，排第一即「句準率」。簡碼靠選重定位，不做整句句準。
+                  </Paragraph>
+                  <Paragraph style={{ fontSize: 13, marginBottom: 8 }}>
+                    <Text strong>按鍵與當量</Text>：分詞用正向最大匹配（最長 8
+                    字），每字按鍵含上屏鍵 與選重鍵；鍵均當量按真實鍵串的相鄰鍵對統計（口徑對齊 Hime
+                    的 equiv/key）。
+                  </Paragraph>
+                  <Paragraph style={{ fontSize: 13, marginBottom: 8 }}>
+                    <Text strong>連擊分析</Text>
+                    ：按字頻加權統計相鄰兩鍵落在同一手指（SFB）或同一隻手 （HSB）的比例。
+                    <Text strong> 字根手感</Text>
+                    ：把鍵對按指法分成大跨、小跨、干擾、錯手四類差手感。 兩者的字頻來源可各自切換。
+                  </Paragraph>
+                  <Paragraph type="secondary" style={{ fontSize: 12, marginBottom: 0 }}>
+                    内置語料取自 Hime 的 test_sentences_50k（MIT 授權）。
+                  </Paragraph>
+                </>
+              ),
+            },
+          ]}
+        />
+      </div>
 
-        {!處理後碼表 && (
-          <Alert
-            type="warning"
-            showIcon
-            title="尚未載入碼表"
-            description="整句測評需要方案的單字與詞語碼表。請先到「碼表處理」頁上傳碼表或恢復當前方案。"
-          />
-        )}
+      {!處理後碼表 && (
+        <Alert
+          type="warning"
+          showIcon
+          title="尚未載入碼表"
+          description="整句測評需要方案的單字與詞語碼表。請先到「碼表處理」頁上傳碼表或恢復當前方案。"
+        />
+      )}
 
-        {語料錯誤 && <Alert type="error" showIcon title={`語料加載失敗：${語料錯誤}`} />}
+      {語料錯誤 && <Alert type="error" showIcon title={`語料加載失敗：${語料錯誤}`} />}
 
-        <Card size="small">
-          <Space wrap size={12}>
-            <span>語料</span>
+      {錯誤信息 && (
+        <Alert type="error" showIcon closable title={錯誤信息} onClose={() => 設置錯誤信息(null)} />
+      )}
+
+      <Card size="small" styles={{ body: { padding: '12px 16px' } }}>
+        <工具列>
+          <Space wrap size={10}>
+            <Text type="secondary">語料</Text>
             <Text strong>{語料來源名}</Text>
-            {當前語料 && <Text type="secondary">共 {當前語料.length.toLocaleString()} 句</Text>}
-            <span>測評句數</span>
+            {當前語料 ? (
+              <Text type="secondary">共 {當前語料.length.toLocaleString()} 句</Text>
+            ) : (
+              語料載入中 && <Text type="secondary">加載中…</Text>
+            )}
+            <工具列分隔 type="vertical" />
+            <Text type="secondary">測評句數</Text>
             <Select
               value={句數}
               onChange={設置句數}
               options={句數選項}
-              style={{ width: 140 }}
+              style={{ width: 132 }}
               disabled={!當前語料}
             />
             <Upload
@@ -360,7 +570,7 @@ const 整句測評頁: React.FC = () => {
                 return false
               }}
             >
-              <Button icon={<UploadOutlined />}>上傳句子 txt</Button>
+              <Button icon={<UploadOutlined />}>上傳句子</Button>
             </Upload>
             {上傳句庫 && (
               <Button
@@ -374,6 +584,20 @@ const 整句測評頁: React.FC = () => {
                 恢復内置語料
               </Button>
             )}
+          </Space>
+
+          <Space size={14} wrap>
+            {計算中 && (
+              <Space size={8}>
+                <Text type="secondary">{進度文案}</Text>
+                <Progress
+                  percent={句準進度}
+                  size="small"
+                  showInfo={false}
+                  style={{ width: 120, margin: 0 }}
+                />
+              </Space>
+            )}
             <Button
               type="primary"
               icon={<ReloadOutlined />}
@@ -383,125 +607,37 @@ const 整句測評頁: React.FC = () => {
             >
               開始測評
             </Button>
-            {語料載入中 && <Text type="secondary">語料加載中…</Text>}
-            {當前方案?.元數據?.方案名 && (
-              <Text type="secondary">方案：{當前方案.元數據.方案名}</Text>
-            )}
           </Space>
-        </Card>
+        </工具列>
+      </Card>
 
-        {錯誤信息 && (
-          <Alert
-            type="error"
-            showIcon
-            closable
-            title={錯誤信息}
-            onClose={() => 設置錯誤信息(null)}
-          />
-        )}
-
-        {簡碼指標 && 結果 && (
-          <>
-            <Row gutter={[12, 12]}>
-              {指標卡配置表.map(配置 => {
-                const 值 = 配置.取值(簡碼指標, 句準)
-                if (值 === null) return null
-                return (
-                  <Col key={配置.名稱} xs={12} sm={8} lg={3}>
-                    <Card size="small">
-                      <Statistic
-                        title={配置.名稱}
-                        value={值}
-                        precision={配置.精度}
-                        suffix={配置.後綴}
-                      />
-                      <Text type="secondary" style={{ fontSize: 12 }}>
-                        {配置.説明}
-                      </Text>
-                    </Card>
-                  </Col>
-                )
-              })}
-            </Row>
-
-            <Card size="small" title="全碼 / 簡碼 對比">
-              <Table
-                rowKey="類型"
-                size="small"
-                pagination={false}
-                columns={對比列}
-                dataSource={對比數據}
-                scroll={{ x: 'max-content' }}
-              />
-              <Paragraph type="secondary" style={{ marginTop: 12, marginBottom: 0, fontSize: 12 }}>
-                有效句 {簡碼指標.句數.toLocaleString()} 句 · 共 {簡碼指標.總字數.toLocaleString()}{' '}
-                字 · 缺字句 {結果.缺字句數.toLocaleString()} 句
-                {結果.缺字例.length > 0 && `（例：${結果.缺字例[0]}）`}
-              </Paragraph>
-            </Card>
-
-            <Card
-              size="small"
-              title="句準率（整句逐字全碼連打）"
-              extra={
-                計算中 && 句準進度 > 0 ? (
-                  <Progress percent={句準進度} size="small" style={{ width: 180, margin: 0 }} />
-                ) : null
-              }
-            >
-              {句準錯誤 && (
-                <Alert type="error" showIcon style={{ marginBottom: 12 }} title={句準錯誤} />
-              )}
-              {!句準 && !句準錯誤 && (
-                <Text type="secondary">
-                  {計算中 ? '整句解碼中…（句數越多越慢）' : '測評後在此顯示句準率與錯例'}
-                </Text>
-              )}
-              {句準 && (
-                <>
-                  <Paragraph type="secondary" style={{ fontSize: 12, marginBottom: 12 }}>
-                    句準率 {句準.首準率.toFixed(1)}% · 平均名次 {句準.平均名次.toFixed(2)} · 有效句{' '}
-                    {句準.句數.toLocaleString()} 句 · 缺字句 {句準.缺字句.toLocaleString()}{' '}
-                    句。模型只用語料後 45,000 句訓練，測評取前 {句準.句數.toLocaleString()}{' '}
-                    句，兩者不重疊。
-                  </Paragraph>
-                  {句準.錯例.length > 0 ? (
-                    <Table
-                      size="small"
-                      rowKey={(行, 序) => `${序}-${行.碼.slice(0, 12)}`}
-                      dataSource={句準.錯例}
-                      pagination={{ pageSize: 10, showSizeChanger: false }}
-                      columns={[
-                        { title: '原句', dataIndex: '句子', ellipsis: true },
-                        { title: '解碼首選', dataIndex: '首選', ellipsis: true, width: 320 },
-                        {
-                          title: '名次',
-                          dataIndex: '名次',
-                          width: 80,
-                          align: 'right',
-                          render: (值: number) => (值 >= 6 ? '候選外' : 值),
-                        },
-                      ]}
-                    />
-                  ) : (
-                    <Text type="secondary">
-                      没有錯例——原句全部排在第一位。方案的全碼本身足够唯一時就是這個結果，屬正常。
-                    </Text>
-                  )}
-                </>
-              )}
-            </Card>
-
-            <Card size="small" title="連擊分析（按字頻加權）">
-              <連擊分析面板 />
-            </Card>
-
-            <Card size="small" title="字根手感（差手感鍵對）">
-              <字根手感面板 />
-            </Card>
-          </>
-        )}
-      </Space>
+      {簡碼指標 && 結果 && (
+        <Tabs
+          activeKey={視圖}
+          onChange={鍵 => 設置視圖(鍵 as 視圖鍵)}
+          items={[
+            { key: '概覽', label: '整句概覽', children: 概覽内容 },
+            {
+              key: '連擊',
+              label: '連擊分析',
+              children: (
+                <Card size="small">
+                  <連擊分析面板 />
+                </Card>
+              ),
+            },
+            {
+              key: '手感',
+              label: '字根手感',
+              children: (
+                <Card size="small">
+                  <字根手感面板 />
+                </Card>
+              ),
+            },
+          ]}
+        />
+      )}
     </頁面容器>
   )
 }

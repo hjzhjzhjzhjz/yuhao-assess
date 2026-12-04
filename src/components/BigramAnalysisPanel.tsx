@@ -360,56 +360,64 @@ export const 連擊分析面板: React.FC = () => {
           <指標面板 指標={當前指標} />
           <手指面板 分佈={當前手指 || {}} />
 
-          <區塊>
-            <Space wrap style={{ marginBottom: 10 }}>
-              <區塊題 style={{ margin: 0 }}>最傷鍵對</區塊題>
-              <Select
-                value={類别篩選}
-                onChange={設置類别篩選}
-                style={{ width: 130 }}
-                options={[
-                  { value: '全部', label: '全部類别' },
-                  { value: '同指跨排', label: '同指跨排' },
-                  { value: '同指同排', label: '同指同排' },
-                  { value: '同手異指', label: '同手異指' },
-                  { value: '同鍵重複', label: '同鍵重複' },
-                ]}
-              />
-              <Text type="secondary">
-                先按類别嚴重度、同類别内按次數排序，共 {篩選後鍵對.length} 對
-              </Text>
-            </Space>
-            <Table
-              columns={鍵對列}
-              dataSource={篩選後鍵對}
-              rowKey="鍵對"
-              size="small"
-              bordered
-              pagination={{ pageSize: 10, showSizeChanger: false }}
-            />
-          </區塊>
+          {/* 兩張表並排：鍵對表只有 4 列，鋪滿整行時「類别」會被拉到 400px 寬，
+              而字例表列多更需要寬度——按 9 : 15 分欄，各自用得上。窄屏自動落成上下排列。 */}
+          <Row gutter={[16, 16]}>
+            <Col xs={24} xl={9}>
+              <區塊 style={{ marginTop: 0 }}>
+                <Space wrap style={{ marginBottom: 10 }}>
+                  <區塊題 style={{ margin: 0 }}>最傷鍵對</區塊題>
+                  <Select
+                    value={類别篩選}
+                    onChange={設置類别篩選}
+                    style={{ width: 124 }}
+                    options={[
+                      { value: '全部', label: '全部類别' },
+                      { value: '同指跨排', label: '同指跨排' },
+                      { value: '同指同排', label: '同指同排' },
+                      { value: '同手異指', label: '同手異指' },
+                      { value: '同鍵重複', label: '同鍵重複' },
+                    ]}
+                  />
+                  <Text type="secondary">共 {篩選後鍵對.length} 對</Text>
+                </Space>
+                <Table
+                  columns={鍵對列}
+                  dataSource={篩選後鍵對}
+                  rowKey="鍵對"
+                  size="small"
+                  bordered
+                  scroll={{ x: 'max-content' }}
+                  pagination={{ pageSize: 10, showSizeChanger: false }}
+                />
+              </區塊>
+            </Col>
 
-          <區塊>
-            <Space wrap style={{ marginBottom: 10 }}>
-              <區塊題 style={{ margin: 0 }}>含同指連擊的字</區塊題>
-              <Input.Search
-                allowClear
-                placeholder="搜索字符或編碼"
-                value={字例搜索}
-                onChange={e => 設置字例搜索(e.target.value)}
-                style={{ width: 220 }}
-              />
-              <Text type="secondary">按「同指數 × 字頻」排序，取前 300 字</Text>
-            </Space>
-            <Table
-              columns={字例列}
-              dataSource={篩選後字例}
-              rowKey="字符"
-              size="small"
-              bordered
-              pagination={{ pageSize: 10, showSizeChanger: false }}
-            />
-          </區塊>
+            <Col xs={24} xl={15}>
+              <區塊 style={{ marginTop: 0 }}>
+                <Space wrap style={{ marginBottom: 10 }}>
+                  <區塊題 style={{ margin: 0 }}>含同指連擊的字</區塊題>
+                  <Input.Search
+                    allowClear
+                    placeholder="搜索字符或編碼"
+                    value={字例搜索}
+                    onChange={e => 設置字例搜索(e.target.value)}
+                    style={{ width: 200 }}
+                  />
+                  <Text type="secondary">按「同指數 × 字頻」排序，取前 300 字</Text>
+                </Space>
+                <Table
+                  columns={字例列}
+                  dataSource={篩選後字例}
+                  rowKey="字符"
+                  size="small"
+                  bordered
+                  scroll={{ x: 'max-content' }}
+                  pagination={{ pageSize: 10, showSizeChanger: false }}
+                />
+              </區塊>
+            </Col>
+          </Row>
         </div>
       )}
 
