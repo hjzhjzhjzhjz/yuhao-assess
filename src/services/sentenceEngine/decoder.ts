@@ -4,7 +4,7 @@
  * 鍵流沿詞圖逐位擴展，每個位置先按文本去重（同一文本的概率質量按 log-sum-exp
  * 合併，代表按「名次更小 → 分數更高 → 邊更少」擇定），再按碼長對應的 beam 寬截斷，
  * 然後才往外擴展。候選一律補 EOS 轉移打分後排序；整段命中一條詞圖邊時保持詞庫序，
- * 默認模型與用户模型都不重排它。
+ * 默認模型不重排它。
  */
 
 import { CP_EOS, 整句語言模型 } from './hfngmf'
@@ -29,16 +29,6 @@ const 擴展聚合門檻 = 128
 /** 閉合邊界的份額門檻（自動上屏用） */
 const 閉合份額門檻 = 0.99999
 const 低置信門檻 = 0.995
-
-export interface 用户語言模型 {
-  blendedLogp(
-    基礎: number,
-    前二: number,
-    前一: number,
-    目標: number,
-    通用一元: number
-  ): number | undefined
-}
 
 export interface 整句候選 {
   文本: string
@@ -174,13 +164,11 @@ export function 規範化(碼: string): string | null {
 export class 整句解碼器 {
   private 模型: 整句語言模型
   private 圖: 整句詞圖
-  private 用户: 用户語言模型 | null
   private 狀態: 狀態[] = []
 
-  constructor(模型: 整句語言模型, 詞圖: 整句詞圖, 用户?: 用户語言模型 | null) {
+  constructor(模型: 整句語言模型, 詞圖: 整句詞圖) {
     this.模型 = 模型
     this.圖 = 詞圖
-    this.用户 = 用户 ?? null
   }
 
   /** 詞圖（自動上屏要判斷未完成碼尾） */
@@ -390,18 +378,10 @@ export class 整句解碼器 {
     let 前二 = 父.前二
     let 前一 = 父.前一
     let 字數 = 0
-    let 學到 = 0
 
     for (const 字 of 邊.文本) {
       const 目標 = 字.codePointAt(0) ?? 0
-      const 基礎 = this.模型.logp(前二, 前一, 目標)
-      let 計分 = 基礎
-      if (this.用户) {
-        const 混 = this.用户.blendedLogp(基礎, 前二, 前一, 目標, this.模型.unigram(目標))
-        if (混 !== undefined) 計分 = 混
-      }
-      學到 += 計分 - 基礎
-      分數 += 計分
+      分數 += this.模型.logp(前二, 前一, 目標)
       分數 += 發射奬勵
       前二 = 前一
       前一 = 目標
@@ -409,10 +389,10 @@ export class 整句解碼器 {
     }
     if (選名次 === 0) 分數 -= 名次罰 * Math.log(邊.名次)
 
-    let 質量增量 = 分數 - 父.分數 - 學到
+    let 質量增量 = 分數 - 父.分數
     if (整段單邊 && 選名次 === 0 && 邊.最優單字 && 字數 === 1) {
       分數 += 最優單字奬勵
-      質量增量 = 分數 - 最優單字奬勵 - 父.分數 - 學到
+      質量增量 = 分數 - 最優單字奬勵 - 父.分數
     }
     return this.新狀態(
       分數,
@@ -427,20 +407,13 @@ export class 整句解碼器 {
     )
   }
 
-  private 打分或混(前二: number, 前一: number, 目標: number): number {
-    const 基礎 = this.模型.logp(前二, 前一, 目標)
-    if (!this.用户) return 基礎
-    return this.用户.blendedLogp(基礎, 前二, 前一, 目標, this.模型.unigram(目標)) ?? 基礎
-  }
-
   private 評估(序: number): 完成項 {
     const 項 = this.取狀態(序)
-    const 結束基礎 = this.模型.logp(項.前二, 項.前一, CP_EOS)
-    const 結束計分 = this.打分或混(項.前二, 項.前一, CP_EOS)
+    const 結束 = this.模型.logp(項.前二, 項.前一, CP_EOS)
     const 父 = 項.父 >= 0 ? this.取狀態(項.父) : null
     return {
-      分數: 項.分數 + 結束計分,
-      置信: 項.質量 + 結束基礎,
+      分數: 項.分數 + 結束,
+      置信: 項.質量 + 結束,
       文本: 項.文本,
       最大名次: Math.max(項.最大名次, 1),
       邊數: 項.邊數,

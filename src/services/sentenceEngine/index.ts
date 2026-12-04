@@ -1,34 +1,23 @@
 /**
- * 形碼整句引擎的裝配與測評
+ * 形碼整句引擎：裝配 + 句準率測評
  *
  * 模型是内置的緊湊 HFNGMF v1（由 `scripts/生成整句模型.mts` 從 5 萬句語料訓練），
  * 詞圖由當前載入的碼表 + 字頻/詞頻建成，兩者一起交給 beam 解碼器。
+ * 對外只暴露「整句逐字全碼連打」的句準率評估——這是整句測評頁唯一要用的能力。
  */
 
 import type { 處理後的碼表結果介面 } from '../../types'
 import { 公開路徑 } from '../../utils/publicPath'
-import { 整句自動上屏 } from './autoCommit'
 import { 整句解碼器 } from './decoder'
 import { 整句語言模型 } from './hfngmf'
 import { 整句詞圖 } from './lexicon'
-import { 用户語言模型 } from './userModel'
 
-export type { 自動上屏結果 } from './autoCommit'
-export { 整句自動上屏, 自動上屏鍵流上限 } from './autoCommit'
-export type {
-  前綴證據,
-  整句候選,
-  早期證據,
-  用户語言模型 as 用户模型介面,
-  解碼結果,
-} from './decoder'
+export type { 整句候選 } from './decoder'
 export { 整句解碼器 } from './decoder'
 export type { 模型信息介面 } from './hfngmf'
 export { 整句語言模型, 模型讀取錯誤 } from './hfngmf'
 export type { 詞圖邊 } from './lexicon'
 export { 整句詞圖 } from './lexicon'
-export type { 用户條目, 用户統計, 用户表類别, 編緝請求 } from './userModel'
-export { 用户語言模型 } from './userModel'
 
 /** 内置模型路徑（相對站點根） */
 export const 内置模型文件 = '/data/sentence-ngram-small.hng'
@@ -55,7 +44,6 @@ export interface 整句引擎 {
   模型: 整句語言模型
   詞圖: 整句詞圖
   解碼器: 整句解碼器
-  自動上屏: 整句自動上屏
 }
 
 /** 由碼表建引擎；詞圖按字頻/詞頻排序，同碼首選落在常用字 */
@@ -63,15 +51,13 @@ export function 建立整句引擎(
   模型: 整句語言模型,
   碼表: 處理後的碼表結果介面,
   字頻?: Record<string, number>,
-  詞頻?: Record<string, number>,
-  用户?: 用户語言模型 | null
+  詞頻?: Record<string, number>
 ): 整句引擎 {
   const 詞圖 = 整句詞圖.由碼表(碼表.全碼表, 碼表.詞語全碼加選重鍵表, 詞頻, 字頻)
-  const 解碼器 = new 整句解碼器(模型, 詞圖, 用户 ?? null)
-  return { 模型, 詞圖, 解碼器, 自動上屏: new 整句自動上屏(解碼器) }
+  return { 模型, 詞圖, 解碼器: new 整句解碼器(模型, 詞圖) }
 }
 
-/** 逐字全碼連打的鍵流（與 Hime 評測口徑一致） */
+/** 逐字全碼連打的鍵流（與 Hime 評測口徑一致，不含上屏與選重鍵） */
 export function 取逐字全碼(句: string, 碼表: 處理後的碼表結果介面): string | null {
   let 碼 = ''
   for (const 字 of 句) {
@@ -86,16 +72,30 @@ export function 取逐字全碼(句: string, 碼表: 處理後的碼表結果介
 }
 
 export interface 句準結果 {
+  /** 參與解碼的句子數（已排除缺字句） */
   句數: number
   首準: number
   前五: number
+  /** 原句排第一的比例，0–100 */
   首準率: number
+  /** 原句進前五的比例，0–100 */
   前五率: number
   /** 没進前五按 6 計的平均名次 */
   平均名次: number
-  /** 被跳過的句子（碼表缺字） */
+  /** 碼表拼不出全碼、整句跳過的句數 */
   缺字句: number
-  樣例: { 句子: string; 碼: string; 首選: string; 名次: number }[]
+  /** 原句 → 名次（1 起；没進前五記 6），逐句明細用 */
+  名次表: Map<string, number>
+  /** 没排第一的例句（最多 30 條） */
+  錯例: { 句子: string; 碼: string; 首選: string; 名次: number }[]
+}
+
+export interface 句準選項 {
+  /** 只測前 N 句，默認全部 */
+  上限?: number
+  /** 每解碼多少句讓出一次主線程，默認 60 */
+  每批?: number
+  回調?: (完成: number, 總數: number) => void
 }
 
 /** 用真解碼器跑句準率：整句逐字全碼連打，看原句在候選裏排第幾 */
@@ -103,7 +103,7 @@ export async function 評估句準率(
   解碼器: 整句解碼器,
   碼表: 處理後的碼表結果介面,
   句子列: string[],
-  選項: { 上限?: number; 每批?: number; 回調?: (完成: number, 總數: number) => void } = {}
+  選項: 句準選項 = {}
 ): Promise<句準結果> {
   const 總 = Math.min(選項.上限 ?? 句子列.length, 句子列.length)
   const 每批 = 選項.每批 ?? 60
@@ -112,7 +112,8 @@ export async function 評估句準率(
   let 前五 = 0
   let 名次和 = 0
   let 缺字句 = 0
-  const 樣例: 句準結果['樣例'] = []
+  const 名次表 = new Map<string, number>()
+  const 錯例: 句準結果['錯例'] = []
 
   for (let i = 0; i < 總; i++) {
     const 句 = (句子列[i] ?? '').trim()
@@ -127,10 +128,11 @@ export async function 評估句準率(
     句數 += 1
     const 名次 = 位 < 0 ? 6 : 位 + 1
     名次和 += 名次
+    名次表.set(句, 名次)
     if (位 === 0) 首準 += 1
     if (位 >= 0 && 位 < 5) 前五 += 1
-    if (樣例.length < 30 && 位 !== 0) {
-      樣例.push({ 句子: 句, 碼, 首選: 候選[0]?.文本 ?? '', 名次 })
+    if (錯例.length < 30 && 位 !== 0) {
+      錯例.push({ 句子: 句, 碼, 首選: 候選[0]?.文本 ?? '', 名次 })
     }
     if (i % 每批 === 0) {
       選項.回調?.(i, 總)
@@ -147,6 +149,7 @@ export async function 評估句準率(
     前五率: 句數 > 0 ? (前五 / 句數) * 100 : 0,
     平均名次: 句數 > 0 ? 名次和 / 句數 : 0,
     缺字句,
-    樣例,
+    名次表,
+    錯例,
   }
 }

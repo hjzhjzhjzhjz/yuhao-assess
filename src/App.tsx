@@ -15,7 +15,6 @@ const FingeringDiagnosisPage = lazy(() => import('./pages/FingeringDiagnosisPage
 const ComparisonPage = lazy(() => import('./pages/ComparisonPage'))
 const BigramAnalysisPage = lazy(() => import('./pages/BigramAnalysisPage'))
 const SentenceEvaluationPage = lazy(() => import('./pages/SentenceEvaluationPage'))
-const SentenceEnginePage = lazy(() => import('./pages/SentenceEnginePage'))
 
 const routes = [
   {
@@ -59,10 +58,6 @@ const routes = [
         element: <SentenceEvaluationPage />,
       },
       {
-        path: '/sentence-engine',
-        element: <SentenceEnginePage />,
-      },
-      {
         path: '/comparison',
         element: <ComparisonPage />,
       },
@@ -82,7 +77,6 @@ export type 分析頁面路徑型别 =
   | '/fingering'
   | '/bigram'
   | '/sentence'
-  | '/sentence-engine'
 
 function App() {
   const element = useRoutes(routes)

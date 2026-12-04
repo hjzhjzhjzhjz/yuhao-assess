@@ -14,7 +14,6 @@ import {
   LineChartOutlined,
   RocketOutlined,
   SwapOutlined,
-  ThunderboltOutlined,
 } from '@ant-design/icons'
 import { Drawer, Menu } from 'antd'
 import { useLocation, useNavigate } from 'react-router-dom'
@@ -102,11 +101,6 @@ export function Sidebar({ open, onClose }: SidebarProps) {
       key: '/sentence',
       icon: <AlignLeftOutlined />,
       label: '整句測評',
-    },
-    {
-      key: '/sentence-engine',
-      icon: <ThunderboltOutlined />,
-      label: '形碼整句',
     },
     {
       key: '/comparison',
