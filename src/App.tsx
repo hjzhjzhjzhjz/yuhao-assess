@@ -11,7 +11,6 @@ const DynamicDuplicateAnalysisPage = lazy(() => import('./pages/DynamicDuplicate
 const SpeedEquivalentPage = lazy(() => import('./pages/SpeedEquivalentPage'))
 const ShortCodeEfficiencyPage = lazy(() => import('./pages/ShortCodeEfficiencyPage'))
 const KeyboardHeatmapPage = lazy(() => import('./pages/KeyboardHeatmapPage'))
-const FingeringDiagnosisPage = lazy(() => import('./pages/FingeringDiagnosisPage'))
 const ComparisonPage = lazy(() => import('./pages/ComparisonPage'))
 const SentenceEvaluationPage = lazy(() => import('./pages/SentenceEvaluationPage'))
 
@@ -45,10 +44,6 @@ const routes = [
         element: <KeyboardHeatmapPage />,
       },
       {
-        path: '/fingering',
-        element: <FingeringDiagnosisPage />,
-      },
-      {
         path: '/sentence',
         element: <SentenceEvaluationPage />,
       },
@@ -69,7 +64,6 @@ export type 分析頁面路徑型别 =
   | '/speed'
   | '/efficiency'
   | '/heatmap'
-  | '/fingering'
   | '/sentence'
 
 function App() {

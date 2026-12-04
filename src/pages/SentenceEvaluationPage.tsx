@@ -23,6 +23,7 @@ import { 碼表原子狀態 } from '@/atoms/codeTable'
 import { 當量表原子狀態 } from '@/atoms/equivTable'
 import { 當前方案原子狀態 } from '@/atoms/scheme'
 import { 連擊分析面板 } from '@/components/BigramAnalysisPanel'
+import { 字根手感面板 } from '@/components/FingeringDiagnosisPanel'
 import { 當量表服務實例 } from '@/services/equivTableService'
 import type { 句準結果, 整句引擎 } from '@/services/sentenceEngine'
 import { 加載内置整句模型, 建立整句引擎, 評估句準率 } from '@/services/sentenceEngine'
@@ -307,7 +308,9 @@ const 整句測評頁: React.FC = () => {
             按鍵與當量另算：分詞用正向最大匹配（最長 8 字），每字按鍵含上屏鍵與選重鍵，鍵均當量
             按真實鍵串的相鄰鍵對統計（口徑對齊 Hime 的 equiv/key）。簡碼靠選重定位，不做整句句準。
             内置語料取自 Hime 的 test_sentences_50k（MIT 授權）。
-            頁面底部並入「鍵間連擊分析」——按字頻加權的 SFB / HSB，看同一套碼打起來順不順手。
+            頁面底部並入「鍵間連擊分析」與「字根手感診斷」——前者按字頻加權統計相鄰兩鍵落在
+            同一手指（SFB）/ 同一隻手（HSB）的比例，後者把鍵對按指法分成大跨、小跨、干擾、
+            錯手四類差手感，看同一套碼打起來順不順手。
           </Paragraph>
         </div>
 
@@ -491,6 +494,10 @@ const 整句測評頁: React.FC = () => {
 
             <Card size="small" title="連擊分析（按字頻加權）">
               <連擊分析面板 />
+            </Card>
+
+            <Card size="small" title="字根手感（差手感鍵對）">
+              <字根手感面板 />
             </Card>
           </>
         )}
