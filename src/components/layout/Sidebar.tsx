@@ -7,7 +7,6 @@ import {
   AimOutlined,
   AlignLeftOutlined,
   BarChartOutlined,
-  BranchesOutlined,
   DashboardOutlined,
   FireOutlined,
   HomeOutlined,
@@ -91,11 +90,6 @@ export function Sidebar({ open, onClose }: SidebarProps) {
       key: '/fingering',
       icon: <AimOutlined />,
       label: '字根手感',
-    },
-    {
-      key: '/bigram',
-      icon: <BranchesOutlined />,
-      label: '連擊分析',
     },
     {
       key: '/sentence',

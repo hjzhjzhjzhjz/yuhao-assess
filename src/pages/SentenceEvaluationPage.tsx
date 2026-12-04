@@ -22,6 +22,7 @@ import styled from 'styled-components'
 import { 碼表原子狀態 } from '@/atoms/codeTable'
 import { 當量表原子狀態 } from '@/atoms/equivTable'
 import { 當前方案原子狀態 } from '@/atoms/scheme'
+import { 連擊分析面板 } from '@/components/BigramAnalysisPanel'
 import { 當量表服務實例 } from '@/services/equivTableService'
 import type { 句準結果, 整句引擎 } from '@/services/sentenceEngine'
 import { 加載内置整句模型, 建立整句引擎, 評估句準率 } from '@/services/sentenceEngine'
@@ -87,7 +88,7 @@ const 指標卡配置表: 指標卡配置[] = [
   {
     名稱: '同指連擊',
     取值: 指標 => 指標.同指率,
-    説明: '同指不同鍵 ÷ 可判定鍵對',
+    説明: '測評句鍵串：同指不同鍵 ÷ 可判定鍵對',
     後綴: '%',
     精度: 2,
   },
@@ -306,6 +307,7 @@ const 整句測評頁: React.FC = () => {
             按鍵與當量另算：分詞用正向最大匹配（最長 8 字），每字按鍵含上屏鍵與選重鍵，鍵均當量
             按真實鍵串的相鄰鍵對統計（口徑對齊 Hime 的 equiv/key）。簡碼靠選重定位，不做整句句準。
             内置語料取自 Hime 的 test_sentences_50k（MIT 授權）。
+            頁面底部並入「鍵間連擊分析」——按字頻加權的 SFB / HSB，看同一套碼打起來順不順手。
           </Paragraph>
         </div>
 
@@ -485,6 +487,10 @@ const 整句測評頁: React.FC = () => {
                   )}
                 </>
               )}
+            </Card>
+
+            <Card size="small" title="連擊分析（按字頻加權）">
+              <連擊分析面板 />
             </Card>
           </>
         )}
