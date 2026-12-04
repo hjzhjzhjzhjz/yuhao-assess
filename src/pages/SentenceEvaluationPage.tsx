@@ -292,6 +292,13 @@ const 整句測評頁: React.FC = () => {
 
   const 選重鍵表 = 當前方案?.方案參數?.選重鍵表 ?? 默認選重鍵表
 
+  /* 一次測評可能跑幾秒：用户在途中改句數、換語料時，舊的那輪必須作廢，
+     否則兩輪的進度條與結果會互相覆蓋（舊的晚回來就把新的蓋掉）。
+     每次啓動 +1，異步回來的每一處都先比對序號。 */
+  const 運行序號 = useRef(0)
+  /* 引擎（詞圖）建一次要幾百毫秒，句數/語料變化時碼表没變就複用 */
+  const 引擎緩存 = useRef<{ 碼表: unknown; 引擎: 整句引擎 } | null>(null)
+
   const 執行測評 = useCallback(async () => {
     if (!處理後碼表) {
       設置錯誤信息('請先上傳碼表（「碼表處理」頁），整句測評要靠它計算每字按鍵')
@@ -302,6 +309,7 @@ const 整句測評頁: React.FC = () => {
       return
     }
 
+    const 序號 = ++運行序號.current
     設置計算中(true)
     設置錯誤信息(null)
     設置句準錯誤(null)
@@ -314,31 +322,46 @@ const 整句測評頁: React.FC = () => {
         當量表: Object.keys(當量表).length > 0 ? 當量表 : undefined,
         選重鍵表,
       })
+      if (序號 !== 運行序號.current) return
       設置結果(測評結果)
 
       // 二、句準率：内置 HFNGMF 模型 + 詞圖 + beam 解碼，逐字全碼連打
-      const [模型, 字頻, 詞頻] = await Promise.all([
-        加載内置整句模型(),
-        dataLoaders
-          .charAbsoluteFrequencyZhihu()
-          .then(數據 => 數據 as Record<string, number>)
-          .catch(() => undefined),
-        dataLoaders
-          .wordAbsoluteFrequencySC()
-          .then(數據 => 數據 as Record<string, number>)
-          .catch(() => undefined),
-      ])
-      const 引擎: 整句引擎 = 建立整句引擎(模型, 處理後碼表, 字頻, 詞頻)
+      let 引擎 = 引擎緩存.current?.碼表 === 處理後碼表 ? 引擎緩存.current.引擎 : null
+      if (!引擎) {
+        const [模型, 字頻, 詞頻] = await Promise.all([
+          加載内置整句模型(),
+          dataLoaders
+            .charAbsoluteFrequencyZhihu()
+            .then(數據 => 數據 as Record<string, number>)
+            .catch(() => undefined),
+          dataLoaders
+            .wordAbsoluteFrequencySC()
+            .then(數據 => 數據 as Record<string, number>)
+            .catch(() => undefined),
+        ])
+        引擎 = 建立整句引擎(模型, 處理後碼表, 字頻, 詞頻)
+        引擎緩存.current = { 碼表: 處理後碼表, 引擎 }
+      }
+      if (序號 !== 運行序號.current) return
+
       const 句準結果 = await 評估句準率(引擎.解碼器, 處理後碼表, 待測句子, {
         上限: 句數,
-        回調: (完成, 總) => 設置句準進度(Math.round((完成 / Math.max(總, 1)) * 100)),
+        回調: (完成, 總) => {
+          if (序號 === 運行序號.current) {
+            設置句準進度(Math.round((完成 / Math.max(總, 1)) * 100))
+          }
+        },
       })
+      if (序號 !== 運行序號.current) return
       設置句準(句準結果)
     } catch (e) {
+      if (序號 !== 運行序號.current) return
       設置句準錯誤(e instanceof Error ? e.message : '句準率計算失敗')
     } finally {
-      設置計算中(false)
-      設置句準進度(0)
+      if (序號 === 運行序號.current) {
+        設置計算中(false)
+        設置句準進度(0)
+      }
     }
   }, [處理後碼表, 待測句子, 當量表, 選重鍵表, 句數])
 
@@ -411,8 +434,8 @@ const 整句測評頁: React.FC = () => {
           scroll={{ x: 'max-content' }}
         />
         <Paragraph type="secondary" style={{ marginTop: 12, marginBottom: 0, fontSize: 12 }}>
-          有效句 {簡碼指標.句數.toLocaleString()} 句 · 共 {簡碼指標.總字數.toLocaleString()} 字 ·
-          缺字句 {結果.缺字句數.toLocaleString()} 句
+          參與統計 {簡碼指標.句數.toLocaleString()} 句 · 共 {簡碼指標.總字數.toLocaleString()} 字 ·
+          缺字跳過 {結果.缺字句數.toLocaleString()} 句
           {結果.缺字例.length > 0 && `（例：${結果.缺字例[0]}）`}
         </Paragraph>
       </Card>
@@ -430,8 +453,8 @@ const 整句測評頁: React.FC = () => {
             <div style={{ display: 'flex', flexWrap: 'wrap', gap: 32, marginBottom: 14 }}>
               <數字條 名稱="句準率" 值={`${句準.首準率.toFixed(1)}%`} />
               <數字條 名稱="平均名次" 值={句準.平均名次.toFixed(2)} />
-              <數字條 名稱="有效句" 值={句準.句數.toLocaleString()} />
-              <數字條 名稱="缺字句" 值={句準.缺字句.toLocaleString()} />
+              <數字條 名稱="解碼句" 值={句準.句數.toLocaleString()} />
+              <數字條 名稱="解碼缺字" 值={句準.缺字句.toLocaleString()} />
             </div>
             {句準.錯例.length > 0 ? (
               <Table
@@ -458,6 +481,8 @@ const 整句測評頁: React.FC = () => {
             )}
             <Paragraph type="secondary" style={{ marginTop: 12, marginBottom: 0, fontSize: 12 }}>
               模型只用語料後 45,000 句訓練，測評取前 {句準.句數.toLocaleString()} 句，兩者不重疊。
+              句準率只看全碼能不能把整句拼出來，所以上面的「解碼句」可能比對比表裏的「參與統計」多幾句
+              —— 那張表是兩套碼表任一缺字就整句跳過。
             </Paragraph>
           </>
         )}
@@ -564,6 +589,10 @@ const 整句測評頁: React.FC = () => {
                   設置上傳檔名(file.name)
                   設置結果(null)
                   設置句準(null)
+                  // 換了語料：正在跑的那輪作廢，免得到時候把舊語料的結果寫回來
+                  運行序號.current += 1
+                  設置計算中(false)
+                  設置句準進度(0)
                   message.success(`已載入 ${句子.length.toLocaleString()} 句`)
                 }
                 讀取.readAsText(file, 'utf-8')
@@ -579,6 +608,9 @@ const 整句測評頁: React.FC = () => {
                   設置上傳檔名('')
                   設置結果(null)
                   設置句準(null)
+                  運行序號.current += 1
+                  設置計算中(false)
+                  設置句準進度(0)
                 }}
               >
                 恢復内置語料
