@@ -93,7 +93,7 @@ const 主題色 = {
 } as const
 
 /* 分析類型切换控件：桌面用 Segmented；窄於 768 時改成按鈕組——
-   6 個選項的 Segmented 需要 ~620px，576~768 之間的平板會被擠出容器。 */
+   5 個選項的 Segmented 需要 ~500px，576~768 之間的平板會被擠出容器。 */
 const 分析類型手機容器 = styled.div`
   display: none;
 
@@ -102,6 +102,13 @@ const 分析類型手機容器 = styled.div`
     grid-template-columns: repeat(auto-fit, minmax(140px, 1fr));
     gap: 8px;
     width: 100%;
+  }
+
+  /* 5 個選項两列排開會剩單數，最後一個鋪滿整行，不留半格空位 */
+  & > button:last-child:nth-child(odd) {
+    @media (max-width: 768px) {
+      grid-column: 1 / -1;
+    }
   }
 `
 
@@ -233,13 +240,8 @@ const N值配置 = [
 ]
 
 // 分析型别
-type 分析型别 =
-  | '靜態重碼'
-  | '靜態選重個數'
-  | '頻率降序動態選重'
-  | '原始碼表動態選重'
-  | '速度當量'
-  | '簡碼效率'
+// 速度當量與簡碼效率共用同一個字頻來源，合成一張表看更直觀
+type 分析型别 = '靜態重碼' | '靜態選重個數' | '頻率降序動態選重' | '原始碼表動態選重' | '當量與效率'
 
 // 分段控制器選項
 const 分析類型選項: { label: string; value: 分析型别 }[] = [
@@ -247,8 +249,7 @@ const 分析類型選項: { label: string; value: 分析型别 }[] = [
   { label: '靜態選重個數', value: '靜態選重個數' },
   { label: '頻率降序動重', value: '頻率降序動態選重' },
   { label: '原始碼表動重', value: '原始碼表動態選重' },
-  { label: '速度當量', value: '速度當量' },
-  { label: '簡碼效率', value: '簡碼效率' },
+  { label: '當量與效率', value: '當量與效率' },
 ]
 
 // 表格卡片標題用全名——分段控件爲了省寬度用了縮寫，卡片上補齊並帶上單位
@@ -257,8 +258,7 @@ const 分析類型全名: Record<分析型别, string> = {
   靜態選重個數: '靜態選重個數',
   頻率降序動態選重: '頻率降序動態選重（‱，越低越少選重）',
   原始碼表動態選重: '原始碼表動態選重（‱，越低越少選重）',
-  速度當量: '速度當量（越低越快）',
-  簡碼效率: '簡碼效率（N 簡碼下的加權碼長，越低越短）',
+  當量與效率: '速度當量與簡碼效率（越低越快、碼長越短）',
 }
 
 const 字頻來源選項: { label: string; value: 字頻來源型别 }[] = [
@@ -694,37 +694,64 @@ const ComparisonPage: React.FC = () => {
     ] as TableColumnsType<對比方案數據介面>
   }
 
-  /* 窄表（當量 / 簡碼效率只有 4~6 列）的方案名列：定死寬度，剩下的寬度由數值列均分。
+  /* 窄表（當量與效率 10 個數值列）的方案名列：定死寬度，剩下的寬度由數值列均分。
      不然 antd 會把方案名撑到 700+ px，數字全擠在最右邊。 */
   const 窄表方案列: 對比列 = { ...方案名列, width: 手機 ? 112 : 260 }
 
-  // 速度當量列（根據字頻來源動態生成，顯示4列）
-  const 獲取速度當量列 = (字頻來源: 字頻來源型别): TableColumnsType<對比方案數據介面> => {
+  /* 速度當量與簡碼效率合併成一張表：左組四檔當量、右組六檔 N 簡碼。
+     兩者共用同一個字頻來源，拆成兩個頁籤只是多按一次，也看不出彼此的對應關係。 */
+  const 獲取當量與效率列 = (字頻來源: 字頻來源型别): TableColumnsType<對比方案數據介面> => {
     const 前綴 = 字頻前綴映射[字頻來源]
-    const 取值 = (record: 對比方案數據介面, suffix: string): number | undefined =>
+    const 取當量 = (record: 對比方案數據介面, suffix: string): number | undefined =>
       (record.速度當量分析 as Record<string, number> | null)?.[`${前綴}${suffix}`]
+
+    const 字頻鍵 = 字頻鍵名映射[字頻來源]
+    const 取效率 = (record: 對比方案數據介面, N值: number): number | undefined => {
+      const result = (
+        record.簡碼效率分析 as Partial<Record<string, 單個字頻簡碼效率結果介面>> | null
+      )?.[字頻鍵]?.N值結果?.find((r: N值簡碼效率結果介面) => r.最有效率的簡碼個數 === N值)
+      return result?.字頻加權碼長
+    }
+
+    const 建數值列 = (
+      key: string,
+      title: string,
+      取值: (record: 對比方案數據介面) => number | undefined
+    ): 對比列 => ({
+      title,
+      key,
+      sorter: (a, b) => {
+        const a值 = 取值(a)
+        const b值 = 取值(b)
+        if (a值 === undefined) return 1
+        if (b值 === undefined) return -1
+        return a值 - b值
+      },
+      提取數值: 取值,
+      render: (_: unknown, record: 對比方案數據介面) => {
+        const 值 = 取值(record)
+        return 值 !== undefined ? 值.toFixed(2) : '-'
+      },
+    })
+
+    const 當量列 = 當量配置.map(({ key, title, suffix }) =>
+      建數值列(key, title, record => 取當量(record, suffix))
+    )
+    const 效率列 = N值配置.map(({ key, title, N值 }) =>
+      建數值列(key, title, record => 取效率(record, N值))
+    )
+
+    /* 手機上兩層表頭横向滚動後，上層分組標題會滚出視窗、只剩半截列名，很亂；
+       窄屏直接攤平成一層表頭，分組靠列名自己帶（全碼當量 / 一級簡碼當量 / 0簡碼…）。 */
+    if (手機) {
+      return [窄表方案列, ...當量列, ...效率列] as TableColumnsType<對比方案數據介面>
+    }
 
     return [
       窄表方案列,
-      ...當量配置.map(
-        ({ key, title, suffix }): 對比列 => ({
-          title,
-          key,
-          sorter: (a, b) => {
-            const a值 = 取值(a, suffix)
-            const b值 = 取值(b, suffix)
-            if (a值 === undefined) return 1
-            if (b值 === undefined) return -1
-            return a值 - b值
-          },
-          提取數值: record => 取值(record, suffix),
-          render: (_: unknown, record: 對比方案數據介面) => {
-            const 值 = 取值(record, suffix)
-            return 值 !== undefined ? 值.toFixed(2) : '-'
-          },
-        })
-      ),
-    ]
+      建分組('速度當量', 當量列),
+      建分組('簡碼效率', 效率列),
+    ] as TableColumnsType<對比方案數據介面>
   }
 
   // 動態重碼率列通用生成器（frequency-desc 與 original-order 共用，全碼/簡碼兩組並列）
@@ -781,40 +808,6 @@ const ComparisonPage: React.FC = () => {
       建分組('全碼', 建一組('全碼')),
       建分組('簡碼', 建一組('簡碼')),
     ] as TableColumnsType<對比方案數據介面>
-  }
-
-  // 簡碼效率列（根據字頻來源動態生成，顯示6個N值）
-  const 獲取簡碼效率列 = (字頻來源: 字頻來源型别): TableColumnsType<對比方案數據介面> => {
-    const 字頻鍵 = 字頻鍵名映射[字頻來源]
-
-    const 取值 = (record: 對比方案數據介面, N值: number): number | undefined => {
-      const result = (
-        record.簡碼效率分析 as Partial<Record<string, 單個字頻簡碼效率結果介面>> | null
-      )?.[字頻鍵]?.N值結果?.find((r: N值簡碼效率結果介面) => r.最有效率的簡碼個數 === N值)
-      return result?.字頻加權碼長
-    }
-
-    return [
-      窄表方案列,
-      ...N值配置.map(
-        ({ key, title, N值 }): 對比列 => ({
-          title,
-          key,
-          sorter: (a, b) => {
-            const a值 = 取值(a, N值)
-            const b值 = 取值(b, N值)
-            if (a值 === undefined) return 1
-            if (b值 === undefined) return -1
-            return a值 - b值
-          },
-          提取數值: record => 取值(record, N值),
-          render: (_: unknown, record: 對比方案數據介面) => {
-            const 值 = 取值(record, N值)
-            return 值 !== undefined ? 值.toFixed(2) : '-'
-          },
-        })
-      ),
-    ]
   }
 
   // 給所有數值列包一層「最優值高亮」：該列最優方案的數字用青瓷緑加粗。
@@ -874,10 +867,8 @@ const ComparisonPage: React.FC = () => {
           return 建立動態重碼率列(動態重碼率配置)
         case '原始碼表動態選重':
           return 建立動態重碼率列(動態重碼率原序配置)
-        case '速度當量':
-          return 獲取速度當量列(當前字頻來源)
-        case '簡碼效率':
-          return 獲取簡碼效率列(當前字頻來源)
+        case '當量與效率':
+          return 獲取當量與效率列(當前字頻來源)
         default:
           return 獲取靜態重碼字數列()
       }
@@ -886,11 +877,11 @@ const ComparisonPage: React.FC = () => {
   }, [當前分析類型, 當前字頻來源, 對比方案列表, 手機])
 
   const 分析類型標題 = 分析類型全名[當前分析類型]
-  const 需字頻來源 = 當前分析類型 === '速度當量' || 當前分析類型 === '簡碼效率'
-  /** 當量與簡碼效率列少，按固定列寬排；其餘分析是 15 列的寬表，交由内容撑開 */
+  const 需字頻來源 = 當前分析類型 === '當量與效率'
+  /** 當量與效率的 10 個數值列短小，按固定列寬排；其餘分析是 15 列的寬表，交由内容撑開 */
   const 窄表 = 需字頻來源
-  /** 窄表的最小内容寬：方案名列 + 每個數值列的下限，不足時由外層橫向滚動 */
-  const 窄表最小寬 = (手機 ? 112 : 260) + (當前分析類型 === '速度當量' ? 4 : 6) * (手機 ? 140 : 150)
+  /** 窄表的最小内容寬：方案名列 + 每個數值列的下限（「一級簡碼當量」六字約 106px，取 118），不足時由外層橫向滚動 */
+  const 窄表最小寬 = (手機 ? 112 : 260) + (當量配置.length + N值配置.length) * 118
 
   return (
     <頁面容器>
@@ -902,7 +893,7 @@ const ComparisonPage: React.FC = () => {
           {當前方案?.元數據?.方案名 && <Tag bordered={false}>當前：{當前方案.元數據.方案名}</Tag>}
         </Space>
         <Paragraph type="secondary" style={{ margin: '6px 0 0' }}>
-          把多個方案擺在同一張表裏比：重碼、選重、速度當量、簡碼效率，所有指標都是越低越好，
+          把多個方案擺在同一張表裏比：重碼、選重、當量與效率，所有指標都是越低越好，
           每列最低值已標緑。
         </Paragraph>
         <Collapse
@@ -926,10 +917,9 @@ const ComparisonPage: React.FC = () => {
                     （萬分之）。兩者同樣是全碼、簡碼並列，五種字頻來源各一列。
                   </Paragraph>
                   <Paragraph style={{ fontSize: 13, marginBottom: 8 }}>
-                    <Text strong>速度當量</Text>
-                    ：按字頻加權的相鄰鍵位當量，越小代表打起來越快；
-                    <Text strong> 簡碼效率</Text>：取 N 個最優簡碼後的字頻加權平均碼長，越小越好。
-                    這兩項共用上方的「字頻來源」選擇。
+                    把<Text strong>速度當量</Text>與<Text strong>簡碼效率</Text>
+                    擺在同一張表：左組當量是按字頻加權的相鄰鍵位成本，越小打起來越快；右組效率是取 N
+                    個最優簡碼後的字頻加權平均碼長，越小越短。兩者共用上方的「字頻來源」。
                   </Paragraph>
                   <Paragraph type="secondary" style={{ fontSize: 12, marginBottom: 0 }}>
                     表格裏每列的
@@ -956,7 +946,7 @@ const ComparisonPage: React.FC = () => {
                 onChange={value => 設置當前分析類型(value as 分析型别)}
               />
             </分析類型桌面控件>
-            {/* 手机端：6 個分析類型两列排開，全部可见 */}
+            {/* 手机端：5 個分析類型两列排開，全部可见 */}
             <分析類型手機容器>
               {分析類型選項.map(選項 => (
                 <分析類型手機按鈕
@@ -1025,14 +1015,12 @@ const ComparisonPage: React.FC = () => {
           style={{
             position: 'relative',
             minHeight: 載入進度 ? 220 : undefined,
-            // 窄表（當量 / 簡碼效率只有 4~6 列）改成整頁橫向滚動：表格自身不設 x，
-            // 固定寬的數值列就能生效，多餘寬度全歸方案名列，數字不再孤零零貼右邊。
-            overflowX: 窄表 ? 'auto' : undefined,
+            /* 窄表（當量與效率 10 個數值列）交給 Table 自身橫向滚動：scroll.x 給具體像素，
+               方案名列定死寬度並 fixed 在左，屏幕上只露三列時也知道看的是哪個方案。 */
           }}
         >
           <Table
             bordered
-            style={窄表 ? { minWidth: 窄表最小寬 } : undefined}
             columns={當前列定義}
             dataSource={對比方案列表}
             rowKey="唯一鍵"
@@ -1040,7 +1028,7 @@ const ComparisonPage: React.FC = () => {
             // 只保留「升序 → 降序」两态循环，去掉第三态「取消排序」：
             // antd 依 sortDirections[目前索引 + 1] 切换；末尾再补一個 ascend 讓 descend 後回到 ascend，永不落在 undefined。
             sortDirections={['ascend', 'descend', 'ascend']}
-            scroll={窄表 ? { y: 560 } : { x: 'max-content', y: 560 }}
+            scroll={窄表 ? { x: 窄表最小寬, y: 560 } : { x: 'max-content', y: 560 }}
             locale={{ emptyText: '尚未選擇對比方案，請點「選擇對比方案」開始' }}
           />
           {載入進度 && (
