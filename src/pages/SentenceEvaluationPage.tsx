@@ -25,11 +25,7 @@ import { 當前方案原子狀態 } from '@/atoms/scheme'
 import { 當量表服務實例 } from '@/services/equivTableService'
 import type { 句準結果, 整句引擎 } from '@/services/sentenceEngine'
 import { 加載内置整句模型, 建立整句引擎, 評估句準率 } from '@/services/sentenceEngine'
-import type {
-  句子明細介面,
-  整句指標介面,
-  整句測評結果介面,
-} from '@/services/sentenceEvaluationService'
+import type { 整句指標介面, 整句測評結果介面 } from '@/services/sentenceEvaluationService'
 import { 解析句子文本, 計算整句測評 } from '@/services/sentenceEvaluationService'
 import type { 處理後的碼表結果介面 } from '@/types'
 import { 默認選重鍵表 } from '@/types/scheme'
@@ -179,63 +175,6 @@ const 對比列: ColumnsType<對比行> = [
   },
 ]
 
-// 明細列：碼表没有詞語數據時不顯示「詞數」，免得一列全是 0 讓人誤會
-const 建明細列 = (使用詞表: boolean, 名次表: Map<string, number>): ColumnsType<句子明細介面> => {
-  const 取排名 = (句子: string) => 名次表.get(句子) ?? 0
-  const 列: ColumnsType<句子明細介面> = [
-    {
-      title: '句子',
-      dataIndex: '句子',
-      ellipsis: true,
-    },
-    { title: '字數', dataIndex: '字數', width: 70, align: 'right' },
-  ]
-  if (使用詞表) 列.push({ title: '詞數', dataIndex: '詞數', width: 70, align: 'right' })
-  列.push(
-    {
-      title: '簡碼按鍵',
-      dataIndex: '簡碼按鍵',
-      width: 100,
-      align: 'right',
-    },
-    {
-      title: '每字按鍵',
-      dataIndex: '簡碼每字按鍵',
-      width: 110,
-      align: 'right',
-      defaultSortOrder: 'descend',
-      sorter: (甲, 乙) => 甲.簡碼每字按鍵 - 乙.簡碼每字按鍵,
-      render: (值: number) => 值.toFixed(3),
-    },
-    {
-      title: '簡碼選重',
-      dataIndex: '簡碼選重',
-      width: 100,
-      align: 'right',
-      sorter: (甲, 乙) => 甲.簡碼選重 - 乙.簡碼選重,
-    },
-    {
-      title: '全碼按鍵',
-      dataIndex: '全碼按鍵',
-      width: 100,
-      align: 'right',
-    },
-    {
-      title: '全碼名次',
-      key: '全碼名次',
-      width: 100,
-      align: 'right',
-      // 0 = 没進前五或未計算，排在最後
-      sorter: (甲, 乙) => (取排名(甲.句子) || 99) - (取排名(乙.句子) || 99),
-      render: (_, 行) => {
-        const 名次 = 取排名(行.句子)
-        return 名次 > 0 && 名次 <= 5 ? 名次 : '-'
-      },
-    }
-  )
-  return 列
-}
-
 const 整句測評頁: React.FC = () => {
   const [碼表數據] = useAtom(碼表原子狀態)
   const [當前方案] = useAtom(當前方案原子狀態)
@@ -318,7 +257,6 @@ const 整句測評頁: React.FC = () => {
       const 測評結果 = 計算整句測評(處理後碼表, 待測句子, {
         當量表: Object.keys(當量表).length > 0 ? 當量表 : undefined,
         選重鍵表,
-        明細上限: 200,
       })
       設置結果(測評結果)
 
@@ -366,8 +304,6 @@ const 整句測評頁: React.FC = () => {
         { 類型: '簡碼', 指標: 結果.簡碼, 句準: null },
       ]
     : []
-  const 名次表 = 句準?.名次表 ?? new Map<string, number>()
-  const 明細列 = useMemo(() => 建明細列(結果?.使用詞表 ?? false, 名次表), [結果?.使用詞表, 名次表])
 
   return (
     <頁面容器>
@@ -562,18 +498,6 @@ const 整句測評頁: React.FC = () => {
                   )}
                 </>
               )}
-            </Card>
-
-            <Card size="small" title="最費勁的句子（按簡碼每字按鍵降序）">
-              <Table
-                rowKey={(行, 索引) => `${行.句子}-${索引}`}
-                size="small"
-                columns={明細列}
-                dataSource={結果.明細}
-                pagination={{ pageSize: 20, showSizeChanger: false }}
-                scroll={{ x: 'max-content' }}
-                locale={{ emptyText: '没有可展示的句子' }}
-              />
             </Card>
           </>
         )}
