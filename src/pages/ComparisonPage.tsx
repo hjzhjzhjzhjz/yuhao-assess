@@ -180,8 +180,17 @@ const N值配置 = [
   { key: 'n500', title: '500簡碼', N值: 500 },
 ]
 
+// 分析型别
+type 分析型别 =
+  | '靜態重碼'
+  | '靜態選重個數'
+  | '頻率降序動態選重'
+  | '原始碼表動態選重'
+  | '速度當量'
+  | '簡碼效率'
+
 // 分段控制器選項
-const 分析類型選項 = [
+const 分析類型選項: { label: string; value: 分析型别 }[] = [
   { label: '靜態重碼字數', value: '靜態重碼' },
   { label: '靜態選重個數', value: '靜態選重個數' },
   { label: '頻率降序動重', value: '頻率降序動態選重' },
@@ -189,18 +198,13 @@ const 分析類型選項 = [
   { label: '速度當量', value: '速度當量' },
   { label: '簡碼效率', value: '簡碼效率' },
 ]
-const 字頻來源選項 = [
+const 字頻來源選項: { label: string; value: 字頻來源型别 }[] = [
   { label: '知乎簡體', value: '知乎簡體' },
   { label: '北語簡體', value: '北語簡體' },
   { label: '臺標繁體', value: '臺標繁體' },
   { label: '古籍繁體', value: '古籍繁體' },
   { label: '繁簡聯合', value: '繁簡聯合' },
 ]
-const 全碼簡碼選項 = [
-  { label: '全碼', value: '全碼' },
-  { label: '簡碼', value: '簡碼' },
-]
-
 // 對比方案數據介面
 interface 對比方案數據介面 {
   唯一鍵: string // 用於 React key，格式：方案名-current 或 方案名-builtin
@@ -236,18 +240,21 @@ const 渲染方案名 = (_: unknown, record: 對比方案數據介面) => {
   )
 }
 
-// 分析型别
-type 分析型别 =
-  | '靜態重碼'
-  | '靜態選重個數'
-  | '頻率降序動態選重'
-  | '原始碼表動態選重'
-  | '速度當量'
-  | '簡碼效率'
-
 // 帶「數值提取器」的列：高亮直接取原始數值，不再解析渲染後的字符串
 type 數值提取器 = (record: 對比方案數據介面) => number | undefined
 type 對比列 = TableColumnType<對比方案數據介面> & { 提取數值?: 數值提取器 }
+
+// 分組表頭：全碼 / 簡碼 兩組同表並列，不再需要切換
+type 對比列組 = {
+  title: string
+  key: string
+  children: 對比列[]
+}
+const 建分組 = (標題: string, 子列: 對比列[]): 對比列組 => ({
+  title: 標題,
+  key: `組-${標題}`,
+  children: 子列,
+})
 
 // 方案名列（所有表格共用）
 const 方案名列: 對比列 = {
@@ -323,7 +330,6 @@ const ComparisonPage: React.FC = () => {
   // 三層選擇狀態
   const [當前分析類型, 設置當前分析類型] = useState<分析型别>('靜態重碼')
   const [當前字頻來源, 設置當前字頻來源] = useState<字頻來源型别>('知乎簡體')
-  const [當前全碼簡碼, 設置當前全碼簡碼] = useState<全碼簡碼型别>('全碼')
 
   // 加載内置方案列表
   useEffect(() => {
@@ -551,16 +557,14 @@ const ComparisonPage: React.FC = () => {
     設置選中本地方案標識符列表(臨時已選本地方案標識符列表)
   }
 
-  // 靜態重碼字數表格列定義（根據全碼/簡碼動態生成，顯示7個字符集）
-  const 獲取靜態重碼字數列 = (全碼簡碼: 全碼簡碼型别): TableColumnsType<對比方案數據介面> => {
-    const 碼類型: 靜態數值鍵 = 全碼簡碼 === '全碼' ? '全碼重碼字數' : '簡碼重碼字數'
-
-    return [
-      方案名列,
-      ...字符集配置表.map(
+  // 靜態重碼字數表格列定義（全碼、簡碼兩組並列，各顯示 7 個字符集）
+  const 獲取靜態重碼字數列 = (): TableColumnsType<對比方案數據介面> => {
+    const 建一組 = (碼名稱: 全碼簡碼型别): 對比列[] => {
+      const 碼類型: 靜態數值鍵 = 碼名稱 === '全碼' ? '全碼重碼字數' : '簡碼重碼字數'
+      return 字符集配置表.map(
         ({ key, title, dataKey }): 對比列 => ({
           title,
-          key,
+          key: `${碼名稱}-${key}`,
           sorter: (a, b) => {
             const a值 = 取靜態數值(a, dataKey, 碼類型)
             const b值 = 取靜態數值(b, dataKey, 碼類型)
@@ -572,29 +576,34 @@ const ComparisonPage: React.FC = () => {
           render: (_: unknown, record: 對比方案數據介面) =>
             取靜態數值(record, dataKey, 碼類型) ?? 靜態缺失顯示(record, dataKey),
         })
-      ),
-    ]
-  }
-
-  // 靜態選重個數表格列定義
-  // 選重個數 = 重碼字數 - 重碼組數，爲運行時直接計算，不參與導入導出
-  const 獲取靜態選重個數列 = (全碼簡碼: 全碼簡碼型别): TableColumnsType<對比方案數據介面> => {
-    const 字數鍵: 靜態數值鍵 = 全碼簡碼 === '全碼' ? '全碼重碼字數' : '簡碼重碼字數'
-    const 組數鍵: 靜態數值鍵 = 全碼簡碼 === '全碼' ? '全碼重碼組數' : '簡碼重碼組數'
-
-    const 計算 = (record: 對比方案數據介面, dataKey: 累積漢字集名稱型别): number | undefined => {
-      const 字數 = 取靜態數值(record, dataKey, 字數鍵)
-      const 組數 = 取靜態數值(record, dataKey, 組數鍵)
-      if (字數 === undefined || 組數 === undefined) return undefined
-      return 字數 - 組數
+      )
     }
 
     return [
       方案名列,
-      ...字符集配置表.map(
+      建分組('全碼', 建一組('全碼')),
+      建分組('簡碼', 建一組('簡碼')),
+    ] as TableColumnsType<對比方案數據介面>
+  }
+
+  // 靜態選重個數表格列定義（全碼、簡碼兩組並列）
+  // 選重個數 = 重碼字數 - 重碼組數，爲運行時直接計算，不參與導入導出
+  const 獲取靜態選重個數列 = (): TableColumnsType<對比方案數據介面> => {
+    const 建一組 = (碼名稱: 全碼簡碼型别): 對比列[] => {
+      const 字數鍵: 靜態數值鍵 = 碼名稱 === '全碼' ? '全碼重碼字數' : '簡碼重碼字數'
+      const 組數鍵: 靜態數值鍵 = 碼名稱 === '全碼' ? '全碼重碼組數' : '簡碼重碼組數'
+
+      const 計算 = (record: 對比方案數據介面, dataKey: 累積漢字集名稱型别): number | undefined => {
+        const 字數 = 取靜態數值(record, dataKey, 字數鍵)
+        const 組數 = 取靜態數值(record, dataKey, 組數鍵)
+        if (字數 === undefined || 組數 === undefined) return undefined
+        return 字數 - 組數
+      }
+
+      return 字符集配置表.map(
         ({ key, title, dataKey }): 對比列 => ({
           title,
-          key,
+          key: `${碼名稱}-${key}`,
           sorter: (a, b) => {
             const a值 = 計算(a, dataKey)
             const b值 = 計算(b, dataKey)
@@ -608,8 +617,14 @@ const ComparisonPage: React.FC = () => {
             return 值 !== undefined ? 值.toLocaleString() : 靜態缺失顯示(record, dataKey)
           },
         })
-      ),
-    ]
+      )
+    }
+
+    return [
+      方案名列,
+      建分組('全碼', 建一組('全碼')),
+      建分組('簡碼', 建一組('簡碼')),
+    ] as TableColumnsType<對比方案數據介面>
   }
 
   // 速度當量列（根據字頻來源動態生成，顯示4列）
@@ -641,38 +656,39 @@ const ComparisonPage: React.FC = () => {
     ]
   }
 
-  // 動態重碼率列通用生成器（frequency-desc 與 original-order 共用）
+  // 動態重碼率列通用生成器（frequency-desc 與 original-order 共用，全碼/簡碼兩組並列）
   const 建立動態重碼率列 = (
-    全碼簡碼: 全碼簡碼型别,
     配置: readonly { key: string; title: string; dataKey: string }[]
   ): TableColumnsType<對比方案數據介面> => {
-    const 碼類型 = 全碼簡碼 === '全碼' ? '全碼' : '簡碼'
-    type 動態率分析 = Record<string, Record<string, number> | undefined>
+    const 建一組 = (碼名稱: 全碼簡碼型别): 對比列[] => {
+      type 動態率分析 = Record<string, Record<string, number> | undefined>
 
-    const 取值 = (record: 對比方案數據介面, title: string, dataKey: string): number | undefined => {
-      const 對應字集 = 動態選重字頻對應字集[title]
-      if (對應字集) {
-        const 覆蓋率 = record.靜態重碼分析?.[對應字集]?.字集覆蓋率
-        if (覆蓋率 !== undefined && 覆蓋率 < 動態重碼分析字集覆蓋率閾值) return undefined
+      const 取值 = (
+        record: 對比方案數據介面,
+        title: string,
+        dataKey: string
+      ): number | undefined => {
+        const 對應字集 = 動態選重字頻對應字集[title]
+        if (對應字集) {
+          const 覆蓋率 = record.靜態重碼分析?.[對應字集]?.字集覆蓋率
+          if (覆蓋率 !== undefined && 覆蓋率 < 動態重碼分析字集覆蓋率閾值) return undefined
+        }
+        return (record.動態選重分析 as unknown as 動態率分析 | null)?.[dataKey]?.[碼名稱]
       }
-      return (record.動態選重分析 as unknown as 動態率分析 | null)?.[dataKey]?.[碼類型]
-    }
 
-    const 缺字顯示 = (record: 對比方案數據介面, title: string): string => {
-      const 對應字集 = 動態選重字頻對應字集[title]
-      if (對應字集) {
-        const 覆蓋率 = record.靜態重碼分析?.[對應字集]?.字集覆蓋率
-        if (覆蓋率 !== undefined && 覆蓋率 < 動態重碼分析字集覆蓋率閾值) return '缺字'
+      const 缺字顯示 = (record: 對比方案數據介面, title: string): string => {
+        const 對應字集 = 動態選重字頻對應字集[title]
+        if (對應字集) {
+          const 覆蓋率 = record.靜態重碼分析?.[對應字集]?.字集覆蓋率
+          if (覆蓋率 !== undefined && 覆蓋率 < 動態重碼分析字集覆蓋率閾值) return '缺字'
+        }
+        return '-'
       }
-      return '-'
-    }
 
-    return [
-      方案名列,
-      ...配置.map(
+      return 配置.map(
         ({ key, title, dataKey }): 對比列 => ({
           title,
-          key,
+          key: `${碼名稱}-${key}`,
           sorter: (a, b) => {
             const a值 = 取值(a, title, dataKey)
             const b值 = 取值(b, title, dataKey)
@@ -686,8 +702,14 @@ const ComparisonPage: React.FC = () => {
             return 值 !== undefined ? `${(值 * 10000).toFixed(2)}‱` : 缺字顯示(record, title)
           },
         })
-      ),
-    ]
+      )
+    }
+
+    return [
+      方案名列,
+      建分組('全碼', 建一組('全碼')),
+      建分組('簡碼', 建一組('簡碼')),
+    ] as TableColumnsType<對比方案數據介面>
   }
 
   // 簡碼效率列（根據字頻來源動態生成，顯示6個N值）
@@ -731,9 +753,19 @@ const ComparisonPage: React.FC = () => {
   // toLocaleString 的千分位逗號（如 "1,234"）會被 parseFloat 錯當成 1。
   // 方案名列與 '-'/'缺字'（提取數值返回 undefined）不參與。
   type 渲染函數 = (value: unknown, record: 對比方案數據介面, index: number) => React.ReactNode
-  const 高亮最優列 = (columns: TableColumnsType<對比方案數據介面>) => {
+  const 高亮最優列 = (
+    columns: TableColumnsType<對比方案數據介面>
+  ): TableColumnsType<對比方案數據介面> => {
     if (!對比方案列表.length) return columns
     return columns.map(col => {
+      // 分組列（全碼 / 簡碼）先下鑽到子列再逐列判斷
+      const 子列 = (col as { children?: TableColumnsType<對比方案數據介面> }).children
+      if (子列 && 子列.length > 0) {
+        return {
+          ...col,
+          children: 高亮最優列(子列),
+        } as TableColumnsType<對比方案數據介面>[number]
+      }
       const 提取 = (col as 對比列).提取數值
       if (!提取 || !col.render) return col
       const 有效 = 對比方案列表
@@ -762,23 +794,23 @@ const ComparisonPage: React.FC = () => {
     const 原始列: TableColumnsType<對比方案數據介面> = (() => {
       switch (當前分析類型) {
         case '靜態重碼':
-          return 獲取靜態重碼字數列(當前全碼簡碼)
+          return 獲取靜態重碼字數列()
         case '靜態選重個數':
-          return 獲取靜態選重個數列(當前全碼簡碼)
+          return 獲取靜態選重個數列()
         case '頻率降序動態選重':
-          return 建立動態重碼率列(當前全碼簡碼, 動態重碼率配置)
+          return 建立動態重碼率列(動態重碼率配置)
         case '原始碼表動態選重':
-          return 建立動態重碼率列(當前全碼簡碼, 動態重碼率原序配置)
+          return 建立動態重碼率列(動態重碼率原序配置)
         case '速度當量':
           return 獲取速度當量列(當前字頻來源)
         case '簡碼效率':
           return 獲取簡碼效率列(當前字頻來源)
         default:
-          return 獲取靜態重碼字數列(當前全碼簡碼)
+          return 獲取靜態重碼字數列()
       }
     })()
     return 高亮最優列(原始列)
-  }, [當前分析類型, 當前字頻來源, 當前全碼簡碼, 對比方案列表])
+  }, [當前分析類型, 當前字頻來源, 對比方案列表])
 
   return (
     <ComparisonContainer>
@@ -814,19 +846,6 @@ const ComparisonPage: React.FC = () => {
               onChange={value => 設置當前字頻來源(value as 字頻來源型别)}
             />
           </横滑容器>
-        )}
-
-        {/* 第三行：全碼/簡碼選擇 */}
-        {(當前分析類型 === '靜態重碼' ||
-          當前分析類型 === '靜態選重個數' ||
-          當前分析類型 === '頻率降序動態選重' ||
-          當前分析類型 === '原始碼表動態選重') && (
-          <Segmented
-            size="small"
-            options={全碼簡碼選項}
-            value={當前全碼簡碼}
-            onChange={value => 設置當前全碼簡碼(value as 全碼簡碼型别)}
-          />
         )}
 
         {/* 操作按鈕 */}

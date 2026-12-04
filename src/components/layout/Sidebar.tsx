@@ -15,14 +15,18 @@ import {
   SwapOutlined,
 } from '@ant-design/icons'
 import { Drawer, Menu } from 'antd'
+import { useCallback } from 'react'
 import { useLocation, useNavigate } from 'react-router-dom'
 import styled from 'styled-components'
+import { useWheelSwitch } from '@/hooks/useWheelSwitch'
 import { 公開路徑 } from '@/utils/publicPath'
 
 const StyledDrawer = styled(Drawer)`
   .ant-drawer-body {
     padding: 0;
     background: #1c2b2d;
+    display: flex;
+    flex-direction: column;
   }
 `
 
@@ -44,6 +48,12 @@ const LogoContainer = styled.div`
     width: 48px;
     height: 48px;
   }
+`
+
+// 滚輪監聽區：佔滿 logo 以下的剩餘高度，讓菜單下方的空白處也能滚輪切換
+const 導航滚輪區 = styled.div`
+  flex: 1;
+  min-height: 0;
 `
 
 export interface SidebarProps {
@@ -108,6 +118,15 @@ export function Sidebar({ open, onClose }: SidebarProps) {
     onClose()
   }
 
+  // 菜單支持鼠標滚輪切換頁面：向下滚 → 下一項，向上滚 → 上一項。
+  // 不調用 onClose，抽屜保持打開，方便連續瀏覽。
+  const 滚輪切換頁面 = useCallback((路徑: string) => navigate(路徑), [navigate])
+  const 滚輪引用 = useWheelSwitch({
+    選項: 菜單項.map(項 => 項.key),
+    當前值: location.pathname,
+    設置值: 滚輪切換頁面,
+  })
+
   return (
     <StyledDrawer
       placement="left"
@@ -120,13 +139,15 @@ export function Sidebar({ open, onClose }: SidebarProps) {
       <LogoContainer onClick={() => 導航並關閉('/')}>
         <img src={公開路徑('/logo_blue.png')} alt="宇浩輸入法" />
       </LogoContainer>
-      <Menu
-        theme="dark"
-        mode="inline"
-        selectedKeys={[location.pathname]}
-        items={菜單項}
-        onClick={({ key }) => 導航並關閉(key)}
-      />
+      <導航滚輪區 ref={滚輪引用}>
+        <Menu
+          theme="dark"
+          mode="inline"
+          selectedKeys={[location.pathname]}
+          items={菜單項}
+          onClick={({ key }) => 導航並關閉(key)}
+        />
+      </導航滚輪區>
     </StyledDrawer>
   )
 }
