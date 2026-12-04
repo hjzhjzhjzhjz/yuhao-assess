@@ -20,7 +20,7 @@
  *   悄悄變小。
  */
 
-import type { 處理後的碼表結果介面 } from '../types'
+import type { 碼表型别, 處理後的碼表結果介面 } from '../types'
 import type { 選重鍵表型别 } from '../types/scheme'
 import { 默認選重鍵表 } from '../types/scheme'
 import { 取鍵位信息 } from '../utils/keyboardLayout'
@@ -70,11 +70,17 @@ export interface 句子明細介面 {
   /** 該句用到的詞（用於核對分詞是否合理） */
   詞數: number
   缺字: string[]
+  /** 全碼鍵串解碼後，原句排第幾；0 表示没計算或没進前五 */
+  全碼名次: number
 }
 
 export interface 整句測評結果介面 {
   全碼: 整句指標介面
   簡碼: 整句指標介面
+  /** 全碼句準率；未提供詞頻時爲 null */
+  全碼句準: 句準率指標介面 | null
+  /** 簡碼句準率；未提供詞頻時爲 null */
+  簡碼句準: 句準率指標介面 | null
   /** 碼表是否帶詞語數據（没有時整句按逐字編碼，詞數全是 0） */
   使用詞表: boolean
   /** 參與測評的句子總數（含缺字句） */
@@ -93,6 +99,33 @@ export interface 整句測評選項介面 {
   選重鍵表?: 選重鍵表型别
   /** 明細返回條數上限，默認 200 */
   明細上限?: number
+  /** 訓練句準率語言模型的語料（建議用獨立的固定語料，避免與測評句同源） */
+  訓練語料?: string[]
+}
+
+/**
+ * 句準率：整句解碼的首準（top1）與前五（top5）
+ *
+ * 口徑：把整句的**編碼鍵串**（不含上屏與選重鍵）交給一個 unigram 解碼器，
+ * 按詞頻打分枚舉切分，看用户原本想打的那句排第幾。不含選重鍵是刻意的——
+ * 選重鍵是用户看到候選後才知道要按什麽，算進去等於先把答案告訴解碼器。
+ * 因此這個指標衡量的是**編碼串本身的固有歧義**，而不是重碼。
+ */
+export interface 句準率指標介面 {
+  句數: number
+  /** 原句排第一的句子數 */
+  首準句數: number
+  /** 原句在前五的句子數 */
+  前五句數: number
+  /** top1 佔比，0–100 */
+  首準率: number
+  /** top5 佔比，0–100 */
+  前五率: number
+  /** 解碼只還原出唯一一句（可以盲打）的句子數 */
+  唯一解句數: number
+  唯一解率: number
+  /** 原句在候選裏的平均名次，1 = 首位；没進前五按 6 計 */
+  平均名次: number
 }
 
 /** 一個編碼單元：字或詞 */
@@ -261,6 +294,213 @@ class 整句累加器 {
   }
 }
 
+// ===========================================================================
+// 整句解碼（句準率）
+// ===========================================================================
+
+/** 同一鍵串最多保留幾個同碼字；留够，否則 top5 會被反查階段提前截死 */
+const 解碼候選上限 = 24
+/** beam 寬度：每個位置最多留幾條路徑，防止切分路徑指數爆炸 */
+const 解碼層寬 = 12
+/** 句準率只統計前幾名 */
+const 句準率前N = 5
+/** 單字最長編碼鍵數 */
+const 最大單元碼長 = 5
+/** 語言模型平滑係數 */
+const 平滑 = 0.2
+
+/** 剥掉編碼尾部的上屏標記與選重位次，只留編碼鍵 */
+function 剥編碼鍵(編碼: string): string {
+  return 編碼.replace(/[0-9]+$/, '').replace(/_+$/, '')
+}
+
+/** 字級語言模型：整句解碼用它給同碼字打分 */
+interface 語言模型 {
+  單: Map<string, number>
+  雙: Map<string, number>
+  總字: number
+  詞彙量: number
+}
+
+/**
+ * 從訓練語料統計字級 unigram / bigram
+ *
+ * 只數單字與相鄰字對，不做分詞：編碼串本來就按字走，字級模型不需要詞邊界，
+ * 也避免不同方案的分詞差異污染橫向比較。
+ */
+function 建立語言模型(句子列表: string[]): 語言模型 {
+  const 單 = new Map<string, number>()
+  const 雙 = new Map<string, number>()
+  let 總字 = 0
+
+  for (const 原句 of 句子列表) {
+    const 句 = 原句.trim()
+    if (!句) continue
+    總字 += 句.length
+    for (let i = 0; i < 句.length; i++) {
+      const 字 = 句[i] as string
+      單.set(字, (單.get(字) ?? 0) + 1)
+      const 前 = 句[i - 1]
+      if (前) {
+        const 鍵 = 前 + 字
+        雙.set(鍵, (雙.get(鍵) ?? 0) + 1)
+      }
+    }
+  }
+
+  return { 單, 雙, 總字, 詞彙量: 單.size }
+}
+
+/**
+ * 打分器：P(字 | 前字) 與 unigram 插值，回傳 log 概率
+ *
+ * 純 bigram 在低頻字上會掉到 0，插 15% unigram 兜底；bigram 爲主才能壓住
+ * 「他|的」被同碼的「偉大」搶走這類上下文錯誤。
+ */
+function 建立打分器(模型: 語言模型): (前: string, 字: string) => number {
+  const { 單, 雙, 總字, 詞彙量 } = 模型
+  const 分母 = 總字 + 平滑 * 詞彙量
+
+  return (前, 字) => {
+    const 單分 = ((單.get(字) ?? 0) + 平滑) / 分母
+    if (!前) return Math.log(單分)
+    const 前次 = 單.get(前) ?? 0
+    const 雙分 = ((雙.get(前 + 字) ?? 0) + 平滑) / (前次 + 平滑 * 詞彙量)
+    return Math.log(0.85 * 雙分 + 0.15 * 單分)
+  }
+}
+
+/** 鍵串 → 同碼字（按字頻降序，截斷） */
+type 反查表 = Map<string, string[]>
+
+function 建立反查表(字表: 碼表型别, 模型: 語言模型): 反查表 {
+  const 表: 反查表 = new Map()
+  for (const [字, 編碼列表] of 字表) {
+    const 編碼 = 編碼列表[0]
+    if (!編碼) continue
+    const 鍵 = 剥編碼鍵(編碼)
+    if (!鍵) continue
+    const 列 = 表.get(鍵)
+    if (列) 列.push(字)
+    else 表.set(鍵, [字])
+  }
+  for (const [鍵, 列] of 表) {
+    列.sort((甲, 乙) => (模型.單.get(乙) ?? 0) - (模型.單.get(甲) ?? 0))
+    if (列.length > 解碼候選上限) 表.set(鍵, 列.slice(0, 解碼候選上限))
+  }
+  return 表
+}
+
+/** 逐字全碼／簡碼連打：把整句的編碼鍵拼成一串（不含上屏與選重鍵） */
+function 逐字鍵串(句子: string, 字表: 碼表型别): string | null {
+  let 鍵串 = ''
+  for (const 字 of 句子) {
+    const 編碼 = 字表.get(字)?.[0]
+    if (!編碼) return null
+    const 鍵 = 剥編碼鍵(編碼)
+    if (!鍵) return null
+    鍵串 += 鍵
+  }
+  return 鍵串
+}
+
+/**
+ * 把鍵串解回前 N 種句子
+ *
+ * 每步按字級 bigram 打分，每個位置保留得分最高的若干條路徑（beam），
+ * 避免變長碼的切分組合指數爆炸。
+ */
+function 解碼句(鍵串: string, 反查: 反查表, 打分: (前: string, 字: string) => number): string[] {
+  const 長度 = 鍵串.length
+  interface 路徑 {
+    得分: number
+    文本: string
+    末字: string
+  }
+  const 層: 路徑[][] = Array.from({ length: 長度 + 1 }, () => [])
+  層[0]?.push({ 得分: 0, 文本: '', 末字: '' })
+
+  for (let 位置 = 0; 位置 < 長度; 位置++) {
+    const 當前 = 層[位置]
+    if (!當前 || 當前.length === 0) continue
+    當前.sort((甲, 乙) => 乙.得分 - 甲.得分)
+    if (當前.length > 解碼層寬) 當前.length = 解碼層寬
+
+    for (let 長 = 1; 長 <= 最大單元碼長 && 位置 + 長 <= 長度; 長++) {
+      const 候選 = 反查.get(鍵串.slice(位置, 位置 + 長))
+      if (!候選) continue
+      const 目標 = 層[位置 + 長]
+      if (!目標) continue
+      for (const 字 of 候選) {
+        for (const 路 of 當前) {
+          目標.push({
+            得分: 路.得分 + 打分(路.末字, 字),
+            文本: 路.文本 + 字,
+            末字: 字,
+          })
+        }
+      }
+    }
+  }
+
+  const 終點 = 層[長度] ?? []
+  終點.sort((甲, 乙) => 乙.得分 - 甲.得分)
+  const 結果: string[] = []
+  const 已見 = new Set<string>()
+  for (const 路 of 終點) {
+    if (已見.has(路.文本)) continue
+    已見.add(路.文本)
+    結果.push(路.文本)
+    if (結果.length >= 句準率前N) break
+  }
+  return 結果
+}
+
+/** 句準率累加器 */
+class 句準率累加器 {
+  private 句數 = 0
+  private 首準 = 0
+  private 前五 = 0
+  private 唯一 = 0
+  private 名次合計 = 0
+
+  記録(原句: string, 候選: string[]): number {
+    this.句數++
+    const 位 = 候選.indexOf(原句)
+    if (位 === 0) this.首準++
+    if (位 >= 0) this.前五++
+    if (候選.length === 1) this.唯一++
+    this.名次合計 += 位 >= 0 ? 位 + 1 : 句準率前N + 1
+    // 返回名次供明細表用；没進前五返回 0
+    return 位 >= 0 ? 位 + 1 : 0
+  }
+
+  收尾(): 句準率指標介面 {
+    if (this.句數 === 0) {
+      return {
+        句數: 0,
+        首準句數: 0,
+        前五句數: 0,
+        首準率: 0,
+        前五率: 0,
+        唯一解句數: 0,
+        唯一解率: 0,
+        平均名次: 0,
+      }
+    }
+    return {
+      句數: this.句數,
+      首準句數: this.首準,
+      前五句數: this.前五,
+      首準率: (this.首準 / this.句數) * 100,
+      前五率: (this.前五 / this.句數) * 100,
+      唯一解句數: this.唯一,
+      唯一解率: (this.唯一 / this.句數) * 100,
+      平均名次: this.名次合計 / this.句數,
+    }
+  }
+}
+
 /**
  * 跑一整批句子的整句測評
  *
@@ -281,6 +521,15 @@ export function 計算整句測評(
 
   const 全碼累加 = new 整句累加器()
   const 簡碼累加 = new 整句累加器()
+
+  // 句準率只算全碼：口徑對齊「整句逐字全碼連打」。簡碼本來就靠選重定位，
+  // 逐字連打必然撞成一團，算了只會誤導。
+  const 訓練語料 = 選項.訓練語料
+  const 算句準 = !!訓練語料 && 訓練語料.length > 0
+  const 模型 = 算句準 ? 建立語言模型(訓練語料) : null
+  const 打分 = 模型 ? 建立打分器(模型) : null
+  const 全碼反查 = 模型 ? 建立反查表(碼表.全碼表, 模型) : null
+  const 全碼句準累加 = new 句準率累加器()
 
   const 明細: 句子明細介面[] = []
   const 缺字例: string[] = []
@@ -317,6 +566,13 @@ export function 計算整句測評(
     const 簡碼按鍵 = 簡碼累加.記録一句(單元, 取簡碼, 選重鍵表, 選項.當量表)
     if (全碼按鍵 === null || 簡碼按鍵 === null) continue
 
+    // 句準率：逐字全碼連打，把純編碼鍵串解回前五種句子，看原句排第幾
+    let 全碼名次 = 0
+    if (全碼反查 && 打分) {
+      const 全碼鍵串 = 逐字鍵串(句子, 碼表.全碼表)
+      if (全碼鍵串) 全碼名次 = 全碼句準累加.記録(句子, 解碼句(全碼鍵串, 全碼反查, 打分))
+    }
+
     if (明細.length < 明細上限 * 4) {
       明細.push({
         句子,
@@ -327,6 +583,7 @@ export function 計算整句測評(
         簡碼每字按鍵: 簡碼按鍵 / 句子.length,
         詞數: 單元.filter(項 => 項.是詞).length,
         缺字: [],
+        全碼名次,
       })
     }
   }
@@ -336,6 +593,8 @@ export function 計算整句測評(
   return {
     全碼: 全碼累加.收尾(),
     簡碼: 簡碼累加.收尾(),
+    全碼句準: 算句準 ? 全碼句準累加.收尾() : null,
+    簡碼句準: null,
     使用詞表: (詞表?.size ?? 0) > 0,
     句數: 句子列表.filter(句 => 句.trim()).length,
     缺字句數,

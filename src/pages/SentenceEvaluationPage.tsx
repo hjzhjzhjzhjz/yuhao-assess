@@ -24,6 +24,7 @@ import { 當前方案原子狀態 } from '@/atoms/scheme'
 import { 當量表服務實例 } from '@/services/equivTableService'
 import type {
   句子明細介面,
+  句準率指標介面,
   整句指標介面,
   整句測評結果介面,
 } from '@/services/sentenceEvaluationService'
@@ -48,10 +49,10 @@ const 句數選項 = [
   { value: 50000, label: '全部 5 萬句' },
 ]
 
-/** 指標卡配置：標題、取值、説明、精度 */
+/** 指標卡配置：標題、取值、説明、精度；取值返回 null 時該卡不顯示 */
 interface 指標卡配置 {
   名稱: string
-  取值: (指標: 整句指標介面) => number
+  取值: (指標: 整句指標介面, 句準: 句準率指標介面 | null) => number | null
   説明: string
   後綴?: string
   精度?: number
@@ -60,11 +61,31 @@ interface 指標卡配置 {
 const 指標卡配置表: 指標卡配置[] = [
   { 名稱: '每字按鍵', 取值: 指標 => 指標.每字按鍵, 説明: '含上屏與選重鍵', 精度: 3 },
   { 名稱: '每字碼長', 取值: 指標 => 指標.每字碼長, 説明: '只算編碼鍵', 精度: 2 },
-  { 名稱: '選重率', 取值: 指標 => 指標.選重率, 説明: '需按選重鍵的單元佔比', 後綴: '%', 精度: 2 },
+  {
+    名稱: '選重率',
+    取值: 指標 => 指標.選重率,
+    説明: '需按選重鍵的單元佔比',
+    後綴: '%',
+    精度: 2,
+  },
   {
     名稱: '零選重句',
     取值: 指標 => 指標.零選重句佔比,
     説明: '整句一次選重都不用',
+    後綴: '%',
+    精度: 1,
+  },
+  {
+    名稱: '句準率',
+    取值: (_, 句準) => 句準?.首準率 ?? null,
+    説明: '整句解碼排第一的比例',
+    後綴: '%',
+    精度: 1,
+  },
+  {
+    名稱: '前五句準',
+    取值: (_, 句準) => 句準?.前五率 ?? null,
+    説明: '整句解碼進前五的比例',
     後綴: '%',
     精度: 1,
   },
@@ -78,7 +99,13 @@ const 指標卡配置表: 指標卡配置[] = [
   },
 ]
 
-const 對比列: ColumnsType<{ 類型: string; 指標: 整句指標介面 }> = [
+interface 對比行 {
+  類型: string
+  指標: 整句指標介面
+  句準: 句準率指標介面 | null
+}
+
+const 對比列: ColumnsType<對比行> = [
   {
     title: '碼表',
     dataIndex: '類型',
@@ -88,49 +115,61 @@ const 對比列: ColumnsType<{ 類型: string; 指標: 整句指標介面 }> = [
   {
     title: '每字按鍵',
     align: 'right',
-    width: 110,
+    width: 100,
     render: (_, 行) => 行.指標.每字按鍵.toFixed(3),
   },
   {
     title: '每字碼長',
     align: 'right',
-    width: 110,
+    width: 100,
     render: (_, 行) => 行.指標.每字碼長.toFixed(2),
   },
   {
     title: '選重率',
     align: 'right',
-    width: 110,
+    width: 100,
     render: (_, 行) => `${行.指標.選重率.toFixed(2)}%`,
-  },
-  {
-    title: '每字選重',
-    align: 'right',
-    width: 110,
-    render: (_, 行) => 行.指標.每字選重.toFixed(4),
   },
   {
     title: '零選重句',
     align: 'right',
-    width: 110,
+    width: 100,
     render: (_, 行) => `${行.指標.零選重句佔比.toFixed(1)}%`,
+  },
+  {
+    title: '句準率',
+    align: 'right',
+    width: 100,
+    render: (_, 行) => (行.句準 ? `${行.句準.首準率.toFixed(1)}%` : '-'),
+  },
+  {
+    title: '前五句準',
+    align: 'right',
+    width: 100,
+    render: (_, 行) => (行.句準 ? `${行.句準.前五率.toFixed(1)}%` : '-'),
+  },
+  {
+    title: '平均名次',
+    align: 'right',
+    width: 100,
+    render: (_, 行) => (行.句準 ? 行.句準.平均名次.toFixed(2) : '-'),
   },
   {
     title: '鍵均當量',
     align: 'right',
-    width: 110,
+    width: 100,
     render: (_, 行) => 行.指標.鍵均當量.toFixed(3),
   },
   {
     title: '同指連擊',
     align: 'right',
-    width: 110,
+    width: 100,
     render: (_, 行) => `${行.指標.同指率.toFixed(2)}%`,
   },
   {
     title: '每句按鍵',
     align: 'right',
-    width: 110,
+    width: 100,
     render: (_, 行) => 行.指標.每句按鍵.toFixed(1),
   },
 ]
@@ -174,6 +213,15 @@ const 建明細列 = (使用詞表: boolean): ColumnsType<句子明細介面> =>
       dataIndex: '全碼按鍵',
       width: 100,
       align: 'right',
+    },
+    {
+      title: '全碼名次',
+      dataIndex: '全碼名次',
+      width: 100,
+      align: 'right',
+      // 0 = 没進前五或未計算，排在最後
+      sorter: (甲, 乙) => (甲.全碼名次 || 99) - (乙.全碼名次 || 99),
+      render: (值: number) => (值 > 0 ? 值 : '-'),
     }
   )
   return 列
@@ -257,6 +305,8 @@ const 整句測評頁: React.FC = () => {
           當量表: Object.keys(當量表).length > 0 ? 當量表 : undefined,
           選重鍵表,
           明細上限: 200,
+          // 用内置五萬句訓練字級 bigram；上傳語料測評時模型仍來自内置，不算泄漏
+          訓練語料: 内置句庫 ?? undefined,
         })
         設置結果(測評結果)
         message.success(`整句測評完成，用時 ${Math.round(performance.now() - 開始)} 毫秒`)
@@ -266,22 +316,25 @@ const 整句測評頁: React.FC = () => {
         設置計算中(false)
       }
     }, 30)
-  }, [處理後碼表, 待測句子, 當量表, 選重鍵表])
+  }, [處理後碼表, 待測句子, 當量表, 選重鍵表, 内置句庫])
 
-  // 碼表就緒（或換了新碼表）時自動測評一次
-  const 上次計算依據 = useRef<unknown>(null)
+  // 碼表就緒（或換了新碼表、語料剛加載完）時自動測評一次
+  const 上次碼表 = useRef<unknown>(null)
+  const 上次有模型 = useRef(false)
   useEffect(() => {
     if (!處理後碼表 || 待測句子.length === 0) return
-    if (上次計算依據.current === 處理後碼表) return
-    上次計算依據.current = 處理後碼表
+    const 有模型 = !!内置句庫 && 内置句庫.length > 0
+    if (上次碼表.current === 處理後碼表 && 上次有模型.current === 有模型) return
+    上次碼表.current = 處理後碼表
+    上次有模型.current = 有模型
     執行測評()
-  }, [處理後碼表, 待測句子.length, 執行測評])
+  }, [處理後碼表, 待測句子.length, 内置句庫, 執行測評])
 
   const 簡碼指標 = 結果?.簡碼
-  const 對比數據 = 結果
+  const 對比數據: 對比行[] = 結果
     ? [
-        { 類型: '全碼', 指標: 結果.全碼 },
-        { 類型: '簡碼', 指標: 結果.簡碼 },
+        { 類型: '全碼', 指標: 結果.全碼, 句準: 結果.全碼句準 },
+        { 類型: '簡碼', 指標: 結果.簡碼, 句準: 結果.簡碼句準 },
       ]
     : []
   const 明細列 = useMemo(() => 建明細列(結果?.使用詞表 ?? false), [結果?.使用詞表])
@@ -298,6 +351,12 @@ const 整句測評頁: React.FC = () => {
             8 字），詞與詞之間不擡手；每字按鍵含上屏鍵與選重鍵。鍵均當量按真實鍵串的
             相鄰鍵對計算，口徑對齊 Hime 的 equiv/key。碼表裏没有詞語數據時按逐字編碼，詞數列會隱藏。
             内置語料取自 Hime 的 test_sentences_50k（MIT 授權）。
+          </Paragraph>
+          <Paragraph type="secondary" style={{ marginTop: 8, marginBottom: 0, fontSize: 12 }}>
+            句準率：口徑對齊「整句逐字全碼連打」——把整句的全碼鍵串（不含選重與上屏鍵）交給字級
+            bigram
+            解碼器，看原句在候選句子裏排第幾，排第一即「句準率」，進前五即「前五句準」。語言模型用内置五萬句訓練，測評選内置語料時訓練與測試同源，數值偏樂觀，適合橫向比較方案。簡碼靠選重定位，不做整句句準；平均名次没進前五按
+            6 計。
           </Paragraph>
         </div>
 
@@ -388,21 +447,25 @@ const 整句測評頁: React.FC = () => {
         {簡碼指標 && 結果 && (
           <>
             <Row gutter={[12, 12]}>
-              {指標卡配置表.map(配置 => (
-                <Col key={配置.名稱} xs={12} sm={8} lg={4}>
-                  <Card size="small">
-                    <Statistic
-                      title={配置.名稱}
-                      value={配置.取值(簡碼指標)}
-                      precision={配置.精度}
-                      suffix={配置.後綴}
-                    />
-                    <Text type="secondary" style={{ fontSize: 12 }}>
-                      {配置.説明}
-                    </Text>
-                  </Card>
-                </Col>
-              ))}
+              {指標卡配置表.map(配置 => {
+                const 值 = 配置.取值(簡碼指標, 結果.全碼句準)
+                if (值 === null) return null
+                return (
+                  <Col key={配置.名稱} xs={12} sm={8} lg={3}>
+                    <Card size="small">
+                      <Statistic
+                        title={配置.名稱}
+                        value={值}
+                        precision={配置.精度}
+                        suffix={配置.後綴}
+                      />
+                      <Text type="secondary" style={{ fontSize: 12 }}>
+                        {配置.説明}
+                      </Text>
+                    </Card>
+                  </Col>
+                )
+              })}
             </Row>
 
             <Card size="small" title="全碼 / 簡碼 對比">
