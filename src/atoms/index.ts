@@ -2,6 +2,8 @@
  * Jotai 原子狀態統一導出
  */
 
+// 鍵間連擊分析原子狀態
+export { 連擊分析原子狀態 } from './bigramAnalysis'
 export type { 字頻表類型 } from './charFrequency'
 // 字頻表原子狀態
 export { 字頻表緩存原子狀態, 當前字頻表類型原子狀態 } from './charFrequency'

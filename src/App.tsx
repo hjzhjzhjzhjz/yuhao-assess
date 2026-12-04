@@ -13,6 +13,7 @@ const ShortCodeEfficiencyPage = lazy(() => import('./pages/ShortCodeEfficiencyPa
 const KeyboardHeatmapPage = lazy(() => import('./pages/KeyboardHeatmapPage'))
 const FingeringDiagnosisPage = lazy(() => import('./pages/FingeringDiagnosisPage'))
 const ComparisonPage = lazy(() => import('./pages/ComparisonPage'))
+const BigramAnalysisPage = lazy(() => import('./pages/BigramAnalysisPage'))
 
 const routes = [
   {
@@ -48,6 +49,10 @@ const routes = [
         element: <FingeringDiagnosisPage />,
       },
       {
+        path: '/bigram',
+        element: <BigramAnalysisPage />,
+      },
+      {
         path: '/comparison',
         element: <ComparisonPage />,
       },
@@ -65,6 +70,7 @@ export type 分析頁面路徑型别 =
   | '/efficiency'
   | '/heatmap'
   | '/fingering'
+  | '/bigram'
 
 function App() {
   const element = useRoutes(routes)

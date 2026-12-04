@@ -11,6 +11,7 @@ import { 當前方案原子狀態 } from '@/atoms/scheme'
 import { 計算按鍵計數 } from '@/services/keyboardHeatmapService'
 import type { 處理後的碼表結果介面 } from '@/types'
 import { 默認選重鍵表 } from '@/types/scheme'
+import { 鍵位手指映射, 鍵位排映射 } from '@/utils/keyboardLayout'
 
 const PageContainer = styled.div`
   padding: 24px;
@@ -354,102 +355,6 @@ const spaceRowKeys: KeyInfo[] = [
   { key: "'" },
 ]
 
-// 手指映射
-const fingerMapping: Record<string, string> = {
-  '1': '左小指',
-  q: '左小指',
-  a: '左小指',
-  z: '左小指',
-  '2': '左无名指',
-  w: '左无名指',
-  s: '左无名指',
-  x: '左无名指',
-  '3': '左中指',
-  e: '左中指',
-  d: '左中指',
-  c: '左中指',
-  '4': '左食指',
-  '5': '左食指',
-  r: '左食指',
-  t: '左食指',
-  f: '左食指',
-  g: '左食指',
-  v: '左食指',
-  b: '左食指',
-  '6': '右食指',
-  '7': '右食指',
-  y: '右食指',
-  u: '右食指',
-  h: '右食指',
-  j: '右食指',
-  n: '右食指',
-  m: '右食指',
-  '8': '右中指',
-  i: '右中指',
-  k: '右中指',
-  ',': '右中指',
-  '9': '右无名指',
-  o: '右无名指',
-  l: '右无名指',
-  '.': '右无名指',
-  '0': '右小指',
-  '-': '右小指',
-  '=': '右小指',
-  p: '右小指',
-  '[': '右小指',
-  ']': '右小指',
-  ';': '右小指',
-  "'": '右小指',
-  '/': '右小指',
-  space: '双拇指',
-}
-
-// 按排映射
-const rowMapping: Record<string, string> = {
-  '1': '数字排',
-  '2': '数字排',
-  '3': '数字排',
-  '4': '数字排',
-  '5': '数字排',
-  '6': '数字排',
-  '7': '数字排',
-  '8': '数字排',
-  '9': '数字排',
-  '0': '数字排',
-  q: '上排',
-  w: '上排',
-  e: '上排',
-  r: '上排',
-  t: '上排',
-  y: '上排',
-  u: '上排',
-  i: '上排',
-  o: '上排',
-  p: '上排',
-  a: '中排',
-  s: '中排',
-  d: '中排',
-  f: '中排',
-  g: '中排',
-  h: '中排',
-  j: '中排',
-  k: '中排',
-  l: '中排',
-  ';': '中排',
-  "'": '中排',
-  z: '下排',
-  x: '下排',
-  c: '下排',
-  v: '下排',
-  b: '下排',
-  n: '下排',
-  m: '下排',
-  ',': '下排',
-  '.': '下排',
-  '/': '下排',
-  space: '空格排',
-}
-
 // 标点符号按键映射（占总字符13%）
 const punctuationKeys: Record<string, number> = {
   ';': 0.1,
@@ -471,13 +376,13 @@ function 從按鍵分布計算統計(keyDist: Map<string, number>) {
   let rightHand = 0
 
   for (const [key, count] of keyDist.entries()) {
-    const finger = fingerMapping[key]
+    const finger = 鍵位手指映射[key]
     if (finger) {
       fingerLoad.set(finger, (fingerLoad.get(finger) || 0) + count)
       if (finger.startsWith('左')) leftHand += count
       else if (finger.startsWith('右')) rightHand += count
     }
-    const row = rowMapping[key]
+    const row = 鍵位排映射[key]
     if (row) {
       rowDist.set(row, (rowDist.get(row) || 0) + count)
     }

@@ -76,7 +76,9 @@ export async function 構建({ 基座 = '/', minify = true, quiet = false } = {}
   let 入口腳本 = null
   const 樣式文件 = []
   for (const 產物 of 結果.outputs) {
-    const 檔名 = 產物.path.split('/').pop()
+    // 用 path.basename 而非 split('/')：Windows 上產物路徑是反斜杠，
+    // split('/') 取不到檔名，會把整條絕對路徑當成檔名拼進 index.html 的 href/src。
+    const 檔名 = path.basename(產物.path)
     if (產物.kind === 'entry-point' && 檔名.endsWith('.js')) 入口腳本 = 檔名
     if (產物.kind === 'asset' && 檔名.endsWith('.css')) 樣式文件.push(檔名)
   }
