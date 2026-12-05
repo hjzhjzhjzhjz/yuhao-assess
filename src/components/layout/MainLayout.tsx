@@ -110,6 +110,14 @@ const StyledFooter = styled(Footer)`
   color: rgba(0, 0, 0, 0.45);
 `
 
+/* 「點空白出導航」没有任何可视入口，用一行小字把入口说出来 */
+const FooterHint = styled.span`
+  display: block;
+  margin-top: 2px;
+  font-size: 12px;
+  color: rgba(0, 0, 0, 0.3);
+`
+
 const MainColumn = styled(Layout)`
   position: relative;
 `
@@ -142,8 +150,9 @@ const SchemeLoadingContent = styled.div`
 /* 點擊「空白處」時視爲喚出導航。這裏列出所有不應觸發導航的東西：
    ① 可交互控件（按鈕、連結、表單、表格、ant 組件等）
    ② 文字與數字（標題、段落、統計值、進度）——點文字是想讀或選中，不是想找導航
-   ③ 圖標（svg）
-   命中任一個就跳過。 */
+   ③ 圖標與圖片（svg / img / canvas）
+   命中任一個就跳過。卡片本身不排——卡片内部的留白也算空白，
+   攔它的衹是卡頭標題這類「自帶文字」的元素，見 元素自帶文字()。 */
 const 不觸發導航選擇器 = [
   // 語義化控件
   'a',
@@ -154,6 +163,9 @@ const 不觸發導航選擇器 = [
   'label',
   'summary',
   'svg',
+  'img',
+  'canvas',
+  'iframe',
   '[role="button"]',
   '[role="menuitem"]',
   '[role="tab"]',
@@ -174,7 +186,6 @@ const 不觸發導航選擇器 = [
   '.ant-table',
   '.ant-segmented',
   '.ant-upload',
-  '.ant-card',
   '.ant-alert',
   '.ant-tag',
   '.ant-checkbox-wrapper',
@@ -255,7 +266,10 @@ function MainLayout() {
     按下位置.current = null
     if (起點 && Math.hypot(event.clientX - 起點.x, event.clientY - 起點.y) > 8) return
     if (窗口有選中文字()) return
-    if ((event.target as HTMLElement).closest(不觸發導航選擇器)) return
+    const 目標 = event.target as HTMLElement
+    if (目標.closest(不觸發導航選擇器)) return
+    // 卡片本身不排進選擇器，攔住的是卡頭標題這類直接帶文字的容器
+    if (元素自帶文字(目標)) return
     打開導航()
   }
 
@@ -263,7 +277,7 @@ function MainLayout() {
     <StyledLayout>
       <MainColumn>
         <StyledHeader>
-          <NavTrigger onClick={打開導航} aria-label="打開導航選單">
+          <NavTrigger onClick={打開導航} aria-label="打開導航選單" aria-expanded={導航打開}>
             <MenuOutlined />
           </NavTrigger>
           <HeaderContent>
@@ -285,6 +299,7 @@ function MainLayout() {
         </StyledContent>
         <StyledFooter onClick={處理空白點擊} onPointerDown={記録按下}>
           宇浩漢字輸入法測評系統 © {new Date().getFullYear()}
+          <FooterHint>點擊頁面空白處可打開導航 · Esc 關閉</FooterHint>
         </StyledFooter>
         {頂欄方案載入名 && (
           <SchemeLoadingMask>
@@ -303,6 +318,14 @@ function MainLayout() {
 /** 使用者正在選中文字時不彈導航，避免干擾複製等操作 */
 function 窗口有選中文字(): boolean {
   return typeof window !== 'undefined' && (window.getSelection()?.toString().length ?? 0) > 0
+}
+
+/** 元素自己直接帶着文字（標題、説明、數字…）：點它多半是想讀或選中，不當空白 */
+function 元素自帶文字(el: HTMLElement): boolean {
+  for (const 子 of Array.from(el.childNodes)) {
+    if (子.nodeType === Node.TEXT_NODE && (子.textContent ?? '').trim().length > 0) return true
+  }
+  return false
 }
 
 export default MainLayout

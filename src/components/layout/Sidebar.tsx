@@ -105,7 +105,7 @@ export function Sidebar({ open, onClose }: SidebarProps) {
   return (
     <StyledDrawer
       placement="left"
-      width={220}
+      size={220}
       open={open}
       onClose={onClose}
       closable={false}
