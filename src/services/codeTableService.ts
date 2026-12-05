@@ -22,6 +22,47 @@ export interface 碼表處理選項介面 {
   編碼終止指示符列表?: string[] // 編碼終止指示符列表
 }
 
+/**
+ * 逐行解析的落點統計
+ *
+ * 以前只回「一共認出多少字」，碼表裏被丢掉的那部分完全不可見：
+ * 靈明官方表 124,082 行只出 101,984 字（兩萬多行是韓文音節、〇、康熙部首），
+ * 用户只會覺得「解析少了」。把每類跳過原因數出來，界面才能説清楚。
+ */
+export interface 解析統計 {
+  總行數: number
+  /** 空行、`#`／`//` 註釋 */
+  空行或註釋: number
+  /** 分隔後不足兩列 */
+  無法分列: number
+  /** 第二列（或第一列）不是單個字符，通常是詞組 */
+  非單字: number
+  /** 單個字符但不在 CJK 區（韓文、〇、部首、私用區等） */
+  非漢字: number
+  /** 真正收進碼表的條目數（含同字多碼） */
+  有效條目: number
+}
+
+export interface 解析結果介面 {
+  rawCodeTable: 原始碼表型别
+  統計: 解析統計
+}
+
+/** 分隔符類型 → 正則，解析與列序探測共用一份，免得兩處寫得不一致 */
+function 取分隔符正則(分隔符: '空格' | '製表符' | '逗號' | '分號'): RegExp {
+  switch (分隔符) {
+    case '製表符':
+      return /\t+/
+    case '逗號':
+      return /,/
+    case '分號':
+      return /;/
+    case '空格':
+    default:
+      return /\s+/
+  }
+}
+
 // =============================================================================
 // 碼表處理服務類
 // =============================================================================
@@ -58,30 +99,25 @@ export class 碼表處理服務 {
     文本: string,
     分隔符: '空格' | '製表符' | '逗號' | '分號',
     第一列類型: '字符' | '編碼'
-  ): Promise<{ rawCodeTable: 原始碼表型别 }> {
+  ): Promise<解析結果介面> {
     // 先加載 CJK 區塊數據，確保 isInCJKToJ 可以正常工作
     await loadCJKBlockData()
 
     const rawCodeTable: 原始碼表型别 = new Map()
     const 行數組 = 文本.split('\n')
+    // 文件末尾的换行會 split 出一個空串，不算一行——否則「讀入 124,083 行」比文件多 1
+    if (行數組.length > 0 && 行數組[行數組.length - 1] === '') 行數組.pop()
     let 行索引 = 0
 
-    // 確定分隔符正則
-    let 分隔符正則: RegExp
-    switch (分隔符) {
-      case '製表符':
-        分隔符正則 = /\t+/
-        break
-      case '逗號':
-        分隔符正則 = /,/
-        break
-      case '分號':
-        分隔符正則 = /;/
-        break
-      case '空格':
-      default:
-        分隔符正則 = /\s+/
-        break
+    const 分隔符正則 = 取分隔符正則(分隔符)
+
+    const 統計: 解析統計 = {
+      總行數: 行數組.length,
+      空行或註釋: 0,
+      無法分列: 0,
+      非單字: 0,
+      非漢字: 0,
+      有效條目: 0,
     }
 
     // 第一遍：收集所有字符-編碼對
@@ -90,11 +126,15 @@ export class 碼表處理服務 {
     for (const 行 of 行數組) {
       const 修剪後的行 = 行.trim()
       if (!修剪後的行 || 修剪後的行.startsWith('#') || 修剪後的行.startsWith('//')) {
+        統計.空行或註釋 += 1
         continue
       }
 
       const 部分 = 修剪後的行.split(分隔符正則)
-      if (部分.length < 2) continue
+      if (部分.length < 2) {
+        統計.無法分列 += 1
+        continue
+      }
 
       let 字符: string
       let 編碼: string
@@ -102,21 +142,35 @@ export class 碼表處理服務 {
       if (第一列類型 === '字符') {
         const char = 部分[0]
         const code = 部分[1]
-        if (!char || !code) continue
+        if (!char || !code) {
+          統計.無法分列 += 1
+          continue
+        }
         字符 = char
         編碼 = code
       } else {
         const code = 部分[0]
         const char = 部分[1]
-        if (!code || !char) continue
+        if (!code || !char) {
+          統計.無法分列 += 1
+          continue
+        }
         編碼 = code
         字符 = char
       }
 
-      // 只處理單個字符（包括 CJK 漢字）
-      if (Array.from(字符).length === 1 && isInCJKToJ(字符)) {
-        臨時條目.push({ lineIndex: 行索引++, char: 字符, code: 編碼 })
+      if (Array.from(字符).length !== 1) {
+        統計.非單字 += 1
+        continue
       }
+      // 只處理 CJK 漢字（含擴展 A–J）；其他字符不參與形碼測評
+      if (!isInCJKToJ(字符)) {
+        統計.非漢字 += 1
+        continue
+      }
+
+      統計.有效條目 += 1
+      臨時條目.push({ lineIndex: 行索引++, char: 字符, code: 編碼 })
     }
 
     // 第二遍：計算每個編碼下的 N 選位置
@@ -143,7 +197,49 @@ export class 碼表處理服務 {
       rawCodeTable.set(行索引, [字符, 編碼, 位置])
     }
 
-    return { rawCodeTable }
+    return { rawCodeTable, 統計 }
+  }
+
+  /**
+   * 探測碼表的列序
+   *
+   * 方案裏配的「第一列類型」是針對官方碼表的；用户自己導出的表、或者從别的
+   * 工具（魔靈優化器等）拿到的表，經常是相反的列序。按錯的列序解析只會得到 0 條，
+   * 而錯誤信息裏看不出是列序問題。這裏抽前幾百行，比一比兩列哪邊是單個漢字。
+   *
+   * @returns 判定出的列序；兩邊都像或都不像時返回 null（不瞎猜）
+   */
+  async 偵測碼表列序(
+    文本: string,
+    分隔符: '空格' | '製表符' | '逗號' | '分號'
+  ): Promise<'字符' | '編碼' | null> {
+    await loadCJKBlockData()
+    const 分隔符正則 = 取分隔符正則(分隔符)
+    const 行數組 = 文本.split('\n')
+
+    let 左是漢字 = 0
+    let 右是漢字 = 0
+    let 採樣 = 0
+
+    for (const 行 of 行數組) {
+      if (採樣 >= 500) break
+      const 修剪後的行 = 行.trim()
+      if (!修剪後的行 || 修剪後的行.startsWith('#') || 修剪後的行.startsWith('//')) continue
+      const 部分 = 修剪後的行.split(分隔符正則)
+      if (部分.length < 2) continue
+      const 左 = 部分[0]
+      const 右 = 部分[1]
+      if (!左 || !右) continue
+      採樣 += 1
+      if (Array.from(左).length === 1 && isInCJKToJ(左)) 左是漢字 += 1
+      if (Array.from(右).length === 1 && isInCJKToJ(右)) 右是漢字 += 1
+    }
+
+    if (採樣 === 0) return null
+    // 一邊明顯壓倒另一邊才下結論：5 倍差距，且至少命中 5 行
+    if (左是漢字 >= 5 && 左是漢字 > 右是漢字 * 5) return '字符'
+    if (右是漢字 >= 5 && 右是漢字 > 左是漢字 * 5) return '編碼'
+    return null
   }
 
   // ===========================================================================

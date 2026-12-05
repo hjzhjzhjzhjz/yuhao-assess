@@ -17,10 +17,11 @@ import {
   編碼預覽數據原子狀態,
 } from '@/atoms'
 import { 當前方案原子狀態 } from '@/atoms/scheme'
-import { 生成編碼預覽, 碼表處理服務實例 } from '@/services/codeTableService'
+import { 生成編碼預覽, 碼表處理服務實例, type 解析統計 } from '@/services/codeTableService'
 import { 保存碼表 } from '@/services/codeTableStore'
 import { 原地重算所有分析 } from '@/services/inPlaceRecomputeService'
 import type { 原始碼表型别 } from '@/types'
+import { type 文本編碼, 解碼文本 } from '@/utils/decodeText'
 
 /** antd 6 主入口未直接導出 RcFile，從 UploadProps 推導等價類型 */
 type RcFile = Parameters<NonNullable<UploadProps['beforeUpload']>>[0]
@@ -53,6 +54,7 @@ const 碼表解析内容: React.FC = () => {
   const [編碼搜索關鍵詞, 設置編碼搜索關鍵詞] = useState('')
   const [重算中, 設置重算中] = useState(false)
   const [重算進度, 設置重算進度] = useState('')
+  const [下載進度, 設置下載進度] = useState('')
 
   // 服務實例（不再需要 useRef，直接使用單例）
   // 生成碼表哈希值（SHA-256）
@@ -77,16 +79,10 @@ const 碼表解析内容: React.FC = () => {
 
     return 哈希字符串
   }
-  // 讀取文件内容
-  const 讀取文件 = (file: RcFile): Promise<string> => {
-    return new Promise((resolve, reject) => {
-      const reader = new FileReader()
-      reader.onload = e => {
-        resolve(e.target?.result as string)
-      }
-      reader.onerror = reject
-      reader.readAsText(file)
-    })
+  // 讀取文件：按 BOM／UTF-8／GBK 順序解碼，順帶回報實際編碼
+  const 讀取文件 = async (file: RcFile): Promise<{ 文本: string; 編碼: 文本編碼 }> => {
+    const 緩衝 = await file.arrayBuffer()
+    return 解碼文本(緩衝)
   }
 
   // 處理碼表（共用邏輯）
@@ -94,7 +90,11 @@ const 碼表解析内容: React.FC = () => {
     原始碼表: 原始碼表型别,
     文件名: string,
     原始文本: string,
-    來源: 'upload' | 'fetch'
+    來源: 'upload' | 'fetch',
+    解析參數: { 分隔符: '空格' | '製表符' | '逗號' | '分號'; 第一列類型: '字符' | '編碼' },
+    統計?: 解析統計,
+    文本編碼?: 文本編碼,
+    附註?: string
   ) => {
     // 處理碼表
     const 處理結果 = await 碼表處理服務實例.處理原始碼表(原始碼表, {
@@ -125,8 +125,8 @@ const 碼表解析内容: React.FC = () => {
       字符數: 總字符數,
       時間戳: Date.now(),
       參數: {
-        分隔符: 當前方案?.碼表元數據?.分隔符 ?? '製表符',
-        第一列類型: 當前方案?.碼表元數據?.第一列類型 ?? '字符',
+        分隔符: 解析參數.分隔符,
+        第一列類型: 解析參數.第一列類型,
         最大碼長: 當前方案?.方案參數.最大碼長 ?? 4,
         編碼終止指示符列表: 當前方案?.方案參數.編碼終止指示符列表,
       },
@@ -141,8 +141,8 @@ const 碼表解析内容: React.FC = () => {
           更新時間: new Date().toISOString(),
         },
         碼表元數據: {
-          分隔符: 當前方案.碼表元數據.分隔符,
-          第一列類型: 當前方案.碼表元數據.第一列類型,
+          分隔符: 解析參數.分隔符,
+          第一列類型: 解析參數.第一列類型,
           哈希值,
           總字符數,
         },
@@ -153,8 +153,26 @@ const 碼表解析内容: React.FC = () => {
     設置編碼預覽數據(生成編碼預覽(處理結果))
     設置文件預覽數據([]) // 隱藏源文件預覽
 
+    const 跳過説明 = (() => {
+      if (!統計) return ''
+      const 跳過 = 統計.非漢字 + 統計.非單字 + 統計.無法分列
+      if (跳過 === 0) return ''
+      const 細項 = [
+        統計.非漢字 ? `非漢字 ${統計.非漢字.toLocaleString()}` : '',
+        統計.非單字 ? `詞組 ${統計.非單字.toLocaleString()}` : '',
+        統計.無法分列 ? `無法分列 ${統計.無法分列.toLocaleString()}` : '',
+      ].filter(Boolean)
+      // 官方表裏常混着韓文音節、〇、康熙部首這類非 CJK 字符，逐個解釋一句，
+      // 免得以爲是解析漏了
+      const 説明 = 統計.非漢字 > 0 ? '（韓文音節、〇、康熙部首等非 CJK 字符不參與形碼測評）' : ''
+      return `；讀入 ${統計.總行數.toLocaleString()} 行，跳過 ${跳過.toLocaleString()} 行：${細項.join('、')}${説明}`
+    })()
+    const 編碼説明 = 文本編碼 && 文本編碼 !== 'utf-8' ? `，按 ${文本編碼.toUpperCase()} 解碼` : ''
+
     設置成功信息(
-      `碼表解析完成！共 ${總字符數} 個字符，${處理結果.詞語全碼加選重鍵表 ? '包含詞語數據' : '僅單字數據'}，哈希值：${哈希值.substring(0, 16)}...`
+      `碼表解析完成！共 ${總字符數.toLocaleString()} 個字符${跳過説明}${編碼説明}，${
+        處理結果.詞語全碼加選重鍵表 ? '包含詞語數據' : '僅單字數據'
+      }，哈希值：${哈希值.substring(0, 16)}...${附註 ? `。${附註}` : ''}`
     )
 
     // 解析成功後原地重算所有分析（不跳轉頁面、不關閉彈窗）
@@ -166,7 +184,9 @@ const 碼表解析内容: React.FC = () => {
       })
       if (結果.成功) {
         設置成功信息(
-          `碼表解析完成（${總字符數} 字符），並已重算全部分析：${結果.已計算.join('、')}`
+          `碼表解析完成（${總字符數.toLocaleString()} 字符）${跳過説明}，並已重算全部分析：${結果.已計算.join('、')}${
+            附註 ? `。${附註}` : ''
+          }`
         )
       } else {
         設置錯誤信息(`碼表解析完成，但重算失敗：${結果.錯誤 ?? '未知錯誤'}`)
@@ -189,20 +209,71 @@ const 碼表解析内容: React.FC = () => {
     }
 
     // 如果没有碼表元數據，使用默認值創建
-    const 分隔符 = 當前方案.碼表元數據?.分隔符 || '製表符'
-    const 第一列類型 = 當前方案.碼表元數據?.第一列類型 || '字符'
+    const 宣告分隔符 = 當前方案.碼表元數據?.分隔符 || '製表符'
+    const 宣告列序 = 當前方案.碼表元數據?.第一列類型 || '字符'
 
     設置編碼預覽數據([])
 
     try {
-      const 文本 = await 讀取文件(文件)
-      const 解析結果 = await 碼表處理服務實例.解析原始碼表文本(文本, 分隔符, 第一列類型)
+      const { 文本, 編碼 } = await 讀取文件(文件)
+      let 分隔符 = 宣告分隔符
+      let 第一列類型 = 宣告列序
+      let 解析 = await 碼表處理服務實例.解析原始碼表文本(文本, 分隔符, 第一列類型)
+      let 附註 = ''
 
-      if (!解析結果.rawCodeTable || 解析結果.rawCodeTable.size === 0) {
-        throw new Error('碼表解析失敗，請檢查格式是否正確')
+      // 一條都没認出來：先懷疑列序反了，再懷疑分隔符不對。
+      // 這兩種錯法在界面上長得一樣（都是「解析失敗」），但改一下設定就好，
+      // 直接替用户試出來，比讓他對着錯誤提示猜要省事。
+      if (解析.rawCodeTable.size === 0) {
+        const 偵測列序 = await 碼表處理服務實例.偵測碼表列序(文本, 分隔符)
+        if (偵測列序 && 偵測列序 !== 第一列類型) {
+          const 再解析 = await 碼表處理服務實例.解析原始碼表文本(文本, 分隔符, 偵測列序)
+          if (再解析.rawCodeTable.size > 0) {
+            解析 = 再解析
+            第一列類型 = 偵測列序
+            附註 = `已按「${偵測列序}在前」解析（方案原設定是「${宣告列序}在前」），方案設定已同步更正`
+          }
+        }
+
+        if (解析.rawCodeTable.size === 0) {
+          for (const 候選分隔符 of ['空格', '製表符', '逗號', '分號'] as const) {
+            if (候選分隔符 === 分隔符) continue
+            for (const 候選列序 of ['字符', '編碼'] as const) {
+              const 再解析 = await 碼表處理服務實例.解析原始碼表文本(文本, 候選分隔符, 候選列序)
+              if (再解析.rawCodeTable.size > 0) {
+                解析 = 再解析
+                分隔符 = 候選分隔符
+                第一列類型 = 候選列序
+                附註 = `已按「分隔符：${候選分隔符}、第一列：${候選列序}」解析（與方案原設定不同），方案設定已同步更正`
+                break
+              }
+            }
+            if (解析.rawCodeTable.size > 0) break
+          }
+        }
       }
 
-      await 處理碼表(解析結果.rawCodeTable, 文件.name, 文本, 來源)
+      if (!解析.rawCodeTable || 解析.rawCodeTable.size === 0) {
+        const 統 = 解析.統計
+        throw new Error(
+          `碼表解析失敗：讀入 ${統.總行數.toLocaleString()} 行，没有認出任何漢字` +
+            `（空行／註釋 ${統.空行或註釋.toLocaleString()}、無法分列 ${統.無法分列.toLocaleString()}、` +
+            `非單字 ${統.非單字.toLocaleString()}、非漢字 ${統.非漢字.toLocaleString()}）。` +
+            `當前設定是「分隔符：${分隔符}、第一列：${第一列類型}」——` +
+            '如果文件第一列是漢字，請把「第一列類型」改成「字符」；如果不是製表符分隔，也換一下「分隔符」。'
+        )
+      }
+
+      await 處理碼表(
+        解析.rawCodeTable,
+        文件.name,
+        文本,
+        來源,
+        { 分隔符, 第一列類型 },
+        解析.統計,
+        編碼,
+        附註
+      )
     } catch (error) {
       設置錯誤信息(error instanceof Error ? error.message : '解析失敗')
     }
@@ -217,14 +288,50 @@ const 碼表解析内容: React.FC = () => {
       return null
     }
 
+    // 官方站點很慢（實測 2–6 KB/s，一份 1.2 MB 的表要幾分鐘），
+    // 不設上限就會一直轉圈、用户以爲卡死；超時後給明確的替代方案。
+    const 控制器 = new AbortController()
+    const 計時器 = setTimeout(() => 控制器.abort(), 180_000)
+    設置下載進度('正在連接…')
+
     try {
-      // 下載碼表
-      const response = await fetch(當前方案.元數據.碼表下載鏈接)
+      const response = await fetch(當前方案.元數據.碼表下載鏈接, { signal: 控制器.signal })
       if (!response.ok) {
         throw new Error(`下載失敗: ${response.status} ${response.statusText}`)
       }
 
-      const 文本 = await response.text()
+      const 總長 = Number(response.headers.get('content-length') ?? 0)
+      const 塊: Uint8Array[] = []
+      let 已收 = 0
+
+      if (response.body) {
+        const 讀取器 = response.body.getReader()
+        for (;;) {
+          const { done, value } = await 讀取器.read()
+          if (done) break
+          if (value) {
+            塊.push(value)
+            已收 += value.length
+            設置下載進度(
+              `已收到 ${(已收 / 1024 / 1024).toFixed(2)} MB${
+                總長 > 0 ? ` / ${(總長 / 1024 / 1024).toFixed(2)} MB` : ''
+              }`
+            )
+          }
+        }
+      } else {
+        const 全 = new Uint8Array(await response.arrayBuffer())
+        塊.push(全)
+        已收 = 全.length
+      }
+
+      const 合併 = new Uint8Array(已收)
+      let 位移 = 0
+      for (const 一塊 of 塊) {
+        合併.set(一塊, 位移)
+        位移 += 一塊.length
+      }
+      const { 文本, 編碼 } = 解碼文本(合併.buffer)
 
       // 生成文件预览（所有行）
       const 行數組 = 文本.split('\n')
@@ -237,10 +344,26 @@ const 碼表解析内容: React.FC = () => {
       選中文件來源.current = 'fetch'
       設置選中的文件(虚拟文件)
 
+      if (編碼 !== 'utf-8') {
+        設置成功信息(`碼表已抓取（按 ${編碼.toUpperCase()} 解碼），請點擊「開始解析」`)
+      } else {
+        設置成功信息('碼表已抓取，請點擊「開始解析」')
+      }
+
       return 虚拟文件
     } catch (error) {
-      設置錯誤信息(error instanceof Error ? error.message : '抓取失敗')
+      if (error instanceof Error && error.name === 'AbortError') {
+        設置錯誤信息(
+          '下載超時（180 秒）。官方站點可能很慢或暫時不通，建議先在流覽器裏打開下載鏈接、' +
+            '存成本地文件再用「上傳」解析。'
+        )
+      } else {
+        設置錯誤信息(error instanceof Error ? error.message : '抓取失敗')
+      }
       return null
+    } finally {
+      clearTimeout(計時器)
+      設置下載進度('')
     }
   }
 
@@ -251,10 +374,7 @@ const 碼表解析内容: React.FC = () => {
     設置成功信息(null)
 
     try {
-      const 文件 = await 下載碼表文件()
-      if (文件) {
-        設置成功信息('碼表已抓取，請點擊「開始解析」')
-      }
+      await 下載碼表文件()
     } finally {
       設置加載中(false)
     }
@@ -285,10 +405,12 @@ const 碼表解析内容: React.FC = () => {
     設置編碼預覽數據([])
 
     try {
-      const 文本 = await 讀取文件(file)
+      const { 文本, 編碼 } = await 讀取文件(file)
       const 行數組 = 文本.split('\n')
       設置文件預覽數據(行數組)
-      設置成功信息(`文件已選擇: ${file.name}，請點擊「開始解析」`)
+      設置成功信息(
+        `文件已選擇: ${file.name}${編碼 !== 'utf-8' ? `（按 ${編碼.toUpperCase()} 解碼）` : ''}，請點擊「開始解析」`
+      )
     } catch (error) {
       設置錯誤信息(error instanceof Error ? error.message : '文件讀取失敗')
     }
@@ -509,6 +631,21 @@ const 碼表解析内容: React.FC = () => {
             </Button>
           )}
         </Space>
+
+        {/* 下載進度：官方站點慢，没有進度就分不清「在下載」和「卡死了」 */}
+        {下載進度 && (
+          <Alert
+            title="正在下載碼表"
+            description={
+              <Space>
+                <Spin size="small" />
+                <span>{下載進度}</span>
+              </Space>
+            }
+            type="info"
+            showIcon
+          />
+        )}
 
         {/* 重算進度 */}
         {重算中 && (
