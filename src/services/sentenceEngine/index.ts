@@ -85,6 +85,8 @@ export interface 句準結果 {
   名次表: Map<string, number>
   /** 没排第一的例句（最多 30 條） */
   錯例: { 句子: string; 碼: string; 首選: string; 名次: number }[]
+  /** 用户中途按了停止：此時各項統計只含已解碼的那部分句子 */
+  已中止: boolean
 }
 
 export interface 句準選項 {
@@ -93,6 +95,8 @@ export interface 句準選項 {
   /** 每解碼多少句讓出一次主線程，默認 60 */
   每批?: number
   回調?: (完成: number, 總數: number) => void
+  /** 每批問一次是否該停：返回 true 就中止，保留已算完的部分結果 */
+  應中止?: () => boolean
 }
 
 /** 用真解碼器跑句準率：整句逐字全碼連打，看原句在候選裏排第幾 */
@@ -108,10 +112,20 @@ export async function 評估句準率(
   let 首準 = 0
   let 名次和 = 0
   let 缺字句 = 0
+  let 已中止 = false
   const 名次表 = new Map<string, number>()
   const 錯例: 句準結果['錯例'] = []
 
   for (let i = 0; i < 總; i++) {
+    // 每批開頭讓出主線程，順便問一次要不要停——中止粒度就是一整批（默認 60 句）
+    if (i % 每批 === 0) {
+      選項.回調?.(i, 總)
+      await new Promise(解決 => setTimeout(解決, 0))
+      if (選項.應中止?.()) {
+        已中止 = true
+        break
+      }
+    }
     const 句 = (句子列[i] ?? '').trim()
     if (!句) continue
     const 碼 = 取逐字全碼(句, 碼表)
@@ -130,12 +144,9 @@ export async function 評估句準率(
     if (錯例.length < 30 && 位 !== 0) {
       錯例.push({ 句子: 句, 碼, 首選: 候選[0]?.文本 ?? '', 名次 })
     }
-    if (i % 每批 === 0) {
-      選項.回調?.(i, 總)
-      await new Promise(解決 => setTimeout(解決, 0))
-    }
   }
-  選項.回調?.(總, 總)
+  // 中止時不要把進度條補到 100%：停在真正算到的位置更誠實
+  if (!已中止) 選項.回調?.(總, 總)
 
   return {
     句數,
@@ -145,5 +156,6 @@ export async function 評估句準率(
     缺字句,
     名次表,
     錯例,
+    已中止,
   }
 }

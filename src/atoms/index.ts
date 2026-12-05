@@ -10,13 +10,14 @@ export { 字頻表緩存原子狀態, 當前字頻表類型原子狀態 } from '
 export type { CJK區塊數據型别, 字符集數據型别, 字符集記録型别 } from './charset'
 // 字符集原子狀態
 export { CJK區塊數據原子狀態, 字符集數據原子狀態 } from './charset'
-export type { 編碼預覽項 } from './codeTable'
+export type { 碼表恢復信息, 編碼預覽項 } from './codeTable'
 // 碼表相關原子狀態
 export {
   原始碼表原子狀態,
   碼表元數據原子狀態,
   碼表加載中原子狀態,
   碼表原子狀態,
+  碼表恢復信息原子狀態,
   碼表錯誤原子狀態,
   編碼預覽數據原子狀態,
 } from './codeTable'

@@ -1,4 +1,4 @@
-import { ReloadOutlined, UploadOutlined } from '@ant-design/icons'
+import { ReloadOutlined, StopOutlined, UploadOutlined } from '@ant-design/icons'
 import {
   Alert,
   Button,
@@ -6,6 +6,7 @@ import {
   Collapse,
   Divider,
   Grid,
+  Modal,
   message,
   Progress,
   Segmented,
@@ -268,6 +269,7 @@ const 整句測評頁: React.FC = () => {
   const [句準錯誤, 設置句準錯誤] = useState<string | null>(null)
   const [視圖, 設置視圖] = useState<視圖鍵>('概覽')
   const [指標口徑, 設置指標口徑] = useState<指標口徑>('簡碼')
+  const [缺字展開, 設置缺字展開] = useState(false)
 
   // 進頁加載内置語料（2.7MB，懶加載，不進首屏）
   useEffect(() => {
@@ -314,6 +316,8 @@ const 整句測評頁: React.FC = () => {
      否則兩輪的進度條與結果會互相覆蓋（舊的晚回來就把新的蓋掉）。
      每次啓動 +1，異步回來的每一處都先比對序號。 */
   const 運行序號 = useRef(0)
+  /* 用户按「停止」時置真：解碼器每批問一次，命中就把已算完的部分交回來 */
+  const 中止標記 = useRef(false)
   /* 引擎（詞圖）建一次要幾百毫秒，句數/語料變化時碼表没變就複用 */
   const 引擎緩存 = useRef<{ 碼表: unknown; 引擎: 整句引擎 } | null>(null)
 
@@ -328,11 +332,13 @@ const 整句測評頁: React.FC = () => {
     }
 
     const 序號 = ++運行序號.current
+    中止標記.current = false
     設置計算中(true)
     設置錯誤信息(null)
     設置句準錯誤(null)
     設置句準(null)
     設置句準進度(0)
+    設置缺字展開(false)
 
     try {
       // 一、按鍵／選重／當量（純統計，同步）
@@ -364,6 +370,7 @@ const 整句測評頁: React.FC = () => {
 
       const 句準結果 = await 評估句準率(引擎.解碼器, 處理後碼表, 待測句子, {
         上限: 句數,
+        應中止: () => 中止標記.current,
         回調: (完成, 總) => {
           if (序號 === 運行序號.current) {
             設置句準進度(Math.round((完成 / Math.max(總, 1)) * 100))
@@ -371,6 +378,11 @@ const 整句測評頁: React.FC = () => {
         },
       })
       if (序號 !== 運行序號.current) return
+      // 一句都没算完就停了：不擺一張全是 0 的表，只説一句
+      if (句準結果.已中止 && 句準結果.句數 === 0) {
+        message.info('已停止測評，没有句子完成解碼')
+        return
+      }
       設置句準(句準結果)
     } catch (e) {
       if (序號 !== 運行序號.current) return
@@ -471,6 +483,16 @@ const 整句測評頁: React.FC = () => {
           參與統計 {簡碼指標.句數.toLocaleString()} 句 · 共 {簡碼指標.總字數.toLocaleString()} 字 ·
           缺字跳過 {結果.缺字句數.toLocaleString()} 句
           {結果.缺字例.length > 0 && `（例：${結果.缺字例[0]}）`}
+          {結果.缺字例.length > 1 && (
+            <Button
+              type="link"
+              size="small"
+              style={{ padding: '0 4px' }}
+              onClick={() => 設置缺字展開(true)}
+            >
+              查看全部 {結果.缺字例.length} 條
+            </Button>
+          )}
         </Paragraph>
         <Paragraph type="secondary" style={{ marginTop: 4, marginBottom: 0, fontSize: 12 }}>
           「變化」是簡碼相對全碼的增減幅度：減號（桌面寫「省」）即改善，加號（「多」）即變差。
@@ -487,6 +509,15 @@ const 整句測評頁: React.FC = () => {
         )}
         {句準 && (
           <>
+            {句準.已中止 && (
+              <Alert
+                type="warning"
+                showIcon
+                style={{ marginBottom: 12 }}
+                title={`已停止測評 · 只完成 ${句準.句數.toLocaleString()} 句`}
+                description="下列句準率與平均名次只包含已解碼的句子，分母與完整測評不同，不宜直接和歷史數據對比。"
+              />
+            )}
             {/* 用 flex 而非 Space：Space 是 inline-flex，後面的「没有錯例」文字會接在同一行 */}
             <div style={{ display: 'flex', flexWrap: 'wrap', gap: 32, marginBottom: 14 }}>
               <數字條 名稱="句準率" 值={`${句準.首準率.toFixed(1)}%`} />
@@ -677,6 +708,18 @@ const 整句測評頁: React.FC = () => {
             >
               開始測評
             </Button>
+            {/* 幾萬句要跑幾分鐘，以前只能刷新頁面——而刷新又會清掉碼表 */}
+            {計算中 && (
+              <Button
+                danger
+                icon={<StopOutlined />}
+                onClick={() => {
+                  中止標記.current = true
+                }}
+              >
+                停止
+              </Button>
+            )}
           </Space>
         </工具列>
       </Card>
@@ -708,6 +751,34 @@ const 整句測評頁: React.FC = () => {
           ]}
         />
       )}
+
+      {/* 缺字句清單：統計只存前 20 條，腳註放不下，點開看全 */}
+      <Modal
+        title={`缺字跳過的句子（${結果?.缺字例.length ?? 0} 條${(結果?.缺字句數 ?? 0) > (結果?.缺字例.length ?? 0) ? `，顯示前 ${結果?.缺字例.length}` : ''}）`}
+        open={缺字展開}
+        onCancel={() => 設置缺字展開(false)}
+        footer={null}
+        width={620}
+      >
+        <Paragraph type="secondary" style={{ fontSize: 12 }}>
+          兩套碼表任一缺字就整句跳過；括號裏是這句缺的字（最多列 5 個）。
+        </Paragraph>
+        <div style={{ maxHeight: '50vh', overflow: 'auto' }}>
+          {(結果?.缺字例 ?? []).map(例 => (
+            <div
+              key={例}
+              style={{
+                padding: '6px 0',
+                borderBottom: '1px solid #f0f0f0',
+                fontSize: 13,
+                fontVariantNumeric: 'tabular-nums',
+              }}
+            >
+              {例}
+            </div>
+          ))}
+        </div>
+      </Modal>
     </頁面容器>
   )
 }

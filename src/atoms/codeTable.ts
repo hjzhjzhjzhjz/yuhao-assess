@@ -17,6 +17,17 @@ export const 碼表元數據原子狀態 = atomWithStorage('codeTableMeta', {
 export const 碼表加載中原子狀態 = atom<boolean>(false)
 export const 碼表錯誤原子狀態 = atom<string | null>(null)
 
+/** 碼表是從本機存檔恢復來的（不是本次會話手動上傳），首頁據此給一條提示 */
+export interface 碼表恢復信息 {
+  檔名: string
+  來源: 'upload' | 'fetch'
+  字符數: number
+  時間戳: number
+}
+
+// 恢復信息（内存态）：手動上傳或清除時置空
+export const 碼表恢復信息原子狀態 = atom<碼表恢復信息 | null>(null)
+
 // 編碼預覽數據介面
 export interface 編碼預覽項 {
   char: string

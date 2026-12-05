@@ -7,17 +7,18 @@ import {
 import type { UploadProps } from 'antd'
 import { Alert, Button, Input, Select, Space, Spin, Table, Typography, Upload } from 'antd'
 import { useAtom, useSetAtom, useStore } from 'jotai'
-import React, { useState } from 'react'
+import React, { useRef, useState } from 'react'
 import {
   原始碼表原子狀態,
   碼表元數據原子狀態,
   碼表加載中原子狀態,
   碼表原子狀態,
+  碼表恢復信息原子狀態,
   編碼預覽數據原子狀態,
 } from '@/atoms'
-import type { 編碼預覽項 } from '@/atoms/codeTable'
 import { 當前方案原子狀態 } from '@/atoms/scheme'
-import { 碼表處理服務實例 } from '@/services/codeTableService'
+import { 生成編碼預覽, 碼表處理服務實例 } from '@/services/codeTableService'
+import { 保存碼表 } from '@/services/codeTableStore'
 import { 原地重算所有分析 } from '@/services/inPlaceRecomputeService'
 import type { 原始碼表型别 } from '@/types'
 
@@ -35,6 +36,7 @@ const 碼表解析内容: React.FC = () => {
   const 設置原始碼表 = useSetAtom(原始碼表原子狀態)
   const 設置碼表 = useSetAtom(碼表原子狀態)
   const 設置碼表元數據 = useSetAtom(碼表元數據原子狀態)
+  const 設置恢復信息 = useSetAtom(碼表恢復信息原子狀態)
   const [加載中, 設置加載中] = useAtom(碼表加載中原子狀態)
 
   // 原子狀態
@@ -42,6 +44,8 @@ const 碼表解析内容: React.FC = () => {
 
   // 本地狀態
   const [選中的文件, 設置選中的文件] = useState<RcFile | null>(null)
+  /* 選中文件是上傳來的還是從方案鏈接抓來的——決定存檔時記哪個來源 */
+  const 選中文件來源 = useRef<'upload' | 'fetch'>('upload')
   const [文件預覽數據, 設置文件預覽數據] = useState<string[]>([])
   const [錯誤信息, 設置錯誤信息] = useState<string | null>(null)
   const [成功信息, 設置成功信息] = useState<string | null>(null)
@@ -86,7 +90,12 @@ const 碼表解析内容: React.FC = () => {
   }
 
   // 處理碼表（共用邏輯）
-  const 處理碼表 = async (原始碼表: 原始碼表型别, _文件名: string) => {
+  const 處理碼表 = async (
+    原始碼表: 原始碼表型别,
+    文件名: string,
+    原始文本: string,
+    來源: 'upload' | 'fetch'
+  ) => {
     // 處理碼表
     const 處理結果 = await 碼表處理服務實例.處理原始碼表(原始碼表, {
       最大碼長: 當前方案!.方案參數.最大碼長,
@@ -103,6 +112,25 @@ const 碼表解析内容: React.FC = () => {
       uploadTime: Date.now(),
     })
     設置碼表(處理結果)
+    // 手動解析過就不再是「恢復」來的，首頁那條提示該收起來
+    設置恢復信息(null)
+
+    // 存到本機：下次刷新/重開標籤不用再上傳（抓取的成本尤其高）。
+    // 存不下（隱私模式、超額）就算了，不影響本次解析。
+    void 保存碼表({
+      文本: 原始文本,
+      檔名: 文件名,
+      來源,
+      方案標識符: 當前方案?.元數據.標識符 ?? '',
+      字符數: 總字符數,
+      時間戳: Date.now(),
+      參數: {
+        分隔符: 當前方案?.碼表元數據?.分隔符 ?? '製表符',
+        第一列類型: 當前方案?.碼表元數據?.第一列類型 ?? '字符',
+        最大碼長: 當前方案?.方案參數.最大碼長 ?? 4,
+        編碼終止指示符列表: 當前方案?.方案參數.編碼終止指示符列表,
+      },
+    })
 
     // 更新當前方案的碼表元數據和更新時間
     if (當前方案 && 當前方案.碼表元數據) {
@@ -121,22 +149,8 @@ const 碼表解析内容: React.FC = () => {
       })
     }
 
-    // 生成編碼預覽（遍历处理后的全码表，确保每个字符只出现一次）
-    const 預覽項: 編碼預覽項[] = []
-    for (const [字符, 全碼數組] of 處理結果.全碼表.entries()) {
-      const 簡碼數組 = 處理結果.簡碼表.get(字符) || []
-      const 全碼選重數組 = 處理結果.全碼加選重鍵表.get(字符) || []
-      const 簡碼選重數組 = 處理結果.簡碼加選重鍵表.get(字符) || []
-
-      預覽項.push({
-        char: 字符,
-        fullCode: 全碼數組[0] || '-',
-        shortCode: 簡碼數組[0] || '-',
-        全碼加選重鍵表: 全碼選重數組[0] || '-',
-        簡碼加選重鍵表: 簡碼選重數組[0] || '-',
-      })
-    }
-    設置編碼預覽數據(預覽項)
+    // 生成編碼預覽（每字符一行，與恢復路徑共用同一份實現）
+    設置編碼預覽數據(生成編碼預覽(處理結果))
     設置文件預覽數據([]) // 隱藏源文件預覽
 
     設置成功信息(
@@ -168,7 +182,7 @@ const 碼表解析内容: React.FC = () => {
   }
 
   // 解析指定文件（不管理加載中狀態，由調用方負責）
-  const 解析碼表文件 = async (文件: RcFile) => {
+  const 解析碼表文件 = async (文件: RcFile, 來源: 'upload' | 'fetch') => {
     if (!當前方案) {
       設置錯誤信息('請先在首頁選擇或創建方案')
       return
@@ -188,7 +202,7 @@ const 碼表解析内容: React.FC = () => {
         throw new Error('碼表解析失敗，請檢查格式是否正確')
       }
 
-      await 處理碼表(解析結果.rawCodeTable, 文件.name)
+      await 處理碼表(解析結果.rawCodeTable, 文件.name, 文本, 來源)
     } catch (error) {
       設置錯誤信息(error instanceof Error ? error.message : '解析失敗')
     }
@@ -220,6 +234,7 @@ const 碼表解析内容: React.FC = () => {
       const 虚拟文件 = new window.File([文本], 當前方案.元數據.標識符 + '.txt', {
         type: 'text/plain',
       }) as RcFile
+      選中文件來源.current = 'fetch'
       設置選中的文件(虚拟文件)
 
       return 虚拟文件
@@ -254,7 +269,7 @@ const 碼表解析内容: React.FC = () => {
     try {
       const 文件 = await 下載碼表文件()
       if (文件) {
-        await 解析碼表文件(文件)
+        await 解析碼表文件(文件, 'fetch')
       }
     } finally {
       設置加載中(false)
@@ -263,6 +278,7 @@ const 碼表解析内容: React.FC = () => {
 
   // 處理文件上傳
   const 處理文件變化 = async (file: RcFile) => {
+    選中文件來源.current = 'upload'
     設置選中的文件(file)
     設置錯誤信息(null)
     設置成功信息(null)
@@ -297,7 +313,7 @@ const 碼表解析内容: React.FC = () => {
     設置成功信息(null)
 
     try {
-      await 解析碼表文件(選中的文件)
+      await 解析碼表文件(選中的文件, 選中文件來源.current)
     } finally {
       設置加載中(false)
     }

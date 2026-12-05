@@ -7,11 +7,12 @@ import styled from 'styled-components'
 import { 碼表原子狀態 } from '@/atoms/codeTable'
 import { 動態選重分析原子狀態 } from '@/atoms/dynamicDuplicate'
 import { 鍵位熱力分析原子狀態 } from '@/atoms/keyboardHeatmap'
-import { 頂欄方案載入名原子狀態 } from '@/atoms/scheme'
+import { 當前方案原子狀態, 頂欄方案載入名原子狀態 } from '@/atoms/scheme'
 import { 簡碼效率分析原子狀態 } from '@/atoms/shortCodeEfficiency'
 import { 速度當量分析原子狀態 } from '@/atoms/speedEquivalent'
 import { 靜態重碼分析原子狀態 } from '@/atoms/staticDuplicate'
 import { useLocalSchemeSyncMetrics } from '@/hooks/useLocalSchemeSyncMetrics'
+import { 恢復上次碼表 } from '@/services/codeTableRestoreService'
 import { 原地重算所有分析 } from '@/services/inPlaceRecomputeService'
 import { AppHeader } from './AppHeader'
 import { Sidebar } from './Sidebar'
@@ -224,9 +225,23 @@ function MainLayout() {
   const 位置 = useLocation()
   const 是對比頁 = 位置.pathname === '/comparison'
   const 碼表 = useAtomValue(碼表原子狀態)
+  const 當前方案 = useAtomValue(當前方案原子狀態)
   const 頂欄方案載入名 = useAtomValue(頂欄方案載入名原子狀態)
   const [導航打開, 設置導航打開] = useState(false)
   const 已調度補算 = useRef<unknown>(null)
+  const 已嘗試恢復碼表 = useRef(false)
+
+  /* 進站時把上次用過的碼表撈回來：刷新、重開標籤都不用重新上傳（抓取要幾十分鐘）。
+     不擋頁面渲染——解析在背景跑，期間各頁顯示自己的「碼表處理」提示；
+     若用户搶先手動上傳，恢復服務在寫回前會再檢查一次，不會覆蓋。
+
+     要等方案到位再恢復：`當前方案` 是 atomWithStorage，jotai v2 默認 getOnInit=false，
+     首屏那一拍還是 initialValue（null），此時恢復會因爲「不知道用哪個方案的參數解析」而放棄。 */
+  useEffect(() => {
+    if (已嘗試恢復碼表.current || !當前方案) return
+    已嘗試恢復碼表.current = true
+    void 恢復上次碼表(store)
+  }, [當前方案, store])
 
   // 自動補齊：若有碼表但五類分析結果全缺（導入無結果方案、舊數據等），
   // 延遲一小段時間後原地重算一次。延遲是爲讓碼表解析彈窗自身的重算先完成，

@@ -3,6 +3,7 @@
  * 統一的碼表處理服務，負責解析、處理和生成各類碼表
  */
 
+import type { 編碼預覽項 } from '../atoms/codeTable'
 import type { 原始碼表型别, 碼表型别, 處理後的碼表結果介面, 頻率數據型别 } from '../types'
 import { isInCJKToJ, loadCJKBlockData } from './charsetService'
 
@@ -752,4 +753,22 @@ export function 獲取碼表統計(codeTable: 碼表型别): {
       cjkChars,
     },
   }
+}
+
+/**
+ * 由處理後的碼表生成首頁的編碼預覽（每個字符一行）。
+ * 上傳解析與「恢復上次碼表」兩條路徑共用，免得兩處各寫一遍遍歷邏輯。
+ */
+export function 生成編碼預覽(處理結果: 處理後的碼表結果介面): 編碼預覽項[] {
+  const 預覽項: 編碼預覽項[] = []
+  for (const [字符, 全碼數組] of 處理結果.全碼表.entries()) {
+    預覽項.push({
+      char: 字符,
+      fullCode: 全碼數組[0] || '-',
+      shortCode: 處理結果.簡碼表.get(字符)?.[0] || '-',
+      全碼加選重鍵表: 處理結果.全碼加選重鍵表.get(字符)?.[0] || '-',
+      簡碼加選重鍵表: 處理結果.簡碼加選重鍵表.get(字符)?.[0] || '-',
+    })
+  }
+  return 預覽項
 }

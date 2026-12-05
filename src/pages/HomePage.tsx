@@ -9,6 +9,7 @@ import {
   UserOutlined,
 } from '@ant-design/icons'
 import {
+  Alert,
   Button,
   Card,
   Checkbox,
@@ -25,7 +26,12 @@ import {
 import { useAtom, useAtomValue, useSetAtom } from 'jotai'
 import { useState } from 'react'
 import styled from 'styled-components'
-import { 原始碼表原子狀態, 碼表原子狀態, 編碼預覽數據原子狀態 } from '@/atoms/codeTable'
+import {
+  原始碼表原子狀態,
+  碼表原子狀態,
+  碼表恢復信息原子狀態,
+  編碼預覽數據原子狀態,
+} from '@/atoms/codeTable'
 import { 動態選重分析原子狀態 } from '@/atoms/dynamicDuplicate'
 import { 手感診斷分析原子狀態 } from '@/atoms/fingeringDiagnosis'
 import { 鍵位熱力分析原子狀態 } from '@/atoms/keyboardHeatmap'
@@ -41,6 +47,7 @@ import { 當量詳情原子狀態, 速度當量分析原子狀態 } from '@/atom
 import { 靜態重碼分析原子狀態 } from '@/atoms/staticDuplicate'
 import 碼表解析内容 from '@/components/CodeTableParser'
 import { 應用方案數據, type 方案應用Setters, 清空所有Atom } from '@/services/atomResetService'
+import { 清除碼表 } from '@/services/codeTableStore'
 import { 收集測評結果 } from '@/services/exportService'
 import { 創建空白方案, 加載方案, 查找方案鍵名 } from '@/services/schemeService'
 import type { 方案列表項介面, 方案配置介面 } from '@/types/scheme'
@@ -285,6 +292,7 @@ function HomePage() {
   const 碼表數據 = useAtomValue(碼表原子狀態)
   const 設置原始碼表 = useSetAtom(原始碼表原子狀態)
   const 設置編碼預覽數據 = useSetAtom(編碼預覽數據原子狀態)
+  const [恢復信息, 設置恢復信息] = useAtom(碼表恢復信息原子狀態)
   const [本地方案列表, 設置本地方案列表] = useAtom(本地方案列表原子狀態)
   const [當前本地方案標識符, 設置當前本地方案標識符] = useAtom(當前本地方案標識符原子狀態)
   const [加載中, 設置加載中] = useState(false)
@@ -515,6 +523,16 @@ function HomePage() {
     const 新鏈接 = [...(當前方案.元數據.相關資源鏈接 || [])]
     新鏈接.splice(索引, 1)
     更新元數據('相關資源鏈接', 新鏈接)
+  }
+
+  /* 清除本機存着的碼表：連同内存態一起清，下次刷新不會再自動恢復 */
+  const 處理清除恢復碼表 = async () => {
+    await 清除碼表()
+    設置恢復信息(null)
+    設置碼表數據(null)
+    設置原始碼表('')
+    設置編碼預覽數據([])
+    message.success('已清除本機保存的碼表，下次請重新上傳')
   }
 
   const 普通字段 = (
@@ -768,6 +786,26 @@ function HomePage() {
 
   return (
     <Page className="home-root">
+      {/* 碼表是從本機存檔恢復的：説清楚來源，並留一個清除入口 */}
+      {恢復信息 && (
+        <Alert
+          type="success"
+          showIcon
+          closable
+          style={{ marginBottom: 16 }}
+          title={`已恢復上次的碼表：${恢復信息.檔名}（${恢復信息.字符數.toLocaleString()} 字符）`}
+          description={`${
+            恢復信息.來源 === 'fetch' ? '抓取自方案鏈接' : '上次上傳'
+          }，解析於 ${new Date(恢復信息.時間戳).toLocaleString('zh-CN')}。碼表只存在這台電腦的瀏覽器裏。`}
+          action={
+            <Button size="small" onClick={() => void 處理清除恢復碼表()}>
+              清除
+            </Button>
+          }
+          onClose={() => 設置恢復信息(null)}
+        />
+      )}
+
       {/* 本地方案区 */}
       {本地方案列表.length > 0 && (
         <div>
