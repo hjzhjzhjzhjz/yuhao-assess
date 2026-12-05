@@ -106,10 +106,10 @@ const 句數選項 = [
   { value: 500, label: '500 句' },
   { value: 1000, label: '1000 句' },
   { value: 2000, label: '2000 句' },
-  { value: 5000, label: '5000 句' },
-  { value: 10000, label: '10000 句' },
-  { value: 20000, label: '20000 句' },
-  { value: 50000, label: '全部 5 萬句' },
+  { value: 5000, label: '5000 句（不重疊上限）' },
+  { value: 10000, label: '10000 句（含訓練）' },
+  { value: 20000, label: '20000 句（含訓練）' },
+  { value: 50000, label: '全部 5 萬句（含訓練）' },
 ]
 
 /** 指標卡配置：標題、取值、説明、精度；取值返回 null 時該卡不顯示 */
@@ -127,7 +127,7 @@ const 指標卡配置表: 指標卡配置[] = [
     取值: (_, 句準) => 句準?.首準率 ?? null,
     説明: '全碼鍵流解碼排第一的比例',
     後綴: '%',
-    精度: 1,
+    精度: 2,
   },
   { 名稱: '每字按鍵', 取值: 指標 => 指標.每字按鍵, 説明: '含上屏與選重鍵', 精度: 3 },
   { 名稱: '每字碼長', 取值: 指標 => 指標.每字碼長, 説明: '只算編碼鍵', 精度: 2 },
@@ -236,12 +236,17 @@ const 建立對比列 = (手機: boolean): ColumnsType<對比行> => [
 ]
 
 /** 句準率卡裏的緊凑數字條：標題在上、數值在下，比一段長文字好掃讀 */
-const 數字條: React.FC<{ 名稱: string; 值: string }> = ({ 名稱, 值 }) => (
+const 數字條: React.FC<{ 名稱: string; 值: string; 副?: string }> = ({ 名稱, 值, 副 }) => (
   <統計項>
     <Text type="secondary" style={{ fontSize: 12 }}>
       {名稱}
     </Text>
     <統計值>{值}</統計值>
+    {副 && (
+      <Text type="secondary" style={{ fontSize: 11, lineHeight: 1.3 }}>
+        {副}
+      </Text>
+    )}
   </統計項>
 )
 
@@ -542,30 +547,143 @@ const 整句測評頁: React.FC = () => {
                 description="下列句準率與平均名次只包含已解碼的句子，分母與完整測評不同，不宜直接和歷史數據對比。"
               />
             )}
+            {!上傳句庫 && 句數 > 5000 && (
+              <Alert
+                type="warning"
+                showIcon
+                style={{ marginBottom: 12 }}
+                title="這段測評含模型的訓練語料，句準率會偏高"
+                description={`内置語料前 5,000 句没有參與訓練，第 5,001–${句數.toLocaleString()} 句是模型的訓練資料。這段結果只用來看解碼速度，不要當準確率。`}
+              />
+            )}
             {/* 用 flex 而非 Space：Space 是 inline-flex，後面的「没有錯例」文字會接在同一行 */}
             <div style={{ display: 'flex', flexWrap: 'wrap', gap: 32, marginBottom: 14 }}>
-              <數字條 名稱="句準率" 值={`${句準.首準率.toFixed(1)}%`} />
+              <數字條
+                名稱="句準率"
+                值={`${句準.首準率.toFixed(2)}%`}
+                副={`95% CI ${句準.置信區間[0].toFixed(1)}–${句準.置信區間[1].toFixed(1)}%`}
+              />
+              <數字條
+                名稱="字準率"
+                值={`${句準.字準率.toFixed(3)}%`}
+                副={`錯 ${句準.錯字數.toLocaleString()} / ${句準.字總數.toLocaleString()} 字`}
+              />
               <數字條 名稱="平均名次" 值={句準.平均名次.toFixed(2)} />
               <數字條 名稱="解碼句" 值={句準.句數.toLocaleString()} />
               <數字條 名稱="解碼缺字" 值={句準.缺字句.toLocaleString()} />
+              <數字條
+                名稱="均耗時"
+                值={`${句準.耗時.均.toFixed(2)} ms`}
+                副={`p95 ${句準.耗時.p95.toFixed(1)} · p99 ${句準.耗時.p99.toFixed(1)}`}
+              />
             </div>
+            {句準.句長分桶.length > 0 && (
+              <>
+                <div
+                  style={{
+                    display: 'flex',
+                    alignItems: 'baseline',
+                    flexWrap: 'wrap',
+                    gap: '4px 10px',
+                    marginBottom: 10,
+                  }}
+                >
+                  <Text strong style={{ fontSize: 13 }}>
+                    按句長
+                  </Text>
+                  <Text type="secondary" style={{ fontSize: 12 }}>
+                    長句一旦退化，整句平均會被短句掩蓋
+                  </Text>
+                </div>
+                <Table
+                  size="small"
+                  rowKey="名稱"
+                  dataSource={句準.句長分桶}
+                  pagination={false}
+                  tableLayout="fixed"
+                  style={{ marginBottom: 14, width: 手機 ? '100%' : 460 }}
+                  columns={[
+                    { title: '句長', dataIndex: '名稱', width: 手機 ? 88 : 150 },
+                    {
+                      title: '句數',
+                      dataIndex: '句數',
+                      width: 手機 ? 68 : 100,
+                      align: 'right',
+                      render: (值: number) => 值.toLocaleString(),
+                    },
+                    {
+                      title: '句準率',
+                      dataIndex: '首準',
+                      width: 手機 ? 78 : 104,
+                      align: 'right',
+                      render: (值: number, 行: { 句數: number }) =>
+                        `${((值 / Math.max(行.句數, 1)) * 100).toFixed(2)}%`,
+                    },
+                    {
+                      title: '字準率',
+                      dataIndex: '字準率',
+                      align: 'right',
+                      render: (值: number) => `${值.toFixed(3)}%`,
+                    },
+                  ]}
+                />
+              </>
+            )}
             {句準.錯例.length > 0 ? (
               <Table
                 size="small"
                 rowKey={(行, 序) => `${序}-${行.碼.slice(0, 12)}`}
                 dataSource={句準.錯例}
                 pagination={{ pageSize: 10, showSizeChanger: false }}
-                columns={[
-                  { title: '原句', dataIndex: '句子', ellipsis: true },
-                  { title: '解碼首選', dataIndex: '首選', ellipsis: true, width: 320 },
-                  {
-                    title: '名次',
-                    dataIndex: '名次',
-                    width: 80,
-                    align: 'right',
-                    render: (值: number) => (值 >= 6 ? '候選外' : 值),
-                  },
-                ]}
+                columns={
+                  手機
+                    ? [
+                        {
+                          title: '原句 / 解碼首選',
+                          dataIndex: '句子',
+                          render: (值: string, 行: 句準結果['錯例'][number]) => (
+                            <div>
+                              <div style={{ fontSize: 13 }}>{值}</div>
+                              <Text type="secondary" style={{ fontSize: 12 }}>
+                                {行.首選 || '（無候選）'}
+                              </Text>
+                            </div>
+                          ),
+                        },
+                        {
+                          title: '名次',
+                          width: 84,
+                          align: 'right',
+                          render: (_: unknown, 行: 句準結果['錯例'][number]) => (
+                            <div>
+                              <div>{行.名次 >= 6 ? '候選外' : `第 ${行.名次}`}</div>
+                              <Text type="secondary" style={{ fontSize: 12 }}>
+                                錯 {行.字錯}/{[...行.句子].length}
+                              </Text>
+                            </div>
+                          ),
+                        },
+                      ]
+                    : [
+                        { title: '原句', dataIndex: '句子', ellipsis: true },
+                        { title: '解碼首選', dataIndex: '首選', ellipsis: true, width: 320 },
+                        {
+                          title: '名次',
+                          dataIndex: '名次',
+                          width: 80,
+                          align: 'right',
+                          render: (值: number) => (值 >= 6 ? '候選外' : 值),
+                        },
+                        {
+                          title: '字錯',
+                          dataIndex: '字錯',
+                          width: 84,
+                          align: 'right',
+                          render: (值: number, 行: 句準結果['錯例'][number]) =>
+                            `${值}/${[...行.句子].length}`,
+                        },
+                      ]
+                }
               />
             ) : (
               <Text type="secondary">
@@ -573,9 +691,18 @@ const 整句測評頁: React.FC = () => {
               </Text>
             )}
             <Paragraph type="secondary" style={{ marginTop: 12, marginBottom: 0, fontSize: 12 }}>
-              模型只用語料後 45,000 句訓練，測評取前 {句準.句數.toLocaleString()} 句，兩者不重疊。
+              模型只用語料後 45,000 句訓練，測評取前{' '}
+              {Math.min(句數, 當前語料?.length ?? 句數).toLocaleString()} 句。
+              {上傳句庫 || 句數 <= 5000
+                ? '兩者不重疊。'
+                : '本次取到的句子有一部分在訓練集内，句準率僅供參考。'}
               句準率只看全碼能不能把整句拼出來，所以上面的「解碼句」可能比對比表裏的「參與統計」多幾句
               —— 那張表是兩套碼表任一缺字就整句跳過。
+            </Paragraph>
+            <Paragraph type="secondary" style={{ marginTop: 6, marginBottom: 0, fontSize: 12 }}>
+              口徑對照虎符輸入法（hufu-ime-rust）的萬句基準：同爲逐字全碼連打、一句打完才上屏。
+              區别是本頁把整條鍵流一次性解碼，不模擬中途提前上屏，所以不計入提前上屏的錯誤累積；
+              置信區間按句數給，500 句的 100% 和 5 萬句的 100% 不是同一個結論。
             </Paragraph>
           </>
         )}
