@@ -7,6 +7,7 @@
  */
 
 import type { 處理後的碼表結果介面 } from '../../types'
+import { 取鍵對當量 } from '../../utils/equivKey'
 import { 公開路徑 } from '../../utils/publicPath'
 import { 讓出主線程 } from '../../utils/yieldToMain'
 import { type 整句候選, 整句解碼器 } from './decoder'
@@ -435,7 +436,7 @@ export async function 評估句準率(
       // 字内：每個字自己的碼内部相鄰鍵對
       for (const 一 of 段) {
         for (let k = 0; k < 一.length - 1; k++) {
-          const 值 = 當量表[(一[k] ?? '') + (一[k + 1] ?? '')]
+          const 值 = 取鍵對當量(當量表, 一[k] ?? '', 一[k + 1] ?? '')
           if (值 !== undefined) {
             字内合計 += 值
             字内對數 += 1
@@ -446,7 +447,7 @@ export async function 評估句準率(
       for (let k = 0; k < 段.length - 1; k++) {
         const 前 = 段[k] ?? ''
         const 後 = 段[k + 1] ?? ''
-        const 值 = 當量表[(前[前.length - 1] ?? '') + (後[0] ?? '')]
+        const 值 = 取鍵對當量(當量表, 前[前.length - 1] ?? '', 後[0] ?? '')
         if (值 !== undefined) {
           跨字合計 += 值
           跨字對數 += 1

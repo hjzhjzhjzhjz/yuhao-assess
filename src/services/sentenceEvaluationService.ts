@@ -23,6 +23,7 @@
 import type { 處理後的碼表結果介面 } from '../types'
 import type { 選重鍵表型别 } from '../types/scheme'
 import { 默認選重鍵表 } from '../types/scheme'
+import { 取鍵對當量 } from '../utils/equivKey'
 import { 取鍵位信息 } from '../utils/keyboardLayout'
 
 /** 最長詞長：詞語編碼規則裏四字以上只取首二三末，再長没有額外收益 */
@@ -199,9 +200,8 @@ class 整句累加器 {
     for (let i = 0; i < 鍵串.length - 1; i++) {
       const 甲 = 鍵串[i] ?? ''
       const 乙 = 鍵串[i + 1] ?? ''
-      const 對 = 甲 + 乙
       if (當量表) {
-        const 當量 = 當量表[對]
+        const 當量 = 取鍵對當量(當量表, 甲, 乙)
         if (當量 !== undefined) {
           this.當量合計 += 當量
           this.指標.當量鍵對數++
