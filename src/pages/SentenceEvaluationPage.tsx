@@ -28,8 +28,8 @@ import { 當前方案原子狀態 } from '@/atoms/scheme'
 import { 連擊分析面板 } from '@/components/BigramAnalysisPanel'
 import { 字根手感面板 } from '@/components/FingeringDiagnosisPanel'
 import { 當量表服務實例 } from '@/services/equivTableService'
-import type { 句準結果, 整句引擎 } from '@/services/sentenceEngine'
-import { 加載内置整句模型, 建立整句引擎, 評估句準率 } from '@/services/sentenceEngine'
+import type { 句準結果, 整句引擎, 逐鍵延遲結果 } from '@/services/sentenceEngine'
+import { 加載内置整句模型, 建立整句引擎, 評估句準率, 評估逐鍵延遲 } from '@/services/sentenceEngine'
 import type { 整句指標介面, 整句測評結果介面 } from '@/services/sentenceEvaluationService'
 import { 解析句子文本, 計算整句測評 } from '@/services/sentenceEvaluationService'
 import type { 處理後的碼表結果介面 } from '@/types'
@@ -252,12 +252,14 @@ const 數字條: React.FC<{ 名稱: string; 值: string; 副?: string }> = ({ �
 /* 進度條自己管自己的狀態：解碼時每隔一百多毫秒刷一次，
    若把它掛在頁面 state 上，每刷一次都要重排整頁的指標卡與兩張表，
    光重排就够把主線程喫滿。 */
-const 解碼進度: React.FC<{ 設置器: React.RefObject<((百分: number) => void) | null> }> = ({
-  設置器,
-}) => {
+const 解碼進度: React.FC<{ 設置器: React.RefObject<進度寫入 | null> }> = ({ 設置器 }) => {
   const [百分, 設百分] = useState(0)
+  const [標籤, 設標籤] = useState('整句解碼')
   useEffect(() => {
-    設置器.current = 設百分
+    設置器.current = (值, 名) => {
+      設百分(值)
+      if (名) 設標籤(名)
+    }
     return () => {
       設置器.current = null
     }
@@ -265,7 +267,7 @@ const 解碼進度: React.FC<{ 設置器: React.RefObject<((百分: number) => v
 
   return (
     <Space size={8}>
-      <Text type="secondary">{百分 > 0 ? `整句解碼 ${百分}%` : '統計按鍵…'}</Text>
+      <Text type="secondary">{百分 > 0 ? `${標籤} ${百分}%` : '統計按鍵…'}</Text>
       <Progress percent={百分} size="small" showInfo={false} style={{ width: 120, margin: 0 }} />
     </Space>
   )
@@ -273,6 +275,8 @@ const 解碼進度: React.FC<{ 設置器: React.RefObject<((百分: number) => v
 
 type 視圖鍵 = '概覽' | '連擊' | '手感'
 type 指標口徑 = '簡碼' | '全碼'
+/** 進度條的寫入口：百分 + 可選的階段名（整句解碼 / 按鍵延遲） */
+type 進度寫入 = (百分: number, 階段?: string) => void
 
 const 整句測評頁: React.FC = () => {
   const [碼表數據] = useAtom(碼表原子狀態)
@@ -289,8 +293,9 @@ const 整句測評頁: React.FC = () => {
   const [句數, 設置句數] = useState(1000)
   const [結果, 設置結果] = useState<整句測評結果介面 | null>(null)
   const [句準, 設置句準] = useState<句準結果 | null>(null)
+  const [逐鍵延遲, 設置逐鍵延遲] = useState<逐鍵延遲結果 | null>(null)
   /* 進度條的寫入口由子組件註册，頁面本身不再跟着每次進度更新重排 */
-  const 進度設置器 = useRef<((百分: number) => void) | null>(null)
+  const 進度設置器 = useRef<進度寫入 | null>(null)
   const 上次進度時間 = useRef(0)
   const [計算中, 設置計算中] = useState(false)
   const [錯誤信息, 設置錯誤信息] = useState<string | null>(null)
@@ -365,6 +370,7 @@ const 整句測評頁: React.FC = () => {
     設置錯誤信息(null)
     設置句準錯誤(null)
     設置句準(null)
+    設置逐鍵延遲(null)
     上次進度時間.current = 0
     設置缺字展開(false)
 
@@ -405,7 +411,7 @@ const 整句測評頁: React.FC = () => {
           const 現時 = performance.now()
           if (完成 < 總 && 現時 - 上次進度時間.current < 120) return
           上次進度時間.current = 現時
-          進度設置器.current?.(Math.round((完成 / Math.max(總, 1)) * 100))
+          進度設置器.current?.(Math.round((完成 / Math.max(總, 1)) * 100), '整句解碼')
         },
       })
       if (序號 !== 運行序號.current) return
@@ -415,6 +421,26 @@ const 整句測評頁: React.FC = () => {
         return
       }
       設置句準(句準結果)
+
+      /* 三、逐鍵延遲：只取前 100 句，每個鍵位都從頭解一次全前綴。
+         没有增量解碼接口，這是唯一能給出「按一鍵要等多久」的辦法；
+         100 句約四千鍵，幾秒可完，所以不跟句數走。 */
+      if (!句準結果.已中止) {
+        上次進度時間.current = 0
+        const 延遲結果 = await 評估逐鍵延遲(引擎.解碼器, 處理後碼表, 待測句子, {
+          句數上限: 100,
+          應中止: () => 中止標記.current,
+          回調: (完成, 總) => {
+            if (序號 !== 運行序號.current) return
+            const 現時 = performance.now()
+            if (完成 < 總 && 現時 - 上次進度時間.current < 120) return
+            上次進度時間.current = 現時
+            進度設置器.current?.(Math.round((完成 / Math.max(總, 1)) * 100), '按鍵延遲')
+          },
+        })
+        if (序號 !== 運行序號.current) return
+        設置逐鍵延遲(延遲結果)
+      }
     } catch (e) {
       if (序號 !== 運行序號.current) return
       設置句準錯誤(e instanceof Error ? e.message : '句準率計算失敗')
@@ -628,6 +654,137 @@ const 整句測評頁: React.FC = () => {
                 />
               </>
             )}
+            {句準.提前上屏 && (
+              <div style={{ marginBottom: 16 }}>
+                <div
+                  style={{
+                    display: 'flex',
+                    alignItems: 'baseline',
+                    flexWrap: 'wrap',
+                    gap: '4px 10px',
+                    marginBottom: 10,
+                  }}
+                >
+                  <Text strong style={{ fontSize: 13 }}>
+                    提前上屏
+                  </Text>
+                  <Text type="secondary" style={{ fontSize: 12 }}>
+                    按前 {句準.提前上屏.句數.toLocaleString()} 句統計 · 前綴置信够（≥
+                    99.5%）就當場提交，錯字會一路留到底
+                  </Text>
+                </div>
+                <div
+                  style={{
+                    display: 手機 ? 'grid' : 'flex',
+                    gridTemplateColumns: '1fr 1fr',
+                    flexWrap: 'wrap',
+                    gap: 手機 ? 18 : 32,
+                  }}
+                >
+                  <數字條
+                    名稱="覆蓋率"
+                    值={`${句準.提前上屏.覆蓋率.toFixed(2)}%`}
+                    副={`提前上屏 ${句準.提前上屏.上屏字數.toLocaleString()} / ${句準.提前上屏.字總數.toLocaleString()} 字`}
+                  />
+                  <數字條 名稱="上屏次數" 值={句準.提前上屏.次數均.toFixed(2)} 副="次 / 句" />
+                  <數字條
+                    名稱="殘留碼長"
+                    值={`${句準.提前上屏.殘留均.toFixed(2)} 鍵`}
+                    副="句末留給空格上屏"
+                  />
+                  <數字條
+                    名稱="上屏準確"
+                    值={`${句準.提前上屏.上屏準確率.toFixed(3)}%`}
+                    副={`錯 ${句準.提前上屏.錯上屏字數.toLocaleString()} 字`}
+                  />
+                </div>
+              </div>
+            )}
+            {逐鍵延遲 && 逐鍵延遲.鍵數 > 0 && (
+              <div style={{ marginBottom: 16 }}>
+                <div
+                  style={{
+                    display: 'flex',
+                    alignItems: 'baseline',
+                    flexWrap: 'wrap',
+                    gap: '4px 10px',
+                    marginBottom: 10,
+                  }}
+                >
+                  <Text strong style={{ fontSize: 13 }}>
+                    按鍵延遲
+                  </Text>
+                  <Text type="secondary" style={{ fontSize: 12 }}>
+                    前 {逐鍵延遲.句數} 句 · {逐鍵延遲.鍵數.toLocaleString()}{' '}
+                    鍵，每鍵都從頭解全前綴（非增量解碼，數值偏保守）
+                    {逐鍵延遲.已中止 && '；已中止，只含已測部分'}
+                  </Text>
+                </div>
+                <div
+                  style={{
+                    display: 手機 ? 'grid' : 'flex',
+                    gridTemplateColumns: '1fr 1fr',
+                    flexWrap: 'wrap',
+                    gap: 手機 ? 18 : 32,
+                    marginBottom: 12,
+                  }}
+                >
+                  <數字條
+                    名稱="每鍵均"
+                    值={`${逐鍵延遲.均.toFixed(2)} ms`}
+                    副={`p50 ${逐鍵延遲.p50.toFixed(2)} · p99 ${逐鍵延遲.p99.toFixed(1)}`}
+                  />
+                  <數字條
+                    名稱="p95"
+                    值={`${逐鍵延遲.p95.toFixed(1)} ms`}
+                    副={`最大 ${逐鍵延遲.最大.toFixed(0)} ms`}
+                  />
+                  <數字條
+                    名稱="超 30ms"
+                    值={`${逐鍵延遲.超30.toLocaleString()} 鍵`}
+                    副={`${((逐鍵延遲.超30 / Math.max(逐鍵延遲.鍵數, 1)) * 100).toFixed(2)}%`}
+                  />
+                  <數字條
+                    名稱="超 100ms"
+                    值={`${逐鍵延遲.超100.toLocaleString()} 鍵`}
+                    副={`${((逐鍵延遲.超100 / Math.max(逐鍵延遲.鍵數, 1)) * 100).toFixed(2)}%`}
+                  />
+                </div>
+                {逐鍵延遲.分段.length > 0 && (
+                  <Table
+                    size="small"
+                    rowKey="名稱"
+                    dataSource={逐鍵延遲.分段}
+                    pagination={false}
+                    tableLayout="fixed"
+                    style={{ width: 手機 ? '100%' : 460 }}
+                    columns={[
+                      { title: '句内位置', dataIndex: '名稱', width: 手機 ? 96 : 150 },
+                      {
+                        title: '鍵數',
+                        dataIndex: '鍵數',
+                        width: 手機 ? 72 : 100,
+                        align: 'right',
+                        render: (值: number) => 值.toLocaleString(),
+                      },
+                      {
+                        title: '均耗時',
+                        dataIndex: '均',
+                        align: 'right',
+                        render: (值: number) => `${值.toFixed(2)} ms`,
+                      },
+                      {
+                        title: 'p95',
+                        dataIndex: 'p95',
+                        width: 手機 ? 78 : 104,
+                        align: 'right',
+                        render: (值: number) => `${值.toFixed(1)} ms`,
+                      },
+                    ]}
+                  />
+                )}
+              </div>
+            )}
             {句準.錯例.length > 0 ? (
               <Table
                 size="small"
@@ -699,8 +856,11 @@ const 整句測評頁: React.FC = () => {
               —— 那張表是兩套碼表任一缺字就整句跳過。
             </Paragraph>
             <Paragraph type="secondary" style={{ marginTop: 6, marginBottom: 0, fontSize: 12 }}>
-              口徑對照虎符輸入法（hufu-ime-rust）的萬句基準：同爲逐字全碼連打、一句打完才上屏。
-              區别是本頁把整條鍵流一次性解碼，不模擬中途提前上屏，所以不計入提前上屏的錯誤累積；
+              口徑對照虎符輸入法（hufu-ime-rust）的萬句基準：同爲逐字全碼連打。
+              句準率仍是整條鍵流一次性解碼的結果；上面的「提前上屏」另按前綴置信推導，
+              只回答「一個鍵按下去能定多少字、句末還要等幾鍵」，與句準率分母不同，不可互相換算。
+              「按鍵延遲」取前 100
+              句、每鍵從頭解一次全前綴，比真增量解碼保守，看句首到句末的走勢即可。
               置信區間按句數給，500 句的 100% 和 5 萬句的 100% 不是同一個結論。
             </Paragraph>
           </>
