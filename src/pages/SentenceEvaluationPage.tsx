@@ -408,6 +408,7 @@ const 整句測評頁: React.FC = () => {
       const 句準結果 = await 評估句準率(引擎.解碼器, 處理後碼表, 待測句子, {
         上限: 句數,
         當量表: 可用當量表,
+        詞圖: 引擎.詞圖,
         應中止: () => 中止標記.current,
         回調: (完成, 總) => {
           if (序號 !== 運行序號.current) return
@@ -632,6 +633,50 @@ const 整句測評頁: React.FC = () => {
                 <Text type="secondary" style={{ fontSize: 12 }}>
                   三者之和 = 錯字總數，漏字多字會讓後面整段錯位
                 </Text>
+              </div>
+            )}
+            {句準.逐字首選 && (
+              <div style={{ marginBottom: 16 }}>
+                <div
+                  style={{
+                    display: 'flex',
+                    alignItems: 'baseline',
+                    flexWrap: 'wrap',
+                    gap: '4px 10px',
+                    marginBottom: 10,
+                  }}
+                >
+                  <Text strong style={{ fontSize: 13 }}>
+                    逐字首選基線
+                  </Text>
+                  <Text type="secondary" style={{ fontSize: 12 }}>
+                    每字敲完全碼直接上屏該碼首選，不經語言模型；與上方句準率的差額就是模型的作用
+                  </Text>
+                </div>
+                <div
+                  style={{
+                    display: 手機 ? 'grid' : 'flex',
+                    gridTemplateColumns: '1fr 1fr',
+                    flexWrap: 'wrap',
+                    gap: 手機 ? 18 : 32,
+                  }}
+                >
+                  <數字條
+                    名稱="首選句準率"
+                    值={`${句準.逐字首選.句準率.toFixed(2)}%`}
+                    副={`${句準.逐字首選.句數.toLocaleString()} 句`}
+                  />
+                  <數字條
+                    名稱="首選字準率"
+                    值={`${句準.逐字首選.字準率.toFixed(3)}%`}
+                    副="逐字比對，同「綜合準確率」口徑"
+                  />
+                  <數字條
+                    名稱="平均碼長"
+                    值={句準.平均碼長.toFixed(2)}
+                    副="鍵 / 字，不含選重與上屏鍵"
+                  />
+                </div>
               </div>
             )}
             {句準.句長分桶.length > 0 && (
@@ -944,7 +989,10 @@ const 整句測評頁: React.FC = () => {
               —— 那張表是兩套碼表任一缺字就整句跳過。
             </Paragraph>
             <Paragraph type="secondary" style={{ marginTop: 6, marginBottom: 0, fontSize: 12 }}>
-              口徑對照虎符輸入法（hufu-ime-rust）的萬句基準：同爲逐字全碼連打。
+              口徑對照虎符輸入法（hufu-ime-rust）的萬句基準：同爲逐字全碼連打。 「逐字首選」另對照
+              AutoRime（Litles）的跟打方式——每敲完一個字的碼就按上屏首選，
+              本頁用碼表字頻排序複現該口徑；它的首選來自 Rime 完整詞庫，本頁只有單字碼表，
+              兩列可以並排看，但數值不可互換。
               句準率仍是整條鍵流一次性解碼的結果；上面的「提前上屏」另按前綴置信推導，
               只回答「一個鍵按下去能定多少字、句末還要等幾鍵」，與句準率分母不同，不可互相換算。
               「按鍵延遲」取前 100

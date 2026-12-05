@@ -11,6 +11,7 @@ import { 公開路徑 } from '../../utils/publicPath'
 import { 讓出主線程 } from '../../utils/yieldToMain'
 import { type 整句候選, 整句解碼器 } from './decoder'
 import { 整句語言模型 } from './hfngmf'
+import type { 詞圖邊 } from './lexicon'
 import { 整句詞圖 } from './lexicon'
 
 export type { 整句候選 } from './decoder'
@@ -81,6 +82,30 @@ export function 取逐字全碼分段(句: string, 碼表: 處理後的碼表結
 export function 取逐字全碼(句: string, 碼表: 處理後的碼表結果介面): string | null {
   const 段 = 取逐字全碼分段(句, 碼表)
   return 段 ? 段.join('') : null
+}
+
+/**
+ * 逐字首選串：每字打全碼、直接按該碼首選上屏，完全不經語言模型。
+ *
+ * 這是 AutoRime（Litles）跟打模擬的口徑——它把 mapping_table 裏每字的碼逐字餵給
+ * 真實 Rime，敲一下「1」上屏首選，再統計「完全準確率 / 綜合準確率」。
+ * 放在本頁當基線：它只反映碼表與詞庫的首選排序，與上方整句解碼的差額就是模型的作用。
+ * 同碼下優先取單字邊：那個碼位是給單字打的，詞邊搶首位不是用户會遇到的情形。
+ */
+export function 取逐字首選(段: string[], 詞圖: 整句詞圖): string | null {
+  let 結果 = ''
+  for (const 一 of 段) {
+    const 邊組 = 詞圖.取邊(一)
+    if (!邊組?.length) return null
+    let 取: 詞圖邊 = 邊組[0] as 詞圖邊
+    for (const 邊 of 邊組) {
+      const 是單字 = [...邊.文本].length === 1
+      const 現爲單字 = [...取.文本].length === 1
+      if (是單字 && (!現爲單字 || 邊.名次 < 取.名次)) 取 = 邊
+    }
+    結果 += 取.文本
+  }
+  return 結果 ? 結果 : null
 }
 
 /** 字符級編輯距離：句準率只看整句對不對，這個看錯了幾個字 */
@@ -253,6 +278,15 @@ export interface 逐鍵延遲結果 {
   已中止: boolean
 }
 
+/** 逐字首選基線（AutoRime 口徑）：每字全碼、直接上屏首選，不經模型 */
+export interface 逐字首選統計 {
+  句數: number
+  /** 原句逐字都等於該碼首選的句子比例，0–100（對應 AutoRime 的「完全準確率」） */
+  句準率: number
+  /** 同上但按字算，0–100（對應 AutoRime 的「綜合準確率」） */
+  字準率: number
+}
+
 /** 當量對比：同一條逐字全碼鍵流，只算字内 vs 連起來算 */
 export interface 當量對比 {
   /** 字内當量：每個字自己的碼内部相鄰鍵對的平均當量（與「速度當量」頁同源） */
@@ -289,6 +323,10 @@ export interface 句準結果 {
   提前上屏: 提前上屏統計 | null
   /** 字内 / 整句當量對比；没傳當量表時爲 null */
   當量對比: 當量對比 | null
+  /** 平均碼長：逐字全碼鍵數 ÷ 字數，不含選重與上屏鍵（與 AutoRime 同一口徑） */
+  平均碼長: number
+  /** 逐字首選基線；没傳詞圖時爲 null */
+  逐字首選: 逐字首選統計 | null
   /** 碼表拼不出全碼、整句跳過的句數 */
   缺字句: number
   /** 原句 → 名次（1 起；没排進候選記 6） */
@@ -319,6 +357,8 @@ export interface 句準選項 {
   應中止?: () => boolean
   /** 當量表（鍵對 → 當量）；給了才算「字内 / 整句當量」，缺省不算 */
   當量表?: Record<string, number>
+  /** 詞圖：給了才算「逐字首選」基線（首選排序來自字頻），缺省不算 */
+  詞圖?: 整句詞圖
 }
 
 /** 用真解碼器跑句準率：整句逐字全碼連打，看原句在候選裏排第幾 */
@@ -348,6 +388,12 @@ export async function 評估句準率(
   const 名次表 = new Map<string, number>()
   const 錯例: 句準結果['錯例'] = []
   const 耗時樣本: number[] = []
+  /* 逐字首選基線：同一條鍵流，改成「每字敲完就看首選」，與上面的整句解碼共用分段 */
+  const 詞圖 = 選項.詞圖
+  let 首選句計 = 0
+  let 首選句準 = 0
+  let 首選字錯 = 0
+  let 鍵數總 = 0
   const 分桶 = 句長分桶名.map(名稱 => ({ 名稱, 句數: 0, 首準: 0, 錯字: 0, 字數: 0 }))
 
   /* 按時間切片而不是按句數：不同碼表/句長下每句 0.1–3ms 都有可能，
@@ -374,6 +420,16 @@ export async function 評估句準率(
       continue
     }
     const 碼 = 段.join('')
+    鍵數總 += 碼.length
+
+    if (詞圖) {
+      const 首選串 = 取逐字首選(段, 詞圖)
+      if (首選串 !== null) {
+        首選句計 += 1
+        if (首選串 === 句) 首選句準 += 1
+        首選字錯 += 編輯距離(首選串, 句)
+      }
+    }
 
     if (當量表) {
       // 字内：每個字自己的碼内部相鄰鍵對
@@ -524,6 +580,15 @@ export async function 評估句準率(
             跨字均: 跨字對數 > 0 ? 跨字合計 / 跨字對數 : 0,
             字内對數,
             跨字對數,
+          }
+        : null,
+    平均碼長: 目標字總數 > 0 ? 鍵數總 / 目標字總數 : 0,
+    逐字首選:
+      首選句計 > 0
+        ? {
+            句數: 首選句計,
+            句準率: (首選句準 / 首選句計) * 100,
+            字準率: 目標字總數 > 0 ? Math.max(0, 1 - 首選字錯 / 目標字總數) * 100 : 0,
           }
         : null,
     已中止,
