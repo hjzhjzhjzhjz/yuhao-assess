@@ -54,7 +54,6 @@ export {
   計算動態選重率,
   計算原始碼表的動態選重率,
   計算某字符集的重碼數據,
-  計算靜態重碼數,
 } from './duplicateAnalysisService'
 // 導出當量表服務
 export { 當量表服務實例, 當量表服務類 } from './equivTableService'
