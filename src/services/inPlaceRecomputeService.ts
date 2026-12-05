@@ -27,6 +27,7 @@ import type { 某字符集的靜態重碼數據介面, 靜態重碼分析結果�
 import { 靜態重碼分析原子狀態 } from '@/atoms/staticDuplicate'
 import { 字頻表服務類别 } from '@/services/charFrequencyService'
 import type { 累積漢字集名稱型别 } from '@/services/charsetService'
+import { 批量過濾字符集 } from '@/services/charsetService'
 import type { 某字符集的重碼數據介面 } from '@/services/duplicateAnalysisService'
 import {
   計算出簡重排選重率,
@@ -120,15 +121,24 @@ async function 確保數據就緒(
 
 /** 計算靜態重碼（14 個字符集 × 全碼/簡碼） */
 async function 計算靜態重碼(碼表: 處理後的碼表結果介面): Promise<靜態重碼分析結果介面> {
-  /* 逐個字符集算、算完就讓出主線程：14 次全碼＋14 次簡碼並發跑下去
-     是一整段 1.5 秒的長任務（12 萬字碼表），頁面在這期間完全没反應。 */
   const 全碼結果: 某字符集的重碼數據介面[] = []
   const 簡碼結果: 某字符集的重碼數據介面[] = []
+  /* 全碼表與簡碼表的字集完全相同，字符集映射只建一份；否則 14 個字符集 × 兩張表
+     要把 10 萬字分類兩遍，光這一步就吃掉半秒。 */
+  const 字符集映射 = await 批量過濾字符集(new Set(碼表.全碼表.keys()))
+  /* 每算一個字符集都讓出一次，28 次加起來等於白等 28 幀（約 0.45 秒）；
+     改成算滿 40 毫秒才讓出，進度條一樣跟得上，純計算不再被幀率拖慢 */
+  let 上次讓出 = performance.now()
+  const 該讓出 = async () => {
+    if (performance.now() - 上次讓出 < 40) return
+    await 讓出主線程()
+    上次讓出 = performance.now()
+  }
   for (const 名稱 of 字符集列表) {
-    全碼結果.push(await 計算某字符集的重碼數據(碼表.全碼表, 名稱))
-    await 讓出主線程()
-    簡碼結果.push(await 計算某字符集的重碼數據(碼表.簡碼表, 名稱))
-    await 讓出主線程()
+    const 字符集 = 字符集映射.get(名稱)
+    全碼結果.push(await 計算某字符集的重碼數據(碼表.全碼表, 名稱, 字符集))
+    簡碼結果.push(await 計算某字符集的重碼數據(碼表.簡碼表, 名稱, 字符集))
+    await 該讓出()
   }
 
   const 组装 = (
@@ -176,26 +186,21 @@ async function 計算動態選重(
     簡碼: 計算出簡重排選重率(全碼加選重鍵表, 簡碼表, 字頻, false),
   })
 
-  /* 10 次統計逐組算、算完就讓出：全並發跑下來是一段 800ms 的長任務，
-     剛恢復完碼表的那一兩秒頁面就完全卡住。 */
+  /* 逐組算、算完就讓出，否則整段是 800ms 的長任務；同一份字頻的重排與原序
+     一起算（都遍歷同一張表，中間没有必須重繪的東西），讓出次數從 10 次減到 5 次 */
   const 知乎重排 = 重排(知乎字頻)
-  await 讓出主線程()
-  const 北語重排 = 重排(北語字頻)
-  await 讓出主線程()
-  const 臺標重排 = 重排(臺標字頻)
-  await 讓出主線程()
-  const 古籍重排 = 重排(古籍字頻)
-  await 讓出主線程()
-  const 聯合重排 = 重排(繁簡聯合字頻)
-  await 讓出主線程()
   const 知乎原序 = 原序(知乎字頻)
   await 讓出主線程()
+  const 北語重排 = 重排(北語字頻)
   const 北語原序 = 原序(北語字頻)
   await 讓出主線程()
+  const 臺標重排 = 重排(臺標字頻)
   const 臺標原序 = 原序(臺標字頻)
   await 讓出主線程()
+  const 古籍重排 = 重排(古籍字頻)
   const 古籍原序 = 原序(古籍字頻)
   await 讓出主線程()
+  const 聯合重排 = 重排(繁簡聯合字頻)
   const 聯合原序 = 原序(繁簡聯合字頻)
 
   return {

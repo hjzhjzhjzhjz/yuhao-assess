@@ -120,8 +120,8 @@ export class 碼表處理服務 {
       有效條目: 0,
     }
 
-    // 第一遍：收集所有字符-編碼對
-    const 臨時條目: Array<{ lineIndex: number; char: string; code: string }> = []
+    // 編碼 -> 字符 -> 位置的映射，邊解析邊建，不必先收臨時條目再跑兩遍
+    const 編碼位置映射 = new Map<string, Map<string, number>>()
 
     for (const 行 of 行數組) {
       const 修剪後的行 = 行.trim()
@@ -170,31 +170,18 @@ export class 碼表處理服務 {
       }
 
       統計.有效條目 += 1
-      臨時條目.push({ lineIndex: 行索引++, char: 字符, code: 編碼 })
-    }
-
-    // 第二遍：計算每個編碼下的 N 選位置
-    const 編碼位置映射 = new Map<string, Map<string, number>>() // 編碼 -> 字符 -> 位置
-
-    for (const 條目 of 臨時條目) {
-      const { code: 編碼, char: 字符 } = 條目
-
-      if (!編碼位置映射.has(編碼)) {
-        編碼位置映射.set(編碼, new Map())
+      // 同一編碼下第幾個出現：位置 = 該編碼已收的字符數 + 1
+      let 字符映射 = 編碼位置映射.get(編碼)
+      if (!字符映射) {
+        字符映射 = new Map()
+        編碼位置映射.set(編碼, 字符映射)
       }
-
-      const 字符映射 = 編碼位置映射.get(編碼)!
-      if (!字符映射.has(字符)) {
-        // 當前編碼下已有的字符數量 + 1 就是這個字符的位置
-        字符映射.set(字符, 字符映射.size + 1)
+      let 位置 = 字符映射.get(字符)
+      if (位置 === undefined) {
+        位置 = 字符映射.size + 1
+        字符映射.set(字符, 位置)
       }
-    }
-
-    // 第三遍：構建最終的 RawCodeTable，包含 N 選信息
-    for (const 條目 of 臨時條目) {
-      const { lineIndex: 行索引, char: 字符, code: 編碼 } = 條目
-      const 位置 = 編碼位置映射.get(編碼)!.get(字符)!
-      rawCodeTable.set(行索引, [字符, 編碼, 位置])
+      rawCodeTable.set(行索引++, [字符, 編碼, 位置])
     }
 
     return { rawCodeTable, 統計 }

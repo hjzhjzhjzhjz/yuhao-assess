@@ -76,6 +76,36 @@ export function 計算動態選重率(
   字頻數據: 頻率數據型别,
   是否按字頻排序: boolean = true
 ): number {
+  if (是否按字頻排序) {
+    /* 排序只是爲了拿到每組字頻最高的那個字；「總和 − 最大」與「排序後去掉首位」
+       完全等價，省掉 10 萬個 { 字, 字頻 } 物件與每組的 sort。 */
+    const 碼聚合 = new Map<string, { 和: number; 最大: number; 數: number }>()
+    let totalFreq = 0
+
+    for (const [char, codes] of 碼表.entries()) {
+      const freq = 字頻數據[char] || 0
+      totalFreq += freq
+
+      const code = codes[0]
+      if (!code) continue
+      const 聚 = 碼聚合.get(code)
+      if (聚) {
+        聚.和 += freq
+        聚.數 += 1
+        if (freq > 聚.最大) 聚.最大 = freq
+      } else {
+        碼聚合.set(code, { 和: freq, 最大: freq, 數: 1 })
+      }
+    }
+
+    let totalDupFreq = 0
+    for (const 聚 of 碼聚合.values()) {
+      if (聚.數 > 1) totalDupFreq += 聚.和 - 聚.最大
+    }
+
+    return totalFreq > 0 ? totalDupFreq / totalFreq : 0
+  }
+
   const codeToCharFreqs = new Map<string, Array<{ char: string; freq: number }>>()
   let totalFreq = 0
 
@@ -97,10 +127,7 @@ export function 計算動態選重率(
 
   for (const charFreqs of codeToCharFreqs.values()) {
     if (charFreqs.length > 1) {
-      if (是否按字頻排序) {
-        charFreqs.sort((a, b) => b.freq - a.freq)
-      }
-
+      // 不排序時「首位」就是碼表裏第一個出現的字，必須按原順序取
       const groupTotalFreq = charFreqs.reduce((sum, item) => sum + item.freq, 0)
       const firstChar = charFreqs[0]
       if (firstChar) {
@@ -245,6 +272,39 @@ function 取簡碼查找(簡碼表: 碼表型别): Map<string, string[] | undefi
   return 查找
 }
 
+/* 出簡重排的分組只取決於兩張表，跟字頻無關：一次解析要按 5 份字頻各算兩遍，
+   分組（剥選重鍵 + 簡碼查找，10 萬字的字符串操作）没必要重做 10 遍。 */
+const 出簡分組快取 = new WeakMap<碼表型别, WeakMap<碼表型别, Map<string, string[]>>>()
+
+function 取出簡分組(全碼加選重鍵表: 碼表型别, 簡碼表: 碼表型别): Map<string, string[]> {
+  let 按簡碼表 = 出簡分組快取.get(全碼加選重鍵表)
+  if (!按簡碼表) {
+    按簡碼表 = new WeakMap()
+    出簡分組快取.set(全碼加選重鍵表, 按簡碼表)
+  }
+  const 既有 = 按簡碼表.get(簡碼表)
+  if (既有) return 既有
+
+  const 簡碼查找 = 取簡碼查找(簡碼表)
+  const 組映射 = new Map<string, string[]>()
+  for (const [字, codes] of 全碼加選重鍵表) {
+    const 編碼 = codes[0]
+    if (!編碼) continue
+    const 基礎 = 剥選重鍵(編碼)
+    const 短碼 = 簡碼查找.get(字)?.[0]
+    if (短碼 !== undefined && 短碼.length < 基礎.length) continue
+    let 組 = 組映射.get(基礎)
+    if (!組) {
+      組 = []
+      組映射.set(基礎, 組)
+    }
+    組.push(字)
+  }
+
+  按簡碼表.set(簡碼表, 組映射)
+  return 組映射
+}
+
 /**
  * 計算「出簡不出全」重排後的動態選重率。
  *
@@ -273,34 +333,27 @@ export function 計算出簡重排選重率(
     if (codes[0]) totalFreq += 字頻數據[字] || 0
   }
 
-  const 簡碼查找 = 取簡碼查找(簡碼表)
-  // 每組只存 [字頻, 序]，不再爲 10 萬字各建一個 { 字, 字頻, 序, 位次, 需選重 } 物件
-  const 組映射 = new Map<string, Array<[number, number]>>()
-  let 序號 = 0
-  for (const [字, codes] of 全碼加選重鍵表) {
-    const 編碼 = codes[0]
-    if (!編碼) continue
-    const 基礎 = 剥選重鍵(編碼)
-    const 短碼 = 簡碼查找.get(字)?.[0]
-    if (短碼 !== undefined && 短碼.length < 基礎.length) continue
-    let 組 = 組映射.get(基礎)
-    if (!組) {
-      組 = []
-      組映射.set(基礎, 組)
-    }
-    組.push([字頻數據[字] || 0, 序號++])
-  }
+  // 分組本身與字頻無關，按兩張表的物件身份快取；每次只算這一輪字頻的加總
+  const 組映射 = 取出簡分組(全碼加選重鍵表, 簡碼表)
 
   let totalDupFreq = 0
   for (const 組 of 組映射.values()) {
-    if (是否按字頻排序) {
-      組.sort((a, b) => b[0] - a[0] || a[1] - b[1])
-    }
+    if (組.length < 2) continue
+    let 和 = 0
+    let 最大 = 0
     let 有頻數 = 0
-    for (const x of 組) if (x[0] > 0) 有頻數++
-    if (有頻數 >= 2) {
-      for (let i = 1; i < 組.length; i++) totalDupFreq += 組[i]![0]
+    let 首頻 = 0
+    for (let i = 0; i < 組.length; i++) {
+      const 頻 = 字頻數據[組[i]!] || 0
+      if (i === 0) 首頻 = 頻
+      和 += 頻
+      if (頻 > 最大) 最大 = 頻
+      if (頻 > 0) 有頻數++
     }
+    if (有頻數 < 2) continue
+    /* 排序後把首位（最頻繁的那個字）留在上屏、其餘都算選重：等於「總和 − 最大」；
+       不排序時首位就是組裏第一個字，減它即可。兩者都不必真的排一次序。 */
+    totalDupFreq += 和 - (是否按字頻排序 ? 最大 : 首頻)
   }
 
   return totalFreq > 0 ? totalDupFreq / totalFreq : 0
@@ -553,25 +606,23 @@ export async function 計算某字符集的重碼數據(
     charset = 快取集合 ?? (await 過濾自定義字符集(字符集, new Set(全碼表.keys())))
   }
 
-  // 計算重碼字數和重碼組數
-  const codeToChars = new Map<string, string[]>()
+  /* 只數字，不存字：14 個字符集 × 全碼/簡碼共 28 遍，逐字 push 進數組再回頭
+     數長度，光爲 10 萬字分配數組就佔掉大半時間。 */
+  const 碼計數 = new Map<string, number>()
   for (const char of charset) {
     const codes = 全碼表.get(char)
     if (codes && codes.length > 0) {
       const code = codes[0]
       if (!code) continue
-      if (!codeToChars.has(code)) {
-        codeToChars.set(code, [])
-      }
-      codeToChars.get(code)!.push(char)
+      碼計數.set(code, (碼計數.get(code) ?? 0) + 1)
     }
   }
 
   let duplicateCount = 0 // 重碼字數
   let duplicateGroupCount = 0 // 重碼組數
-  for (const chars of codeToChars.values()) {
-    if (chars.length > 1) {
-      duplicateCount += chars.length
+  for (const 數 of 碼計數.values()) {
+    if (數 > 1) {
+      duplicateCount += 數
       duplicateGroupCount++
     }
   }
@@ -580,7 +631,7 @@ export async function 計算某字符集的重碼數據(
 
   // 獲取理論字符集大小
   const theoreticalSize = await getTheoreticalCharsetSize(字符集)
-  const uniqueCodes = codeToChars.size
+  const uniqueCodes = 碼計數.size
   const info = charsetInfo[字符集]
   return {
     charset: 字符集,

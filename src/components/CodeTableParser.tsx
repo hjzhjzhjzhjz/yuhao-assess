@@ -5,9 +5,20 @@ import {
   ThunderboltOutlined,
 } from '@ant-design/icons'
 import type { UploadProps } from 'antd'
-import { Alert, Button, Input, Select, Space, Spin, Table, Typography, Upload } from 'antd'
+import {
+  Alert,
+  Button,
+  Input,
+  Progress,
+  Select,
+  Space,
+  Spin,
+  Table,
+  Typography,
+  Upload,
+} from 'antd'
 import { useAtom, useSetAtom, useStore } from 'jotai'
-import React, { useRef, useState } from 'react'
+import React, { useMemo, useRef, useState } from 'react'
 import {
   原始碼表原子狀態,
   碼表元數據原子狀態,
@@ -51,25 +62,45 @@ const 碼表解析内容: React.FC = () => {
   const [錯誤信息, 設置錯誤信息] = useState<string | null>(null)
   const [成功信息, 設置成功信息] = useState<string | null>(null)
   const [文件搜索關鍵詞, 設置文件搜索關鍵詞] = useState('')
+  /* 十幾萬行 × 每次渲染重新 map：解析期間進度一刷新就白算一遍，改成記憶 */
+  const 文件行數據 = useMemo(
+    () =>
+      文件預覽數據
+        .map((行, 索引) => ({ key: 索引, 行號: 索引 + 1, 内容: 行 }))
+        .filter(item => !文件搜索關鍵詞 || item.内容.includes(文件搜索關鍵詞)),
+    [文件預覽數據, 文件搜索關鍵詞]
+  )
   const [編碼搜索關鍵詞, 設置編碼搜索關鍵詞] = useState('')
-  const [重算中, 設置重算中] = useState(false)
-  const [重算進度, 設置重算進度] = useState('')
-  const [下載進度, 設置下載進度] = useState('')
+  /* 同上：九萬多字的編碼表，重算進度每刷新一次就重新 filter 一遍太虧 */
+  const 編碼行數據 = useMemo(() => {
+    if (!編碼搜索關鍵詞) return 編碼預覽數據
+    const 關鍵詞 = 編碼搜索關鍵詞.toLowerCase()
+    return 編碼預覽數據.filter(
+      item =>
+        item.char.includes(編碼搜索關鍵詞) ||
+        item.fullCode.toLowerCase().includes(關鍵詞) ||
+        item.shortCode.toLowerCase().includes(關鍵詞) ||
+        item.全碼加選重鍵表.toLowerCase().includes(關鍵詞) ||
+        item.簡碼加選重鍵表.toLowerCase().includes(關鍵詞)
+    )
+  }, [編碼預覽數據, 編碼搜索關鍵詞])
+  /* 解析這幾秒到底在幹什麽：下載、讀文件、切列、整理碼表、重算分析各有各的慢法，
+     一句「解析中...」看不出卡在哪一步。統一放一條帶階段文字的進度條。 */
+  const [進度, 設置進度] = useState<{ 標題: string; 説明: string; 百分?: number } | null>(null)
 
   // 服務實例（不再需要 useRef，直接使用單例）
   // 生成碼表哈希值（SHA-256）
 
   const 生成碼表哈希值 = async (原始碼表: 原始碼表型别): Promise<string> => {
-    // 將原始碼表轉換爲字符串（排序以確保一致性）
-    const 排序數據 = Array.from(原始碼表.entries())
-      .sort((a, b) => a[0] - b[0]) // 按行號排序
-      .map(([_, [字符, 編碼]]) => `${字符}\t${編碼}`)
-      .join('\n')
+    // 將原始碼表轉換爲字符串。Map 的插入順序就是行號順序（解析時按行 push），
+    // 不必再排序——省掉一次 10 萬項的 sort 與中間數組
+    const 片段: string[] = []
+    for (const [, [字符, 編碼]] of 原始碼表) 片段.push(`${字符}\t${編碼}`)
 
     // 使用 Web Crypto API 計算 SHA-256
     // eslint-disable-next-line no-undef
     const 編碼器 = new TextEncoder()
-    const 數據 = 編碼器.encode(排序數據)
+    const 數據 = 編碼器.encode(片段.join('\n'))
     // eslint-disable-next-line no-undef
     const 哈希緩衝 = await crypto.subtle.digest('SHA-256', 數據)
 
@@ -97,12 +128,14 @@ const 碼表解析内容: React.FC = () => {
     附註?: string
   ) => {
     // 處理碼表
+    設置進度({ 標題: '正在整理碼表', 説明: '生成全碼／簡碼表…' })
     const 處理結果 = await 碼表處理服務實例.處理原始碼表(原始碼表, {
       最大碼長: 當前方案!.方案參數.最大碼長,
       編碼終止指示符列表: 當前方案!.方案參數.編碼終止指示符列表,
     })
 
     // 生成哈希值
+    設置進度({ 標題: '正在整理碼表', 説明: '計算碼表哈希…' })
     const 哈希值 = await 生成碼表哈希值(原始碼表)
     const 總字符數 = 處理結果.全碼表.size
 
@@ -176,11 +209,10 @@ const 碼表解析内容: React.FC = () => {
     )
 
     // 解析成功後原地重算所有分析（不跳轉頁面、不關閉彈窗）
-    設置重算中(true)
-    設置重算進度('正在準備數據...')
+    設置進度({ 標題: '正在重算分析', 説明: '加載字頻與當量表（0/5）' })
     try {
       const 結果 = await 原地重算所有分析(store, ({ 完成項, 總項, 當前名稱 }) => {
-        設置重算進度(`正在計算 ${當前名稱}（${完成項}/${總項}）`)
+        設置進度({ 標題: '正在重算分析', 説明: `${當前名稱}（${完成項}/${總項}）` })
       })
       if (結果.成功) {
         設置成功信息(
@@ -196,13 +228,17 @@ const 碼表解析内容: React.FC = () => {
         `碼表解析完成，但重算失敗：${error instanceof Error ? error.message : '未知錯誤'}`
       )
     } finally {
-      設置重算中(false)
-      設置重算進度('')
+      設置進度(null)
     }
   }
 
   // 解析指定文件（不管理加載中狀態，由調用方負責）
-  const 解析碼表文件 = async (文件: RcFile, 來源: 'upload' | 'fetch') => {
+  // 已讀：抓取路徑已經解過一次文本了，直接傳進來，免得再 arrayBuffer + 解碼一遍
+  const 解析碼表文件 = async (
+    文件: RcFile,
+    來源: 'upload' | 'fetch',
+    已讀?: { 文本: string; 編碼: 文本編碼 }
+  ) => {
     if (!當前方案) {
       設置錯誤信息('請先在首頁選擇或創建方案')
       return
@@ -215,9 +251,11 @@ const 碼表解析内容: React.FC = () => {
     設置編碼預覽數據([])
 
     try {
-      const { 文本, 編碼 } = await 讀取文件(文件)
+      設置進度({ 標題: '正在解析碼表', 説明: '正在讀取文件…' })
+      const { 文本, 編碼 } = 已讀 ?? (await 讀取文件(文件))
       let 分隔符 = 宣告分隔符
       let 第一列類型 = 宣告列序
+      設置進度({ 標題: '正在解析碼表', 説明: '正在切分各列、判定漢字…' })
       let 解析 = await 碼表處理服務實例.解析原始碼表文本(文本, 分隔符, 第一列類型)
       let 附註 = ''
 
@@ -275,14 +313,18 @@ const 碼表解析内容: React.FC = () => {
         附註
       )
     } catch (error) {
+      設置進度(null)
       設置錯誤信息(error instanceof Error ? error.message : '解析失敗')
     }
   }
 
   // 下載碼表並生成虚拟文件；失敗時返回 null（錯誤信息已就位）
-  // 之所以把文件返回出去，是因爲「抓取＋解析」要在同一輪事件裏接着解析，
-  // 而此時 設置選中的文件 引起的狀態更新還没生效，只能用返回值傳遞
-  const 下載碼表文件 = async (): Promise<RcFile | null> => {
+  // 之所以把文件與已解碼的文本一起返回，是因爲「抓取＋解析」要接着解析，
+  // 此時 設置選中的文件 引起的狀態更新還没生效，只能用返回值傳遞；
+  // 順帶把文本帶回去，抓取路徑就不必再 arrayBuffer + 解碼一遍。
+  const 下載碼表文件 = async (
+    選項: { 預覽?: boolean } = {}
+  ): Promise<{ 文件: RcFile; 文本: string; 編碼: 文本編碼 } | null> => {
     if (!當前方案?.元數據.碼表下載鏈接) {
       設置錯誤信息('没有碼表下載鏈接')
       return null
@@ -290,9 +332,13 @@ const 碼表解析内容: React.FC = () => {
 
     // 官方站點很慢（實測 2–6 KB/s，一份 1.2 MB 的表要幾分鐘），
     // 不設上限就會一直轉圈、用户以爲卡死；超時後給明確的替代方案。
+    /* 上一輪的九萬多行編碼預覽還掛在下面，新一輪下載期間它會跟着進度條一起重繪，
+       既費渲染也讓人以爲已經解析完了 */
+    設置編碼預覽數據([])
+
     const 控制器 = new AbortController()
     const 計時器 = setTimeout(() => 控制器.abort(), 180_000)
-    設置下載進度('正在連接…')
+    設置進度({ 標題: '正在下載碼表', 説明: '正在連接…' })
 
     try {
       const response = await fetch(當前方案.元數據.碼表下載鏈接, { signal: 控制器.signal })
@@ -303,6 +349,7 @@ const 碼表解析内容: React.FC = () => {
       const 總長 = Number(response.headers.get('content-length') ?? 0)
       const 塊: Uint8Array[] = []
       let 已收 = 0
+      let 上次繪製 = 0
 
       if (response.body) {
         const 讀取器 = response.body.getReader()
@@ -312,11 +359,21 @@ const 碼表解析内容: React.FC = () => {
           if (value) {
             塊.push(value)
             已收 += value.length
-            設置下載進度(
-              `已收到 ${(已收 / 1024 / 1024).toFixed(2)} MB${
-                總長 > 0 ? ` / ${(總長 / 1024 / 1024).toFixed(2)} MB` : ''
-              }`
-            )
+            /* 每 100ms 才刷一次：分塊很密，每塊都 setState 會把主線程占滿 */
+            const 現時 = performance.now()
+            if (現時 - 上次繪製 >= 100) {
+              上次繪製 = 現時
+              /* 服務器開 gzip 時 content-length 是壓縮後的大小，實際收到的字節會超過它，
+                 這時就别再顯示總量與百分比，免得「0.99 MB / 0.59 MB」這種數字 */
+              const 有總量 = 總長 > 0 && 已收 <= 總長
+              設置進度({
+                標題: '正在下載碼表',
+                説明: `已收到 ${(已收 / 1024 / 1024).toFixed(2)} MB${
+                  有總量 ? ` / ${(總長 / 1024 / 1024).toFixed(2)} MB` : ''
+                }`,
+                百分: 有總量 ? Math.min(99, Math.round((已收 / 總長) * 100)) : undefined,
+              })
+            }
           }
         }
       } else {
@@ -333,9 +390,9 @@ const 碼表解析内容: React.FC = () => {
       }
       const { 文本, 編碼 } = 解碼文本(合併.buffer)
 
-      // 生成文件预览（所有行）
-      const 行數組 = 文本.split('\n')
-      設置文件預覽數據(行數組)
+      // 源文件預覽（所有行）。只點「抓取」時才需要；「抓取+解析」馬上就把它清空，
+      // 白白 split 出十幾萬行再把整張表渲染一遍。
+      if (選項.預覽 !== false) 設置文件預覽數據(文本.split('\n'))
 
       // 创建一个虚拟文件对象（用于后续解析）
       const 虚拟文件 = new window.File([文本], 當前方案.元數據.標識符 + '.txt', {
@@ -350,7 +407,7 @@ const 碼表解析内容: React.FC = () => {
         設置成功信息('碼表已抓取，請點擊「開始解析」')
       }
 
-      return 虚拟文件
+      return { 文件: 虚拟文件, 文本, 編碼 }
     } catch (error) {
       if (error instanceof Error && error.name === 'AbortError') {
         設置錯誤信息(
@@ -363,7 +420,7 @@ const 碼表解析内容: React.FC = () => {
       return null
     } finally {
       clearTimeout(計時器)
-      設置下載進度('')
+      設置進度(null)
     }
   }
 
@@ -387,9 +444,9 @@ const 碼表解析内容: React.FC = () => {
     設置成功信息(null)
 
     try {
-      const 文件 = await 下載碼表文件()
-      if (文件) {
-        await 解析碼表文件(文件, 'fetch')
+      const 結果 = await 下載碼表文件({ 預覽: false })
+      if (結果) {
+        await 解析碼表文件(結果.文件, 'fetch', { 文本: 結果.文本, 編碼: 結果.編碼 })
       }
     } finally {
       設置加載中(false)
@@ -437,6 +494,7 @@ const 碼表解析内容: React.FC = () => {
     try {
       await 解析碼表文件(選中的文件, 選中文件來源.current)
     } finally {
+      設置進度(null)
       設置加載中(false)
     }
   }
@@ -506,6 +564,27 @@ const 碼表解析内容: React.FC = () => {
               </Space>
             </div>
           </div>
+        )}
+
+        {/* 進度：下載、讀文件、切列、整理碼表、重算分析都在這一行裏，放在按鈕上方——
+            擺在按鈕下面時它落在彈窗可視區外，用户只看到「解析中...」轉圈，以爲卡死 */}
+        {進度 && (
+          <Alert
+            title={進度.標題}
+            description={
+              <Space orientation="vertical" size={4} style={{ width: '100%' }}>
+                <Space>
+                  <Spin size="small" />
+                  <span>{進度.説明}</span>
+                </Space>
+                {進度.百分 !== undefined && (
+                  <Progress percent={進度.百分} size="small" style={{ margin: 0, maxWidth: 320 }} />
+                )}
+              </Space>
+            }
+            type="info"
+            showIcon
+          />
         )}
 
         {/* 碼表解析配置 */}
@@ -589,12 +668,7 @@ const 碼表解析内容: React.FC = () => {
               />
             </div>
             <Table
-              dataSource={文件預覽數據
-                .map((行, 索引) => ({ key: 索引, 行號: 索引 + 1, 内容: 行 }))
-                .filter(item => {
-                  if (!文件搜索關鍵詞) return true
-                  return item.内容.includes(文件搜索關鍵詞)
-                })}
+              dataSource={文件行數據}
               pagination={{
                 defaultPageSize: 10,
                 pageSizeOptions: ['10', '20', '50', '100', '200'],
@@ -632,36 +706,6 @@ const 碼表解析内容: React.FC = () => {
           )}
         </Space>
 
-        {/* 下載進度：官方站點慢，没有進度就分不清「在下載」和「卡死了」 */}
-        {下載進度 && (
-          <Alert
-            title="正在下載碼表"
-            description={
-              <Space>
-                <Spin size="small" />
-                <span>{下載進度}</span>
-              </Space>
-            }
-            type="info"
-            showIcon
-          />
-        )}
-
-        {/* 重算進度 */}
-        {重算中 && (
-          <Alert
-            title="正在重算所有分析"
-            description={
-              <Space>
-                <Spin size="small" />
-                <span>{重算進度}，頁面將保持不變</span>
-              </Space>
-            }
-            type="info"
-            showIcon
-          />
-        )}
-
         {/* 錯誤提示 */}
         {錯誤信息 && (
           <Alert
@@ -687,17 +731,7 @@ const 碼表解析内容: React.FC = () => {
               />
             </div>
             <Table
-              dataSource={編碼預覽數據.filter(item => {
-                if (!編碼搜索關鍵詞) return true
-                const keyword = 編碼搜索關鍵詞.toLowerCase()
-                return (
-                  item.char.includes(編碼搜索關鍵詞) ||
-                  item.fullCode.toLowerCase().includes(keyword) ||
-                  item.shortCode.toLowerCase().includes(keyword) ||
-                  item.全碼加選重鍵表.toLowerCase().includes(keyword) ||
-                  item.簡碼加選重鍵表.toLowerCase().includes(keyword)
-                )
-              })}
+              dataSource={編碼行數據}
               rowKey="char"
               pagination={{
                 defaultPageSize: 10,
