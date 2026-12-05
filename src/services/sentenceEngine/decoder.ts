@@ -177,12 +177,17 @@ export class 整句解碼器 {
   }
 
   /** 解碼成整句候選，按詞庫序（整段命中）與分數（拼出來的整句）排 */
-  解碼(碼: string, 上下文 = '', 允許單字重碼 = true): 整句候選[] {
-    return this.解碼含證據(碼, 上下文, 允許單字重碼).候選
+  解碼(碼: string, 上下文 = '', 允許單字重碼 = true, 需要證據 = true): 整句候選[] {
+    return this.解碼含證據(碼, 上下文, 允許單字重碼, 需要證據).候選
   }
 
-  /** 解碼並附帶自動上屏所需的後驗證據 */
-  解碼含證據(碼: string, 上下文 = '', 允許單字重碼 = true): 解碼結果 {
+  /**
+   * 解碼並附帶自動上屏所需的後驗證據
+   *
+   * `需要證據 = false` 時跳過前綴證據的統計——句準率只要候選與名次，
+   * 這部分在 12 萬字碼表上約佔解碼時間的一成。
+   */
+  解碼含證據(碼: string, 上下文 = '', 允許單字重碼 = true, 需要證據 = true): 解碼結果 {
     const 空: 解碼結果 = {
       候選: [],
       證據: {
@@ -199,7 +204,14 @@ export class 整句解碼器 {
     this.狀態 = []
     const 桶組 = this.建桶(原文, 允許單字重碼, 上下文)
     const { 完成, 池已截斷 } = this.輸出(原文, 桶組, 長, 允許單字重碼)
-    const 證據 = this.建證據(原文, 桶組, 完成, 池已截斷)
+    const 證據 = 需要證據
+      ? this.建證據(原文, 桶組, 完成, 池已截斷)
+      : {
+          prefixes: [],
+          mergedIncompleteTail: false,
+          neutralLowConfidence: false,
+          confidenceTruncated: false,
+        }
     return {
       候選: 完成.map(項 => ({
         文本: 項.文本,
@@ -226,16 +238,6 @@ export class 整句解碼器 {
     return 甲.邊數 < 乙.邊數
   }
 
-  private 分數優先(甲: number, 乙: number): boolean {
-    const a = this.取狀態(甲)
-    const b = this.取狀態(乙)
-    if (a.分數 === b.分數) {
-      if (a.最大名次 !== b.最大名次) return a.最大名次 < b.最大名次
-      return a.文本 < b.文本
-    }
-    return a.分數 > b.分數
-  }
-
   private 新狀態(
     分數: number,
     質量: number,
@@ -251,47 +253,62 @@ export class 整句解碼器 {
     return this.狀態.length - 1
   }
 
+  /* 分數排序的比較器做成常量：每解碼一句要排幾十次、每次幾百項，
+     原先每處 `分數優先.bind(this)` 都新造一個閉包與一層函數調用。 */
+  private 比較 = (甲: number, 乙: number): number => {
+    const a = this.取狀態(甲)
+    const b = this.取狀態(乙)
+    if (a.分數 === b.分數) {
+      if (a.最大名次 !== b.最大名次) return a.最大名次 - b.最大名次
+      return a.文本 < b.文本 ? -1 : a.文本 > b.文本 ? 1 : 0
+    }
+    return b.分數 - a.分數
+  }
+
   private 聚合(桶: 桶): void {
     if (桶.已聚合) return
-    const 順序: string[] = []
-    const 最佳 = new Map<string, number>()
-    const 質量 = new Map<string, number>()
+    /* 一個 Map 同時記質量與代表狀態：原先開質量、最佳兩個 Map，
+       每輪每桶多一次哈希與一次數組查找。插入序仍是首次出現序。 */
+    const 記録 = new Map<string, { 質量: number; 代表: number }>()
     for (const 序 of 桶.項) {
       const 項 = this.取狀態(序)
-      const 既有 = 質量.get(項.文本)
-      if (既有 !== undefined) {
-        質量.set(項.文本, logsumexp(既有, 項.質量))
-        const 代表 = 最佳.get(項.文本)
-        if (代表 !== undefined && this.優於同文本(項, this.取狀態(代表))) 最佳.set(項.文本, 序)
+      const 既有 = 記録.get(項.文本)
+      if (既有) {
+        既有.質量 = logsumexp(既有.質量, 項.質量)
+        if (this.優於同文本(項, this.取狀態(既有.代表))) 既有.代表 = 序
       } else {
-        質量.set(項.文本, 項.質量)
-        順序.push(項.文本)
-        最佳.set(項.文本, 序)
+        記録.set(項.文本, { 質量: 項.質量, 代表: 序 })
       }
     }
     const 合併: number[] = []
-    for (const 文本 of 順序) {
-      const 序 = 最佳.get(文本)
-      if (序 === undefined) continue
-      this.取狀態(序).質量 = 質量.get(文本) ?? 0
-      合併.push(序)
+    for (const 條目 of 記録.values()) {
+      this.取狀態(條目.代表).質量 = 條目.質量
+      合併.push(條目.代表)
     }
     桶.項 = 合併
     桶.已聚合 = true
   }
 
   /** 聚合 + 截斷到 limit，返回新的凍結桶（已排序） */
-  private 去重(桶: 桶, limit: number, 優於: (甲: number, 乙: number) => boolean): 桶 {
+  private 去重(桶: 桶, limit: number): 桶 {
+    /* 已經聚合過的桶不會再合併任何文本，排一次就够；
+       原先先排一次取前 limit、再排一次，等於把同一批狀態排兩遍。 */
+    if (桶.已聚合) {
+      const 超限 = 桶.項.length > limit
+      const 項 = [...桶.項].sort(this.比較)
+      if (超限) 項.length = limit
+      return { 項, 已聚合: true, 已截斷: 桶.已截斷 || 超限 }
+    }
+
     let 已截斷 = 桶.已截斷
     let 項 = [...桶.項]
     if (項.length > limit) {
       已截斷 = true
-      項 = [...項].sort((a, b) => (優於(a, b) ? -1 : 優於(b, a) ? 1 : 0)).slice(0, limit)
+      項 = 項.sort(this.比較).slice(0, limit)
     }
-    const 輸出: 桶 = { 項, 已聚合: 桶.已聚合, 已截斷 }
-    if (!桶.已聚合) this.聚合(輸出)
-    const 排序 = [...輸出.項].sort((a, b) => (優於(a, b) ? -1 : 優於(b, a) ? 1 : 0))
-    輸出.項 = 排序
+    const 輸出: 桶 = { 項, 已聚合: false, 已截斷 }
+    this.聚合(輸出)
+    輸出.項 = [...輸出.項].sort(this.比較)
     return 輸出
   }
 
@@ -343,7 +360,7 @@ export class 整句解碼器 {
     for (let 位置 = 0; 位置 < 長; 位置++) {
       const 當前 = 桶組[位置]
       if (!當前) continue
-      const 凍結 = this.去重(當前, 位置寬(位置), this.分數優先.bind(this))
+      const 凍結 = this.去重(當前, 位置寬(位置))
       桶組[位置] = 凍結
       const 狀態列 = 凍結.項
       if (狀態列.length === 0) continue
@@ -430,7 +447,7 @@ export class 整句解碼器 {
     允許單字重碼: boolean
   ): { 完成: 完成項[]; 池已截斷: boolean } {
     const 末桶 = 桶組[長] ?? { 項: [], 已聚合: false, 已截斷: false }
-    const 凍結 = this.去重(末桶, 位置寬(長), this.分數優先.bind(this))
+    const 凍結 = this.去重(末桶, 位置寬(長))
     const 池已截斷 = 凍結.已截斷
 
     const 全部: 完成項[] = []
@@ -515,7 +532,7 @@ export class 整句解碼器 {
       if (!this.是未完成碼尾(原文.slice(消費))) continue
       const 桶 = 桶組[消費]
       if (!桶) continue
-      const 部分 = this.去重(桶, 位置寬(消費), this.分數優先.bind(this))
+      const 部分 = this.去重(桶, 位置寬(消費))
       let 加入 = false
       for (const 序 of 部分.項) {
         if (this.取狀態(序).文本 === '') continue

@@ -245,6 +245,28 @@ const 數字條: React.FC<{ 名稱: string; 值: string }> = ({ 名稱, 值 }) =
   </統計項>
 )
 
+/* 進度條自己管自己的狀態：解碼時每隔一百多毫秒刷一次，
+   若把它掛在頁面 state 上，每刷一次都要重排整頁的指標卡與兩張表，
+   光重排就够把主線程喫滿。 */
+const 解碼進度: React.FC<{ 設置器: React.RefObject<((百分: number) => void) | null> }> = ({
+  設置器,
+}) => {
+  const [百分, 設百分] = useState(0)
+  useEffect(() => {
+    設置器.current = 設百分
+    return () => {
+      設置器.current = null
+    }
+  }, [設置器])
+
+  return (
+    <Space size={8}>
+      <Text type="secondary">{百分 > 0 ? `整句解碼 ${百分}%` : '統計按鍵…'}</Text>
+      <Progress percent={百分} size="small" showInfo={false} style={{ width: 120, margin: 0 }} />
+    </Space>
+  )
+}
+
 type 視圖鍵 = '概覽' | '連擊' | '手感'
 type 指標口徑 = '簡碼' | '全碼'
 
@@ -263,7 +285,9 @@ const 整句測評頁: React.FC = () => {
   const [句數, 設置句數] = useState(1000)
   const [結果, 設置結果] = useState<整句測評結果介面 | null>(null)
   const [句準, 設置句準] = useState<句準結果 | null>(null)
-  const [句準進度, 設置句準進度] = useState(0)
+  /* 進度條的寫入口由子組件註册，頁面本身不再跟着每次進度更新重排 */
+  const 進度設置器 = useRef<((百分: number) => void) | null>(null)
+  const 上次進度時間 = useRef(0)
   const [計算中, 設置計算中] = useState(false)
   const [錯誤信息, 設置錯誤信息] = useState<string | null>(null)
   const [句準錯誤, 設置句準錯誤] = useState<string | null>(null)
@@ -337,7 +361,7 @@ const 整句測評頁: React.FC = () => {
     設置錯誤信息(null)
     設置句準錯誤(null)
     設置句準(null)
-    設置句準進度(0)
+    上次進度時間.current = 0
     設置缺字展開(false)
 
     try {
@@ -372,9 +396,12 @@ const 整句測評頁: React.FC = () => {
         上限: 句數,
         應中止: () => 中止標記.current,
         回調: (完成, 總) => {
-          if (序號 === 運行序號.current) {
-            設置句準進度(Math.round((完成 / Math.max(總, 1)) * 100))
-          }
+          if (序號 !== 運行序號.current) return
+          // 進度條刷太密只是白白重繪：一百二十毫秒一次，肉眼已經很順
+          const 現時 = performance.now()
+          if (完成 < 總 && 現時 - 上次進度時間.current < 120) return
+          上次進度時間.current = 現時
+          進度設置器.current?.(Math.round((完成 / Math.max(總, 1)) * 100))
         },
       })
       if (序號 !== 運行序號.current) return
@@ -390,7 +417,6 @@ const 整句測評頁: React.FC = () => {
     } finally {
       if (序號 === 運行序號.current) {
         設置計算中(false)
-        設置句準進度(0)
       }
     }
   }, [處理後碼表, 待測句子, 當量表, 選重鍵表, 句數])
@@ -429,8 +455,6 @@ const 整句測評頁: React.FC = () => {
       }))
     : []
   const 對比列 = useMemo(() => 建立對比列(手機), [手機])
-
-  const 進度文案 = 句準進度 > 0 ? `整句解碼 ${句準進度}%` : '統計按鍵…'
 
   const 概覽内容 = 簡碼指標 && 結果 && (
     <Space orientation="vertical" size={16} style={{ width: '100%' }}>
@@ -661,7 +685,6 @@ const 整句測評頁: React.FC = () => {
                   // 換了語料：正在跑的那輪作廢，免得到時候把舊語料的結果寫回來
                   運行序號.current += 1
                   設置計算中(false)
-                  設置句準進度(0)
                   message.success(`已載入 ${句子.length.toLocaleString()} 句`)
                 }
                 讀取.readAsText(file, 'utf-8')
@@ -679,7 +702,6 @@ const 整句測評頁: React.FC = () => {
                   設置句準(null)
                   運行序號.current += 1
                   設置計算中(false)
-                  設置句準進度(0)
                 }}
               >
                 恢復内置語料
@@ -688,17 +710,7 @@ const 整句測評頁: React.FC = () => {
           </Space>
 
           <Space size={14} wrap>
-            {計算中 && (
-              <Space size={8}>
-                <Text type="secondary">{進度文案}</Text>
-                <Progress
-                  percent={句準進度}
-                  size="small"
-                  showInfo={false}
-                  style={{ width: 120, margin: 0 }}
-                />
-              </Space>
-            )}
+            {計算中 && <解碼進度 設置器={進度設置器} />}
             <Button
               type="primary"
               icon={<ReloadOutlined />}

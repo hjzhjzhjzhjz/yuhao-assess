@@ -8,6 +8,7 @@
 
 import type { 處理後的碼表結果介面 } from '../../types'
 import { 公開路徑 } from '../../utils/publicPath'
+import { 讓出主線程 } from '../../utils/yieldToMain'
 import { 整句解碼器 } from './decoder'
 import { 整句語言模型 } from './hfngmf'
 import { 整句詞圖 } from './lexicon'
@@ -92,10 +93,11 @@ export interface 句準結果 {
 export interface 句準選項 {
   /** 只測前 N 句，默認全部 */
   上限?: number
-  /** 每解碼多少句讓出一次主線程，默認 60 */
-  每批?: number
+  /** 每跑多少毫秒讓出一次主線程，默認 40ms（約兩帧多，够穩又不至於太慢） */
+  每片毫秒?: number
+  /** 讓出時報告一次進度（完成句數 / 總句數） */
   回調?: (完成: number, 總數: number) => void
-  /** 每批問一次是否該停：返回 true 就中止，保留已算完的部分結果 */
+  /** 每片問一次是否該停：返回 true 就中止，保留已算完的部分結果 */
   應中止?: () => boolean
 }
 
@@ -107,7 +109,7 @@ export async function 評估句準率(
   選項: 句準選項 = {}
 ): Promise<句準結果> {
   const 總 = Math.min(選項.上限 ?? 句子列.length, 句子列.length)
-  const 每批 = 選項.每批 ?? 60
+  const 每片毫秒 = 選項.每片毫秒 ?? 40
   let 句數 = 0
   let 首準 = 0
   let 名次和 = 0
@@ -116,16 +118,12 @@ export async function 評估句準率(
   const 名次表 = new Map<string, number>()
   const 錯例: 句準結果['錯例'] = []
 
-  for (let i = 0; i < 總; i++) {
-    // 每批開頭讓出主線程，順便問一次要不要停——中止粒度就是一整批（默認 60 句）
-    if (i % 每批 === 0) {
-      選項.回調?.(i, 總)
-      await new Promise(解決 => setTimeout(解決, 0))
-      if (選項.應中止?.()) {
-        已中止 = true
-        break
-      }
-    }
+  /* 按時間切片而不是按句數：不同碼表/句長下每句 0.1–3ms 都有可能，
+     固定 60 句一批在這種 12 萬字碼表上就是一次 100ms 的長任務，頁面會頓。 */
+  let 片開始 = performance.now()
+  if (選項.應中止?.()) 已中止 = true
+
+  for (let i = 0; i < 總 && !已中止; i++) {
     const 句 = (句子列[i] ?? '').trim()
     if (!句) continue
     const 碼 = 取逐字全碼(句, 碼表)
@@ -133,7 +131,8 @@ export async function 評估句準率(
       缺字句 += 1
       continue
     }
-    const 候選 = 解碼器.解碼(碼, '', true)
+    // 只要候選與名次，不需要自動上屏的後驗證據——那部分佔解碼一成以上的時間
+    const 候選 = 解碼器.解碼(碼, '', true, false)
     const 位 = 候選.findIndex(候 => 候.文本 === 句)
     句數 += 1
     // 没排進候選的記 6：比任何正常名次都差，又不至於把平均名次拉得太偏
@@ -143,6 +142,16 @@ export async function 評估句準率(
     if (位 === 0) 首準 += 1
     if (錯例.length < 30 && 位 !== 0) {
       錯例.push({ 句子: 句, 碼, 首選: 候選[0]?.文本 ?? '', 名次 })
+    }
+
+    if (performance.now() - 片開始 >= 每片毫秒) {
+      選項.回調?.(i + 1, 總)
+      await 讓出主線程()
+      if (選項.應中止?.()) {
+        已中止 = true
+        break
+      }
+      片開始 = performance.now()
     }
   }
   // 中止時不要把進度條補到 100%：停在真正算到的位置更誠實
