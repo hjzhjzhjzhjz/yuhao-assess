@@ -3,7 +3,6 @@ import {
   Alert,
   Button,
   Card,
-  Collapse,
   Divider,
   Grid,
   Modal,
@@ -723,40 +722,6 @@ const 整句測評頁: React.FC = () => {
           拿真實句子模擬一次連續打完：解碼準不準（句準率）、按鍵省不省（按鍵 / 選重 / 當量）、
           落鍵順不順手（連擊 / 字根手感），一頁看完。
         </Paragraph>
-        <Collapse
-          ghost
-          size="small"
-          style={{ marginTop: 2 }}
-          items={[
-            {
-              key: '口徑',
-              label: <Text type="secondary">口徑與數據來源</Text>,
-              children: (
-                <>
-                  <Paragraph style={{ fontSize: 13, marginBottom: 8 }}>
-                    <Text strong>句準率</Text>：把每字最長全碼拼成一條鍵流（不含上屏與選重鍵），
-                    交給内置形碼整句引擎（HFNGMF v1 三元模型 + 詞圖 + beam 解碼）解回候選句子，
-                    看原句排第幾，排第一即「句準率」。簡碼靠選重定位，不做整句句準。
-                  </Paragraph>
-                  <Paragraph style={{ fontSize: 13, marginBottom: 8 }}>
-                    <Text strong>按鍵與當量</Text>：分詞用正向最大匹配（最長 8
-                    字），每字按鍵含上屏鍵 與選重鍵；鍵均當量按真實鍵串的相鄰鍵對統計（口徑對齊 Hime
-                    的 equiv/key）。
-                  </Paragraph>
-                  <Paragraph style={{ fontSize: 13, marginBottom: 8 }}>
-                    <Text strong>連擊分析</Text>
-                    ：按字頻加權統計相鄰兩鍵落在同一手指（SFB）或同一隻手 （HSB）的比例。
-                    <Text strong> 字根手感</Text>
-                    ：把鍵對按指法分成大跨、小跨、干擾、錯手四類差手感。 兩者的字頻來源可各自切換。
-                  </Paragraph>
-                  <Paragraph type="secondary" style={{ fontSize: 12, marginBottom: 0 }}>
-                    内置語料取自 Hime 的 test_sentences_50k（MIT 授權）。
-                  </Paragraph>
-                </>
-              ),
-            },
-          ]}
-        />
       </div>
 
       {!處理後碼表 && (
