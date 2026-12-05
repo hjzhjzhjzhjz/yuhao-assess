@@ -327,13 +327,9 @@ const 整句測評頁: React.FC = () => {
     }
   }, [])
 
-  // 當量表用於鍵均當量，缺了就不算（不阻塞測評）
-  useEffect(() => {
-    if (Object.keys(當量表).length > 0) return
-    當量表服務實例.加載當量表().catch((e: unknown) => {
-      console.warn('當量表加載失敗，鍵均當量將留空', e)
-    })
-  }, [當量表])
+  /* 當量表不再靠 atom 傳遞：`<Provider>` 下服務寫入的 store 與 useAtom 讀的不是同一個
+     （實測：服務加載成功 2,116 個鍵對，本頁讀到的仍是空表，於是「鍵均當量」一直是 0）。
+     改成測評時直接取返回值，跟「速度當量」頁一致。 */
 
   const 當前語料 = 上傳句庫 ?? 内置句庫
   const 語料來源名 = 上傳句庫 ? `上傳：${上傳檔名 || '句子文件'}` : '内置 Hime 五萬句'
@@ -375,9 +371,16 @@ const 整句測評頁: React.FC = () => {
     設置缺字展開(false)
 
     try {
+      /* 當量表：服務内部有緩存，重複調用不會重新下載；拿不到就跳過當量，不擋測評 */
+      let 有效當量表 = 當量表
+      if (Object.keys(有效當量表).length === 0) {
+        有效當量表 = await 當量表服務實例.加載當量表().catch((): Record<string, number> => ({}))
+      }
+      const 可用當量表 = Object.keys(有效當量表).length > 0 ? 有效當量表 : undefined
+
       // 一、按鍵／選重／當量（純統計，同步）
       const 測評結果 = 計算整句測評(處理後碼表, 待測句子, {
-        當量表: Object.keys(當量表).length > 0 ? 當量表 : undefined,
+        當量表: 可用當量表,
         選重鍵表,
       })
       if (序號 !== 運行序號.current) return
@@ -404,6 +407,7 @@ const 整句測評頁: React.FC = () => {
 
       const 句準結果 = await 評估句準率(引擎.解碼器, 處理後碼表, 待測句子, {
         上限: 句數,
+        當量表: 可用當量表,
         應中止: () => 中止標記.current,
         回調: (完成, 總) => {
           if (序號 !== 運行序號.current) return
@@ -602,6 +606,34 @@ const 整句測評頁: React.FC = () => {
                 副={`p95 ${句準.耗時.p95.toFixed(1)} · p99 ${句準.耗時.p99.toFixed(1)}`}
               />
             </div>
+            {句準.錯字數 > 0 && (
+              <div
+                style={{
+                  display: 'flex',
+                  alignItems: 'baseline',
+                  flexWrap: 'wrap',
+                  gap: '4px 14px',
+                  marginTop: -4,
+                  marginBottom: 16,
+                }}
+              >
+                <Text type="secondary" style={{ fontSize: 12 }}>
+                  錯字構成
+                </Text>
+                <Text style={{ fontSize: 13 }}>
+                  替換 <strong>{句準.錯誤分解.替換.toLocaleString()}</strong>
+                </Text>
+                <Text style={{ fontSize: 13 }}>
+                  删除·漏字 <strong>{句準.錯誤分解.删除.toLocaleString()}</strong>
+                </Text>
+                <Text style={{ fontSize: 13 }}>
+                  插入·多字 <strong>{句準.錯誤分解.插入.toLocaleString()}</strong>
+                </Text>
+                <Text type="secondary" style={{ fontSize: 12 }}>
+                  三者之和 = 錯字總數，漏字多字會讓後面整段錯位
+                </Text>
+              </div>
+            )}
             {句準.句長分桶.length > 0 && (
               <>
                 <div
@@ -653,6 +685,52 @@ const 整句測評頁: React.FC = () => {
                   ]}
                 />
               </>
+            )}
+            {句準.當量對比 && (
+              <div style={{ marginBottom: 16 }}>
+                <div
+                  style={{
+                    display: 'flex',
+                    alignItems: 'baseline',
+                    flexWrap: 'wrap',
+                    gap: '4px 10px',
+                    marginBottom: 10,
+                  }}
+                >
+                  <Text strong style={{ fontSize: 13 }}>
+                    當量對比
+                  </Text>
+                  <Text type="secondary" style={{ fontSize: 12 }}>
+                    同一條逐字全碼鍵流按兩種切法算：字内只看字碼内部，整句把字與字之間那一對也算進去
+                  </Text>
+                </div>
+                <div
+                  style={{
+                    display: 手機 ? 'grid' : 'flex',
+                    gridTemplateColumns: '1fr 1fr',
+                    flexWrap: 'wrap',
+                    gap: 手機 ? 18 : 32,
+                  }}
+                >
+                  <數字條
+                    名稱="字内當量"
+                    值={句準.當量對比.單字均.toFixed(3)}
+                    副={`${句準.當量對比.字内對數.toLocaleString()} 個字内鍵對`}
+                  />
+                  <數字條
+                    名稱="整句當量"
+                    值={句準.當量對比.連續均.toFixed(3)}
+                    副={`含 ${句準.當量對比.跨字對數.toLocaleString()} 個字間過渡`}
+                  />
+                  <數字條
+                    名稱="字間過渡"
+                    值={句準.當量對比.跨字均.toFixed(3)}
+                    副={`整句比字内 ${
+                      句準.當量對比.連續均 - 句準.當量對比.單字均 >= 0 ? '+' : ''
+                    }${(句準.當量對比.連續均 - 句準.當量對比.單字均).toFixed(3)}`}
+                  />
+                </div>
+              </div>
             )}
             {句準.提前上屏 && (
               <div style={{ marginBottom: 16 }}>
@@ -808,13 +886,16 @@ const 整句測評頁: React.FC = () => {
                         },
                         {
                           title: '名次',
-                          width: 84,
+                          width: 96,
                           align: 'right',
                           render: (_: unknown, 行: 句準結果['錯例'][number]) => (
                             <div>
                               <div>{行.名次 >= 6 ? '候選外' : `第 ${行.名次}`}</div>
                               <Text type="secondary" style={{ fontSize: 12 }}>
                                 錯 {行.字錯}/{[...行.句子].length}
+                              </Text>
+                              <Text type="secondary" style={{ fontSize: 12, display: 'block' }}>
+                                替{行.錯型.替換} 删{行.錯型.删除} 插{行.錯型.插入}
                               </Text>
                             </div>
                           ),
@@ -837,6 +918,13 @@ const 整句測評頁: React.FC = () => {
                           align: 'right',
                           render: (值: number, 行: 句準結果['錯例'][number]) =>
                             `${值}/${[...行.句子].length}`,
+                        },
+                        {
+                          title: '錯型',
+                          width: 130,
+                          align: 'right',
+                          render: (_: unknown, 行: 句準結果['錯例'][number]) =>
+                            `替 ${行.錯型.替換} · 删 ${行.錯型.删除} · 插 ${行.錯型.插入}`,
                         },
                       ]
                 }
@@ -861,7 +949,10 @@ const 整句測評頁: React.FC = () => {
               只回答「一個鍵按下去能定多少字、句末還要等幾鍵」，與句準率分母不同，不可互相換算。
               「按鍵延遲」取前 100
               句、每鍵從頭解一次全前綴，比真增量解碼保守，看句首到句末的走勢即可。
-              置信區間按句數給，500 句的 100% 和 5 萬句的 100% 不是同一個結論。
+              置信區間按句數給，500 句的 100% 和 5 萬句的 100% 不是同一個結論。 字準率按 micro
+              口徑：全輪總錯字 ÷ 總字數，不是每句準確率再平均；錯字再按最優對齊拆成替換 / 删除 /
+              插入（同 jiwer、FunASR 的 CER 口徑）。當量取本輪語料的逐字全碼鍵流，
+              與「速度當量」頁的全字表字頻加權不同源，兩個數字不可互相換算。
             </Paragraph>
           </>
         )}
