@@ -4,7 +4,6 @@ import {
   Button,
   Card,
   Checkbox,
-  Collapse,
   Grid,
   Input,
   Modal,
@@ -896,42 +895,6 @@ const ComparisonPage: React.FC = () => {
           把多個方案擺在同一張表裏比：重碼、選重、當量與效率，所有指標都是越低越好，
           每列最低值已標緑。
         </Paragraph>
-        <Collapse
-          ghost
-          size="small"
-          style={{ marginTop: 2 }}
-          items={[
-            {
-              key: '口徑',
-              label: <Text type="secondary">口徑與表格符號</Text>,
-              children: (
-                <>
-                  <Paragraph style={{ fontSize: 13, marginBottom: 8 }}>
-                    <Text strong>靜態重碼字數</Text>：各字集裏與别的字同碼的字數；
-                    <Text strong> 靜態選重個數</Text> = 重碼字數 − 重碼組數，即真正要按選重鍵的字。
-                    全碼、簡碼兩組並列，口徑只跟字集有關。
-                  </Paragraph>
-                  <Paragraph style={{ fontSize: 13, marginBottom: 8 }}>
-                    <Text strong>動態選重</Text>
-                    ：候選按字頻降序（或保留原始碼表序）排好後，統計需要選重的比例，單位 ‱
-                    （萬分之）。兩者同樣是全碼、簡碼並列，五種字頻來源各一列。
-                  </Paragraph>
-                  <Paragraph style={{ fontSize: 13, marginBottom: 8 }}>
-                    把<Text strong>速度當量</Text>與<Text strong>簡碼效率</Text>
-                    擺在同一張表：左組當量是按字頻加權的相鄰鍵位成本，越小打起來越快；右組效率是取 N
-                    個最優簡碼後的字頻加權平均碼長，越小越短。兩者共用上方的「字頻來源」。
-                  </Paragraph>
-                  <Paragraph type="secondary" style={{ fontSize: 12, marginBottom: 0 }}>
-                    表格裏每列的
-                    <span style={{ color: 主題色.青瓷緑, fontWeight: 700 }}>最低值</span>
-                    以青瓷緑加粗；方案名後的 † 表示「出簡不出全」、‡ 表示「選重編碼化」；
-                    字集覆蓋率不足（靜態 &lt; 99%、動態 &lt; 97.5%）顯示「缺字」。
-                  </Paragraph>
-                </>
-              ),
-            },
-          ]}
-        />
       </div>
 
       {/* 工具列：上面選分析類型與字頻來源，右邊是方案選擇與刷新 */}
