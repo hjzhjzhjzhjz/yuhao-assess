@@ -1,7 +1,7 @@
 import { MenuOutlined } from '@ant-design/icons'
 import { Layout, Spin } from 'antd'
 import { useAtomValue, useStore } from 'jotai'
-import { type MouseEvent, Suspense, useEffect, useRef, useState } from 'react'
+import { type MouseEvent, type PointerEvent, Suspense, useEffect, useRef, useState } from 'react'
 import { Outlet, useLocation } from 'react-router-dom'
 import styled from 'styled-components'
 import { 碼表原子狀態 } from '@/atoms/codeTable'
@@ -139,9 +139,13 @@ const SchemeLoadingContent = styled.div`
   color: rgba(0, 0, 0, 0.65);
 `
 
-/* 點擊「空白處」時視爲喚出導航。這裏列出所有不應觸發導航的可交互元素，
-   命中其中任一個就跳過，避免誤觸（按鈕、連結、表單、表格、卡片、ant 组件等）。 */
-const 交互元素選擇器 = [
+/* 點擊「空白處」時視爲喚出導航。這裏列出所有不應觸發導航的東西：
+   ① 可交互控件（按鈕、連結、表單、表格、ant 組件等）
+   ② 文字與數字（標題、段落、統計值、進度）——點文字是想讀或選中，不是想找導航
+   ③ 圖標（svg）
+   命中任一個就跳過。 */
+const 不觸發導航選擇器 = [
+  // 語義化控件
   'a',
   'button',
   'input',
@@ -149,6 +153,7 @@ const 交互元素選擇器 = [
   'select',
   'label',
   'summary',
+  'svg',
   '[role="button"]',
   '[role="menuitem"]',
   '[role="tab"]',
@@ -156,10 +161,13 @@ const 交互元素選擇器 = [
   '[role="radio"]',
   '[role="switch"]',
   '[role="link"]',
+  '[role="slider"]',
+  // 表格
   'table',
   'th',
   'td',
   'tr',
+  // ant 組件
   '.ant-btn',
   '.ant-select',
   '.ant-input',
@@ -179,6 +187,24 @@ const 交互元素選擇器 = [
   '.ant-popover',
   '.ant-tooltip',
   '.ant-dropdown',
+  '.ant-statistic',
+  '.ant-progress',
+  '.ant-spin',
+  '.ant-empty',
+  // 文字塊
+  'p',
+  'h1',
+  'h2',
+  'h3',
+  'h4',
+  'h5',
+  'h6',
+  'li',
+  'dt',
+  'dd',
+  'pre',
+  'code',
+  '.ant-typography',
 ].join(',')
 
 function MainLayout() {
@@ -213,11 +239,23 @@ function MainLayout() {
 
   const 打開導航 = () => 設置導航打開(true)
 
-  // 點内容區空白處彈出導航；點在交互元素上、或正在選中文字時不觸發
-  const 處理内容點擊 = (event: MouseEvent<HTMLDivElement>) => {
-    const 目標 = event.target as HTMLElement
+  /* 按下位置：用来区分「点一下」和「拖着选字/滚页面」。
+     触屏上滑完页面指尖轻微抖动也会派发 click，不拦住就会莫名其妙弹导航。 */
+  const 按下位置 = useRef<{ x: number; y: number } | null>(null)
+
+  const 記録按下 = (event: PointerEvent<HTMLElement>) => {
+    按下位置.current = { x: event.clientX, y: event.clientY }
+  }
+
+  /* 點空白處彈出導航。掛在内容區與頁腳上（不是内層 ContentInner），
+     這樣大屏兩側的邊距、頁面偏短時下方的空白也能觸發。
+     控件、文字、圖標上不觸發；正在選字、或按下到鬆手位移超過 8px 也不觸發。 */
+  const 處理空白點擊 = (event: MouseEvent<HTMLElement>) => {
+    const 起點 = 按下位置.current
+    按下位置.current = null
+    if (起點 && Math.hypot(event.clientX - 起點.x, event.clientY - 起點.y) > 8) return
     if (窗口有選中文字()) return
-    if (目標.closest(交互元素選擇器)) return
+    if ((event.target as HTMLElement).closest(不觸發導航選擇器)) return
     打開導航()
   }
 
@@ -232,8 +270,8 @@ function MainLayout() {
             <AppHeader />
           </HeaderContent>
         </StyledHeader>
-        <StyledContent>
-          <ContentInner $wide={是對比頁} onClick={處理内容點擊}>
+        <StyledContent onClick={處理空白點擊} onPointerDown={記録按下}>
+          <ContentInner $wide={是對比頁}>
             <Suspense
               fallback={
                 <PageLoading>
@@ -245,7 +283,9 @@ function MainLayout() {
             </Suspense>
           </ContentInner>
         </StyledContent>
-        <StyledFooter>宇浩漢字輸入法測評系統 © {new Date().getFullYear()}</StyledFooter>
+        <StyledFooter onClick={處理空白點擊} onPointerDown={記録按下}>
+          宇浩漢字輸入法測評系統 © {new Date().getFullYear()}
+        </StyledFooter>
         {頂欄方案載入名 && (
           <SchemeLoadingMask>
             <SchemeLoadingContent>
