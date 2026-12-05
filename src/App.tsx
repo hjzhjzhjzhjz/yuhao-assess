@@ -1,18 +1,22 @@
-import { lazy, useEffect } from 'react'
+import { useEffect } from 'react'
 import { Navigate, useRoutes } from 'react-router-dom'
 import MainLayout from './components/layout/MainLayout'
 import { ThemeProvider } from './components/ThemeProvider'
 import HomePage from './pages/HomePage'
 import { 數據預加載服務類别 } from './services/dataPreloadService'
+import { 懶加載頁面 } from './utils/lazyWithReload'
 
 // 分析頁按路由懶加載：首屏只下載框架與首頁，其餘頁面進入時才下載，降低初始 JS 體積
-const StaticDuplicateAnalysisPage = lazy(() => import('./pages/StaticDuplicateAnalysisPage'))
-const DynamicDuplicateAnalysisPage = lazy(() => import('./pages/DynamicDuplicateAnalysisPage'))
-const SpeedEquivalentPage = lazy(() => import('./pages/SpeedEquivalentPage'))
-const ShortCodeEfficiencyPage = lazy(() => import('./pages/ShortCodeEfficiencyPage'))
-const KeyboardHeatmapPage = lazy(() => import('./pages/KeyboardHeatmapPage'))
-const ComparisonPage = lazy(() => import('./pages/ComparisonPage'))
-const SentenceEvaluationPage = lazy(() => import('./pages/SentenceEvaluationPage'))
+// 用 懶加載頁面 包一層：版本更新後舊 chunk 404 時自動刷新，而不是直接落到錯誤邊界
+const StaticDuplicateAnalysisPage = 懶加載頁面(() => import('./pages/StaticDuplicateAnalysisPage'))
+const DynamicDuplicateAnalysisPage = 懶加載頁面(
+  () => import('./pages/DynamicDuplicateAnalysisPage')
+)
+const SpeedEquivalentPage = 懶加載頁面(() => import('./pages/SpeedEquivalentPage'))
+const ShortCodeEfficiencyPage = 懶加載頁面(() => import('./pages/ShortCodeEfficiencyPage'))
+const KeyboardHeatmapPage = 懶加載頁面(() => import('./pages/KeyboardHeatmapPage'))
+const ComparisonPage = 懶加載頁面(() => import('./pages/ComparisonPage'))
+const SentenceEvaluationPage = 懶加載頁面(() => import('./pages/SentenceEvaluationPage'))
 
 const routes = [
   {

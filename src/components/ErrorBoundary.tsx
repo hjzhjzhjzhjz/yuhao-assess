@@ -21,13 +21,26 @@ export class ErrorBoundary extends Component<錯誤邊界属性, 錯誤邊界状
     console.error('[ErrorBoundary] 頁面渲染錯誤:', 錯誤, 資訊.componentStack)
   }
 
+  /** 動態 import 的 chunk 拉不回來（多半是版本更新後舊文件已被删），文案要説得明白些 */
+  private 是版本過期(): boolean {
+    const 信息 = this.state.錯誤?.message ?? ''
+    return /dynamically imported module|Importing a module script failed|Loading chunk|error loading dynamically/i.test(
+      信息
+    )
+  }
+
   render(): ReactNode {
     if (this.state.錯誤) {
+      const 版本過期 = this.是版本過期()
       return (
         <Result
           status="error"
-          title="頁面載入失敗"
-          subTitle="發生了意外錯誤，請重新載入頁面後重試。"
+          title={版本過期 ? '頁面版本已更新' : '頁面載入失敗'}
+          subTitle={
+            版本過期
+              ? '這個頁面的資源已經隨新版本替换，重新載入即可繼續。'
+              : '發生了意外錯誤，請重新載入頁面後重試。'
+          }
           extra={
             <Button type="primary" onClick={() => window.location.reload()}>
               重新載入
