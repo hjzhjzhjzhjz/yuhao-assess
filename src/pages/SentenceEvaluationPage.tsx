@@ -1,4 +1,4 @@
-import { ReloadOutlined, StopOutlined, UploadOutlined } from '@ant-design/icons'
+import { DownloadOutlined, ReloadOutlined, StopOutlined, UploadOutlined } from '@ant-design/icons'
 import {
   Alert,
   Button,
@@ -28,14 +28,24 @@ import { 當前方案原子狀態 } from '@/atoms/scheme'
 import { 連擊分析面板 } from '@/components/BigramAnalysisPanel'
 import { 字根手感面板 } from '@/components/FingeringDiagnosisPanel'
 import { useIsStuck } from '@/hooks/useIsStuck'
+import type { 語料元數據 } from '@/services/corpusMeta'
+import { 計算語料元數據, 語料元數據摘要 } from '@/services/corpusMeta'
 import { 切分上傳語料, 語料統計摘要 } from '@/services/corpusPipeline'
+import { 標註語料摘要, 解析標註語料 } from '@/services/corpusTsv'
 import { 當量表服務實例 } from '@/services/equivTableService'
 import type { 逐句差異 } from '@/services/sentenceCompareService'
 import { 對比逐句 } from '@/services/sentenceCompareService'
-import type { 句準結果, 整句引擎, 逐句明細, 逐鍵延遲結果 } from '@/services/sentenceEngine'
+import type {
+  分領域項,
+  句準結果,
+  整句引擎,
+  逐句明細,
+  逐鍵延遲結果,
+} from '@/services/sentenceEngine'
 import { 加載内置整句模型, 建立整句引擎, 評估句準率, 評估逐鍵延遲 } from '@/services/sentenceEngine'
 import type { 整句指標介面, 整句測評結果介面 } from '@/services/sentenceEvaluationService'
 import { 解析句子文本, 計算整句測評 } from '@/services/sentenceEvaluationService'
+import { 下載文本文件, 生成首選結果文件 } from '@/services/sentenceExportService'
 import type { 處理後的碼表結果介面 } from '@/types'
 import { 默認選重鍵表 } from '@/types/scheme'
 import { dataLoaders } from '@/utils/data-loader'
@@ -248,6 +258,38 @@ const 建立對比列 = (手機: boolean): ColumnsType<對比行> => [
   },
 ]
 
+/** 分領域表：領域名較長，置信區間放在句準率下面一行，不另開一列 */
+const 建立分領域列 = (手機: boolean): ColumnsType<分領域項> => [
+  { title: '領域', dataIndex: '名稱', width: 手機 ? 112 : 220, ellipsis: true },
+  {
+    title: '句數',
+    dataIndex: '句數',
+    width: 手機 ? 64 : 92,
+    align: 'right',
+    render: (值: number) => 值.toLocaleString(),
+  },
+  {
+    title: '句準率',
+    dataIndex: '句準率',
+    width: 手機 ? 104 : 150,
+    align: 'right',
+    render: (值: number, 行: 分領域項) => (
+      <div>
+        <div>{值.toFixed(2)}%</div>
+        <Text type="secondary" style={{ fontSize: 11, whiteSpace: 'nowrap' }}>
+          {行.置信區間[0].toFixed(1)}–{行.置信區間[1].toFixed(1)}%
+        </Text>
+      </div>
+    ),
+  },
+  {
+    title: '字準率',
+    dataIndex: '字準率',
+    align: 'right',
+    render: (值: number) => `${值.toFixed(3)}%`,
+  },
+]
+
 /** 句準率卡裏的緊凑數字條：標題在上、數值在下，比一段長文字好掃讀 */
 const 數字條: React.FC<{ 名稱: string; 值: string; 副?: string }> = ({ 名稱, 值, 副 }) => (
   <統計項>
@@ -353,6 +395,9 @@ const 整句測評頁: React.FC = () => {
   const [語料錯誤, 設置語料錯誤] = useState<string | null>(null)
   const [上傳句庫, 設置上傳句庫] = useState<string[] | null>(null)
   const [上傳檔名, 設置上傳檔名] = useState('')
+  /* 上傳的是帶表頭的 TSV 時才有：與 上傳句庫 同序同長 */
+  const [上傳領域, 設置上傳領域] = useState<string[] | null>(null)
+  const [上傳編號, 設置上傳編號] = useState<string[] | null>(null)
   const [句數, 設置句數] = useState(1000)
   const [結果, 設置結果] = useState<整句測評結果介面 | null>(null)
   const [句準, 設置句準] = useState<句準結果 | null>(null)
@@ -412,6 +457,28 @@ const 整句測評頁: React.FC = () => {
     if (!當前語料) return []
     return 當前語料.slice(0, 句數)
   }, [當前語料, 句數])
+
+  /* 領域標籤必須和 待測句子 逐句對齊：兩邊都按同一個句數切，索引才一一對應 */
+  const 待測領域 = useMemo(() => {
+    if (!上傳領域) return null
+    return 上傳領域.slice(0, 待測句子.length)
+  }, [上傳領域, 待測句子.length])
+
+  const 語料元數據 = useMemo<語料元數據 | null>(
+    () => (當前語料 ? 計算語料元數據(當前語料, 上傳領域) : null),
+    [當前語料, 上傳領域]
+  )
+
+  /* 上傳語料的句數不一定在固定檔位裏（nova-eval 是 5,736 句）：補一個「全部」檔，
+     否則用户只能選到 5,000，剩下 736 句永遠測不到 */
+  const 句數選項列表 = useMemo(() => {
+    const 總 = 當前語料?.length ?? 0
+    if (!總 || 句數選項.some(項 => 項.value === 總)) return 句數選項
+    return [
+      ...句數選項.filter(項 => 項.value < 總),
+      { value: 總, label: `全部 ${總.toLocaleString()} 句` },
+    ]
+  }, [當前語料])
 
   const 選重鍵表 = 當前方案?.方案參數?.選重鍵表 ?? 默認選重鍵表
 
@@ -486,6 +553,7 @@ const 整句測評頁: React.FC = () => {
         當量表: 可用當量表,
         詞圖: 引擎.詞圖,
         保留逐句: true,
+        領域: 待測領域 ?? undefined,
         應中止: () => 中止標記.current,
         回調: (完成, 總) => {
           if (序號 !== 運行序號.current) return
@@ -531,7 +599,7 @@ const 整句測評頁: React.FC = () => {
         設置計算中(false)
       }
     }
-  }, [處理後碼表, 待測句子, 當量表, 選重鍵表, 句數, 當前語料])
+  }, [處理後碼表, 待測句子, 當量表, 選重鍵表, 句數, 當前語料, 待測領域])
 
   /* 只有第一次進頁自動跑一輪：碼表可能來自 IndexedDB 的異步恢復，
      所以等它和語料都到位才觸發。之後改句數、換語料只會把按鈕點亮成
@@ -542,6 +610,20 @@ const 整句測評頁: React.FC = () => {
     已自動測評.current = true
     void 執行測評()
   }, [處理後碼表, 待測句子.length, 執行測評])
+
+  /* 導出給外部打分器（如 nova-eval 的 nova_eval.score）：
+     整份語料每一行都出一行，没測到或缺字的留空，由對方按空輸出計分 */
+  const 導出首選 = useCallback(() => {
+    if (!句準?.逐句 || !當前語料) return
+    const 匯出 = 生成首選結果文件(當前語料, 句準.逐句, 上傳編號)
+    const 方案名 = (當前方案?.元數據?.方案名 ?? '方案').replace(/[\\/:*?"<>|]/g, '_')
+    下載文本文件(`${方案名}-整句首選-${匯出.總行數}句.tsv`, 匯出.文本)
+    message.success(
+      `已導出 ${匯出.總行數.toLocaleString()} 行` +
+        (匯出.留空 > 0 ? `，其中 ${匯出.留空.toLocaleString()} 行留空（没測到或缺字）` : '') +
+        (匯出.編號非數字 ? '；語料 id 不是純數字，已改用 1 起序號' : '')
+    )
+  }, [句準, 當前語料, 上傳編號, 當前方案])
 
   const 屏幕 = Grid.useBreakpoint()
   const 手機 = 屏幕.md === false
@@ -680,6 +762,29 @@ const 整句測評頁: React.FC = () => {
                 description={`内置語料前 5,000 句没有參與訓練，第 5,001–${句數.toLocaleString()} 句是模型的訓練資料。這段結果只用來看解碼速度，不要當準確率。`}
               />
             )}
+            {/* 導出：格式同 nova-eval 的打分器（每行 id<TAB>首選），可交回去交叉驗證 */}
+            <div
+              style={{
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'flex-end',
+                flexWrap: 'wrap',
+                gap: 8,
+                marginBottom: 10,
+              }}
+            >
+              <Text type="secondary" style={{ fontSize: 12 }}>
+                每行「id + TAB + 首選」，整份語料都導出；没測到或缺字的行留空
+              </Text>
+              <Button
+                size="small"
+                icon={<DownloadOutlined />}
+                onClick={導出首選}
+                disabled={!句準.逐句}
+              >
+                導出首選結果
+              </Button>
+            </div>
             {/* 用 flex 而非 Space：Space 是 inline-flex，後面的「没有錯例」文字會接在同一行 */}
             <div style={{ display: 'flex', flexWrap: 'wrap', gap: 32, marginBottom: 14 }}>
               <數字條
@@ -860,6 +965,44 @@ const 整句測評頁: React.FC = () => {
                     },
                   ]}
                 />
+              </>
+            )}
+            {句準.分領域.length > 0 && (
+              <>
+                <div
+                  style={{
+                    display: 'flex',
+                    alignItems: 'baseline',
+                    flexWrap: 'wrap',
+                    gap: '4px 10px',
+                    marginBottom: 10,
+                  }}
+                >
+                  <Text strong style={{ fontSize: 13 }}>
+                    按領域
+                  </Text>
+                  <Text type="secondary" style={{ fontSize: 12 }}>
+                    {句準.分領域.length} 個領域 · 句準率由低到高 · 宏平均{' '}
+                    {句準.宏平均?.句準率.toFixed(2)}%（整體 {句準.首準率.toFixed(2)}%）
+                  </Text>
+                </div>
+                <Table
+                  size="small"
+                  rowKey="名稱"
+                  dataSource={句準.分領域}
+                  pagination={{ pageSize: 10, showSizeChanger: false, hideOnSinglePage: true }}
+                  tableLayout="fixed"
+                  style={{ marginBottom: 14 }}
+                  columns={建立分領域列(手機)}
+                />
+                <Paragraph
+                  type="secondary"
+                  style={{ marginTop: -6, marginBottom: 14, fontSize: 12 }}
+                >
+                  宏平均是各領域句準率的算術平均（{句準.宏平均?.句準率.toFixed(2)}%），整體{' '}
+                  {句準.首準率.toFixed(2)}% 是按句數加權的；領域之間句數不等時兩者會拉開，
+                  差距越大説明短板越集中在少數領域。單個領域句數少時置信區間很寬，看大趨勢即可。
+                </Paragraph>
               </>
             )}
             {句準.當量對比 && (
@@ -1363,34 +1506,59 @@ const 整句測評頁: React.FC = () => {
               <Select
                 value={句數}
                 onChange={設置句數}
-                options={句數選項}
+                options={句數選項列表}
                 style={{ width: 132 }}
                 disabled={!當前語料}
               />
               <Upload
-                accept=".txt,text/plain"
+                accept=".txt,.tsv,text/plain,text/tab-separated-values"
                 showUploadList={false}
                 beforeUpload={file => {
                   const 讀取 = new FileReader()
                   讀取.onload = () => {
                     const 文本 = String(讀取.result ?? '')
-                    /* 整篇文章直接按行讀會得到帶標點的長句，句準率失真：
-                       走切分管線（按 ，。, 切、純漢字、≥4 字、丢掉含數字字母與頓號書名號的片段） */
-                    const { 句子, 統計 } = 切分上傳語料(文本)
+                    /* 先看是不是帶表頭的 TSV（nova-eval 那種 id/split/domain/sentence）：
+                       是就原樣保留每一行與它的 id、領域，不做任何過濾——
+                       否則導出的 id<TAB>首選 交回外部打分器會對不上號。 */
+                    const 標註 = 解析標註語料(文本)
+                    let 句子: string[]
+                    let 領域: string[] | null = null
+                    let 編號: string[] | null = null
+                    let 提示: string
+                    if (標註) {
+                      句子 = 標註.句子
+                      領域 = 標註.領域
+                      編號 = 標註.編號
+                      提示 = 標註語料摘要(標註)
+                    } else {
+                      /* 整篇文章直接按行讀會得到帶標點的長句，句準率失真：
+                         走切分管線（按 ，。, 切、純漢字、≥4 字、丢掉含數字字母與頓號書名號的片段） */
+                      const { 句子: 切出, 統計 } = 切分上傳語料(文本)
+                      句子 = 切出
+                      提示 = 語料統計摘要(統計)
+                      if (句子.length === 0) {
+                        message.error(
+                          `文件裏没有可用的中文句子：切出 ${統計.切出片段} 段，全部被過濾（${提示}）`
+                        )
+                        return
+                      }
+                    }
                     if (句子.length === 0) {
-                      message.error(
-                        `文件裏没有可用的中文句子：切出 ${統計.切出片段} 段，全部被過濾（${語料統計摘要(統計)}）`
-                      )
+                      message.error('文件裏没有可用的句子（sentence 列全爲空）')
                       return
                     }
                     設置上傳句庫(句子)
+                    設置上傳領域(領域)
+                    設置上傳編號(編號)
                     設置上傳檔名(file.name)
+                    // 語料比當前句數還短時，檔位要收回來，否則選中的是一個不存在的數
+                    設置句數(現 => Math.min(現, 句子.length))
                     設置結果(null)
                     設置句準(null)
                     // 換了語料：正在跑的那輪作廢，免得到時候把舊語料的結果寫回來
                     運行序號.current += 1
                     設置計算中(false)
-                    message.success(`已載入 ${語料統計摘要(統計)}`)
+                    message.success(`已載入 ${提示}`)
                   }
                   讀取.readAsText(file, 'utf-8')
                   return false
@@ -1402,6 +1570,8 @@ const 整句測評頁: React.FC = () => {
                 <Button
                   onClick={() => {
                     設置上傳句庫(null)
+                    設置上傳領域(null)
+                    設置上傳編號(null)
                     設置上傳檔名('')
                     設置結果(null)
                     設置句準(null)
@@ -1438,6 +1608,12 @@ const 整句測評頁: React.FC = () => {
                 </Button>
               )}
             </Space>
+            {語料元數據 && (
+              <Text type="secondary" style={{ flexBasis: '100%', fontSize: 12 }}>
+                語料：{語料元數據摘要(語料元數據)}
+                {上傳領域 ? ' · 帶領域標籤，測評後看「按領域」' : ''}
+              </Text>
+            )}
             {參數已變更 && !計算中 && (
               <Text type="secondary" style={{ flexBasis: '100%', fontSize: 12 }}>
                 參數已變更，下面的結果還是上一次的；按「重新測評」才會更新。
@@ -1446,6 +1622,15 @@ const 整句測評頁: React.FC = () => {
           </工具列>
         </Card>
       </吸頂列>
+
+      {上傳領域 && (
+        <Alert
+          type="info"
+          showIcon
+          title="已識别帶標籤的評測語料（TSV）"
+          description="每一行連同它的 id 與領域標籤原樣保留，没有做任何過濾或改寫，導出的結果文件才能和原表對上號；zrm、pinyin、context 之類用不上的列直接忽略。語料本身的許可歸原作者，本頁不内置任何第三方語料，只在你本機解析。若用的是 nova-ime/nova-eval 的 data/nova-eval.tsv：該倉庫不對數據另授許可，其中多個來源僅限科研或非商用，請只用於評測。"
+        />
+      )}
 
       {簡碼指標 && 結果 && (
         <Tabs
