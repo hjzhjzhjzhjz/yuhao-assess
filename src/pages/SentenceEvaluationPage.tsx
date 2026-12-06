@@ -28,8 +28,11 @@ import { 當前方案原子狀態 } from '@/atoms/scheme'
 import { 連擊分析面板 } from '@/components/BigramAnalysisPanel'
 import { 字根手感面板 } from '@/components/FingeringDiagnosisPanel'
 import { useIsStuck } from '@/hooks/useIsStuck'
+import { 切分上傳語料, 語料統計摘要 } from '@/services/corpusPipeline'
 import { 當量表服務實例 } from '@/services/equivTableService'
-import type { 句準結果, 整句引擎, 逐鍵延遲結果 } from '@/services/sentenceEngine'
+import type { 逐句差異 } from '@/services/sentenceCompareService'
+import { 對比逐句 } from '@/services/sentenceCompareService'
+import type { 句準結果, 整句引擎, 逐句明細, 逐鍵延遲結果 } from '@/services/sentenceEngine'
 import { 加載内置整句模型, 建立整句引擎, 評估句準率, 評估逐鍵延遲 } from '@/services/sentenceEngine'
 import type { 整句指標介面, 整句測評結果介面 } from '@/services/sentenceEvaluationService'
 import { 解析句子文本, 計算整句測評 } from '@/services/sentenceEvaluationService'
@@ -284,10 +287,59 @@ const 解碼進度: React.FC<{ 設置器: React.RefObject<進度寫入 | null> }
   )
 }
 
-type 視圖鍵 = '概覽' | '連擊' | '手感'
+type 視圖鍵 = '概覽' | '連擊' | '手感' | '對比'
 type 指標口徑 = '簡碼' | '全碼'
 /** 進度條的寫入口：百分 + 可選的階段名（整句解碼 / 按鍵延遲） */
 type 進度寫入 = (百分: number, 階段?: string) => void
+
+/** 逐句對比的基線：只留對比要用的東西（逐句明細 + 標籤），不存整份句準結果 */
+interface 對比基線 {
+  標籤: string
+  逐句: Map<string, 逐句明細>
+  句數: number
+  首準率: number
+}
+
+const 基線鍵 = 'yuhao-assess:整句逐句基線'
+/** 超過這個字數就不寫 sessionStorage（五萬句的明細會頂爆配額） */
+const 基線字數上限 = 2_000_000
+
+function 存基線(基線: 對比基線 | null): boolean {
+  try {
+    if (!基線) {
+      sessionStorage.removeItem(基線鍵)
+      return true
+    }
+    const 文本 = JSON.stringify({ ...基線, 逐句: [...基線.逐句.entries()] })
+    if (文本.length > 基線字數上限) return false
+    sessionStorage.setItem(基線鍵, 文本)
+    return true
+  } catch {
+    return false
+  }
+}
+
+function 讀基線(): 對比基線 | null {
+  try {
+    const 文本 = sessionStorage.getItem(基線鍵)
+    if (!文本) return null
+    const 資料 = JSON.parse(文本) as {
+      標籤: string
+      逐句: [string, 逐句明細][]
+      句數: number
+      首準率: number
+    }
+    if (!Array.isArray(資料.逐句)) return null
+    return {
+      標籤: 資料.標籤,
+      逐句: new Map(資料.逐句),
+      句數: 資料.句數,
+      首準率: 資料.首準率,
+    }
+  } catch {
+    return null
+  }
+}
 
 const 整句測評頁: React.FC = () => {
   const [碼表數據] = useAtom(碼表原子狀態)
@@ -314,6 +366,9 @@ const 整句測評頁: React.FC = () => {
   const [視圖, 設置視圖] = useState<視圖鍵>('概覽')
   const [指標口徑, 設置指標口徑] = useState<指標口徑>('簡碼')
   const [缺字展開, 設置缺字展開] = useState(false)
+  /* 逐句對比的基線：把某一輪結果釘住，之後換方案／改參數重測就能逐句看差在哪。
+     放 sessionStorage：换方案要回首页重新載碼表，那是整頁跳轉，記憶體裏的 state 會丢。 */
+  const [基線, 設置基線] = useState<對比基線 | null>(() => 讀基線())
   /* 當量表没拿到（網絡／路徑問題）：當量相關指標會是 0，得在頁面上説清楚，
      否則用户看到的是一排 0.000，以爲是算錯了 */
   const [當量缺失, 設置當量缺失] = useState(false)
@@ -430,6 +485,7 @@ const 整句測評頁: React.FC = () => {
         上限: 句數,
         當量表: 可用當量表,
         詞圖: 引擎.詞圖,
+        保留逐句: true,
         應中止: () => 中止標記.current,
         回調: (完成, 總) => {
           if (序號 !== 運行序號.current) return
@@ -636,7 +692,15 @@ const 整句測評頁: React.FC = () => {
                 值={`${句準.字準率.toFixed(3)}%`}
                 副={`錯 ${句準.錯字數.toLocaleString()} / ${句準.字總數.toLocaleString()} 字`}
               />
-              <數字條 名稱="平均名次" 值={句準.平均名次.toFixed(2)} />
+              <數字條
+                名稱="候選内平均名次"
+                值={句準.候選内平均名次.toFixed(2)}
+                副={
+                  句準.候選外.句數 > 0
+                    ? `候選外 ${句準.候選外.句數.toLocaleString()} 句（${句準.候選外.比例.toFixed(2)}%）`
+                    : '没有句子掉出候選'
+                }
+              />
               <數字條 名稱="解碼句" 值={句準.句數.toLocaleString()} />
               <數字條 名稱="解碼缺字" 值={句準.缺字句.toLocaleString()} />
               <數字條
@@ -644,6 +708,35 @@ const 整句測評頁: React.FC = () => {
                 值={`${句準.耗時.均.toFixed(2)} ms`}
                 副={`p95 ${句準.耗時.p95.toFixed(1)} · p99 ${句準.耗時.p99.toFixed(1)}`}
               />
+            </div>
+            {/* Top-k 累計命中：平均名次 1.8 可能是「八成第一、少数掉到第 3」，
+                也可能是「一半第一、一半候選外」，兩者要修的地方完全不同 */}
+            <div
+              style={{
+                display: 'flex',
+                alignItems: 'baseline',
+                flexWrap: 'wrap',
+                gap: '4px 18px',
+                marginTop: -4,
+                marginBottom: 16,
+              }}
+            >
+              <Text type="secondary" style={{ fontSize: 12 }}>
+                名次分布
+              </Text>
+              {句準.名次分布.map(項 => (
+                <span key={項.k} style={{ fontSize: 13 }}>
+                  top{項.k} <strong>{項.比例.toFixed(2)}%</strong>
+                  <Text type="secondary" style={{ fontSize: 12 }}>
+                    （{項.句數.toLocaleString()} 句）
+                  </Text>
+                </span>
+              ))}
+              {句準.候選外.句數 > 0 && (
+                <Text type="secondary" style={{ fontSize: 12 }}>
+                  候選外 {句準.候選外.比例.toFixed(2)}%
+                </Text>
+              )}
             </div>
             {句準.錯字數 > 0 && (
               <div
@@ -1046,6 +1139,184 @@ const 整句測評頁: React.FC = () => {
     </Space>
   )
 
+  /* 逐句對比：把某一輪釘成基線，换方案／改參數重測後逐句看差在哪。
+     只比兩邊都解碼成功的句子，缺字句不進分母。 */
+  const 對比結果 = useMemo(() => {
+    if (!基線 || !句準?.逐句) return null
+    return 對比逐句(句準.逐句, 基線.逐句)
+  }, [基線, 句準])
+
+  const 基線標籤 = `${當前方案?.元數據?.方案名 ?? '當前碼表'} · ${句數.toLocaleString()} 句 · ${語料來源名}`
+
+  const 差異表 = (標題: string, 列表: 逐句差異[], 總數: number, 本輪在前: boolean) => (
+    <div>
+      <區塊題>
+        <Text strong>{標題}</Text>
+        <Text type="secondary" style={{ fontSize: 12 }}>
+          {總數.toLocaleString()} 句{列表.length < 總數 ? `，顯示前 ${列表.length}` : ''}
+        </Text>
+      </區塊題>
+      {列表.length === 0 ? (
+        <Text type="secondary">没有。</Text>
+      ) : (
+        <Table
+          size="small"
+          rowKey={(行, 序) => `${序}-${行.句子.slice(0, 12)}`}
+          dataSource={列表}
+          pagination={{ pageSize: 10, showSizeChanger: false }}
+          columns={
+            手機
+              ? [
+                  {
+                    title: '原句 / 兩邊首選',
+                    dataIndex: '句子',
+                    render: (值: string, 行: 逐句差異) => (
+                      <div>
+                        <div style={{ fontSize: 13 }}>{值}</div>
+                        <Text type="secondary" style={{ fontSize: 12, display: 'block' }}>
+                          本輪：{行.甲首選 || '（無候選）'}
+                          {行.甲名次 >= 6 ? '（候選外）' : `（第 ${行.甲名次}）`}
+                        </Text>
+                        <Text type="secondary" style={{ fontSize: 12, display: 'block' }}>
+                          基線：{行.乙首選 || '（無候選）'}
+                          {行.乙名次 >= 6 ? '（候選外）' : `（第 ${行.乙名次}）`}
+                        </Text>
+                      </div>
+                    ),
+                  },
+                ]
+              : [
+                  { title: '原句', dataIndex: '句子', ellipsis: true },
+                  {
+                    title: 本輪在前 ? '本輪首選（判對）' : '本輪首選（判錯）',
+                    dataIndex: '甲首選',
+                    ellipsis: true,
+                    width: 300,
+                    render: (值: string, 行: 逐句差異) =>
+                      `${值 || '（無候選）'}${行.甲名次 >= 6 ? '（候選外）' : `（第 ${行.甲名次}）`}`,
+                  },
+                  {
+                    title: 本輪在前 ? '基線首選（判錯）' : '基線首選（判對）',
+                    dataIndex: '乙首選',
+                    ellipsis: true,
+                    width: 300,
+                    render: (值: string, 行: 逐句差異) =>
+                      `${值 || '（無候選）'}${行.乙名次 >= 6 ? '（候選外）' : `（第 ${行.乙名次}）`}`,
+                  },
+                ]
+          }
+        />
+      )}
+    </div>
+  )
+
+  const 對比内容 = (
+    <Card size="small" title="逐句對比（本輪 vs 基線）">
+      <Space orientation="vertical" size={14} style={{ width: '100%' }}>
+        <Alert
+          type="info"
+          showIcon
+          title="把一輪結果釘成基線，再换方案或改參數重測，就能逐句看到差在哪。"
+          description="只比兩邊都解碼成功的句子；光看兩個句準率點估計分不出「真的更好」還是噪聲（1000 句的 95% 置信區間約 ±3%）。"
+        />
+        <Space wrap size={10}>
+          <Button
+            disabled={!句準?.逐句}
+            onClick={() => {
+              if (!句準?.逐句) return
+              const 新基線: 對比基線 = {
+                標籤: 基線標籤,
+                逐句: 句準.逐句,
+                句數: 句準.句數,
+                首準率: 句準.首準率,
+              }
+              設置基線(新基線)
+              message.success(
+                存基線(新基線) ? '已把本輪結果設爲基線' : '已設爲基線（明細太大，重新整理後會丢）'
+              )
+            }}
+          >
+            把本輪設爲基線
+          </Button>
+          {基線 && (
+            <Button
+              onClick={() => {
+                設置基線(null)
+                存基線(null)
+              }}
+            >
+              清除基線
+            </Button>
+          )}
+          {基線 && (
+            <Text type="secondary" style={{ fontSize: 12 }}>
+              基線：{基線.標籤}（句準 {基線.首準率.toFixed(2)}%）
+            </Text>
+          )}
+        </Space>
+        {!基線 && <Text type="secondary">尚未設定基線：先測一輪，點「把本輪設爲基線」。</Text>}
+        {基線 && !句準?.逐句 && (
+          <Text type="secondary">
+            本輪没有逐句明細（還没測評，或測評被中止在一句都没算完的時候）。
+          </Text>
+        )}
+        {對比結果 && (
+          <>
+            <div style={{ display: 'flex', flexWrap: 'wrap', gap: 32 }}>
+              <數字條 名稱="共同句" 值={對比結果.共同句數.toLocaleString()} />
+              <數字條
+                名稱="本輪句準率"
+                值={`${對比結果.甲句準率.toFixed(2)}%`}
+                副={`字準 ${對比結果.甲字準率.toFixed(3)}%`}
+              />
+              <數字條
+                名稱="基線句準率"
+                值={`${對比結果.乙句準率.toFixed(2)}%`}
+                副={`字準 ${對比結果.乙字準率.toFixed(3)}%`}
+              />
+              <數字條
+                名稱="僅本輪判對"
+                值={對比結果.僅甲判對總數.toLocaleString()}
+                副="本輪對、基線錯"
+              />
+              <數字條
+                名稱="僅基線判對"
+                值={對比結果.僅乙判對總數.toLocaleString()}
+                副="基線對、本輪錯"
+              />
+              <數字條
+                名稱="配對檢驗 p"
+                值={對比結果.配對.p值.toFixed(4)}
+                副={
+                  對比結果.配對.僅甲對 + 對比結果.配對.僅乙對 === 0
+                    ? '没有分歧句'
+                    : 對比結果.配對.p值 < 0.05
+                      ? 對比結果.配對.僅甲對 > 對比結果.配對.僅乙對
+                        ? '顯着：本輪更好'
+                        : '顯着：本輪更差'
+                      : '不顯着：差距在噪聲内'
+                }
+              />
+            </div>
+            <Paragraph type="secondary" style={{ marginBottom: 0, fontSize: 12 }}>
+              McNemar 配對檢驗只看不一致的句子（僅本輪對 {對比結果.配對.僅甲對} 句、僅基線對{' '}
+              {對比結果.配對.僅乙對} 句）：p &lt; 0.05 才能説這點差距不是噪聲。 兩者皆對{' '}
+              {對比結果.兩者皆對.toLocaleString()} 句、皆錯 {對比結果.兩者皆錯.toLocaleString()}{' '}
+              句。
+            </Paragraph>
+            {差異表('僅本輪判對（本輪對、基線錯）', 對比結果.僅甲判對, 對比結果.僅甲判對總數, true)}
+            {差異表(
+              '僅基線判對（基線對、本輪錯）',
+              對比結果.僅乙判對,
+              對比結果.僅乙判對總數,
+              false
+            )}
+          </>
+        )}
+      </Space>
+    </Card>
+  )
+
   return (
     <頁面容器>
       <div>
@@ -1103,9 +1374,13 @@ const 整句測評頁: React.FC = () => {
                   const 讀取 = new FileReader()
                   讀取.onload = () => {
                     const 文本 = String(讀取.result ?? '')
-                    const 句子 = 解析句子文本(文本)
+                    /* 整篇文章直接按行讀會得到帶標點的長句，句準率失真：
+                       走切分管線（按 ，。, 切、純漢字、≥4 字、丢掉含數字字母與頓號書名號的片段） */
+                    const { 句子, 統計 } = 切分上傳語料(文本)
                     if (句子.length === 0) {
-                      message.error('文件裏没有可用的中文句子（一行一句）')
+                      message.error(
+                        `文件裏没有可用的中文句子：切出 ${統計.切出片段} 段，全部被過濾（${語料統計摘要(統計)}）`
+                      )
                       return
                     }
                     設置上傳句庫(句子)
@@ -1115,7 +1390,7 @@ const 整句測評頁: React.FC = () => {
                     // 換了語料：正在跑的那輪作廢，免得到時候把舊語料的結果寫回來
                     運行序號.current += 1
                     設置計算中(false)
-                    message.success(`已載入 ${句子.length.toLocaleString()} 句`)
+                    message.success(`已載入 ${語料統計摘要(統計)}`)
                   }
                   讀取.readAsText(file, 'utf-8')
                   return false
@@ -1196,6 +1471,7 @@ const 整句測評頁: React.FC = () => {
                 </Card>
               ),
             },
+            { key: '對比', label: '逐句對比', children: 對比内容 },
           ]}
         />
       )}
