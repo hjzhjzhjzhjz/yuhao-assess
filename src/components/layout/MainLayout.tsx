@@ -72,10 +72,14 @@ const HeaderContent = styled.div`
   min-width: 0;
 `
 
+/* 内容區之前是 `overflow: auto`：它自己就建立了一個 scrollport，於是裏面的
+   position: sticky（整句頁吸頂工具列）全都相對它定位，而縱向滚動其實發生在
+   window 上——sticky 看起來完全失效。改成 visible，不建立滚動容器。
+   橫向溢出由 global.css 的 `html { overflow-x: hidden }` 兜住。 */
 const StyledContent = styled(Content)`
   padding: 24px;
   background: #f5f2ea;
-  overflow: auto;
+  overflow: visible;
 
   @media (max-width: 768px) {
     padding: 12px;

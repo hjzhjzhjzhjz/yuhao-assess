@@ -225,11 +225,17 @@ textarea:focus {
   -webkit-tap-highlight-color: rgba(42, 157, 143, 0.25);
 }
 
-/* 禁止頁面級橫向滾動——表格自己橫滾，不帶動整頁 */
-html,
-body {
+/* 禁止頁面級橫向滾動——表格自己橫滾，不帶動整頁。
+   只給 html 設 overflow-x：html 與 body 同時設 overflow 時，body 的 overflow
+   不再傳播到 viewport，body 自己成爲一個（並不滾動的）scrollport，裏面的
+   position: sticky 全部相對它定位 → 吸頂看起來完全失效。 */
+html {
   max-width: 100%;
   overflow-x: hidden;
+}
+
+body {
+  max-width: 100%;
 }
 
 /* 消除移動端點擊 300ms 延遲，並禁止雙擊縮放帶來的誤操作 */

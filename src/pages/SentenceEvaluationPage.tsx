@@ -27,6 +27,7 @@ import { 當量表原子狀態 } from '@/atoms/equivTable'
 import { 當前方案原子狀態 } from '@/atoms/scheme'
 import { 連擊分析面板 } from '@/components/BigramAnalysisPanel'
 import { 字根手感面板 } from '@/components/FingeringDiagnosisPanel'
+import { useIsStuck } from '@/hooks/useIsStuck'
 import { 當量表服務實例 } from '@/services/equivTableService'
 import type { 句準結果, 整句引擎, 逐鍵延遲結果 } from '@/services/sentenceEngine'
 import { 加載内置整句模型, 建立整句引擎, 評估句準率, 評估逐鍵延遲 } from '@/services/sentenceEngine'
@@ -82,6 +83,21 @@ const 工具列分隔 = styled(Divider)`
   }
 `
 
+/* 工具列吸附在内容區頂上。進度條與「停止」原本只在第一屏，滚下去看結果就
+   兩樣都丢了，五萬句要跑一分多鐘時尤其難受。吸頂後下方 16px 的容器間距會
+   露出滚過來的卡片，用同色陰影把那一段盖住（不改布局，只填背景），吸附
+   狀態下再壓一條細線區分層級。
+   手機上工具列換行後有 180px 高，平時吸着太擋視線：只在測評中才吸——
+   那時候人確實需要進度與「停止」。 */
+const 吸頂列 = styled.div<{ $可吸頂: boolean; $吸頂: boolean }>`
+  position: ${p => (p.$可吸頂 ? 'sticky' : 'static')};
+  top: 0;
+  z-index: 30;
+  background: #fffdf8;
+
+  ${p => p.$吸頂 && 'box-shadow: 0 16px 0 0 #fffdf8, 0 1px 0 0 rgba(28, 43, 45, 0.08);'}
+`
+
 const 統計項 = styled.div`
   display: flex;
   flex-direction: column;
@@ -111,6 +127,13 @@ const 句數選項 = [
   { value: 50000, label: '全部 5 萬句（含訓練）' },
 ]
 
+/** 一輪測評用的參數快照：與當前值比對，就知道擺着的結果是不是舊參數算的 */
+interface 測評參數 {
+  碼表: unknown
+  句數: number
+  語料: string[] | null
+}
+
 /** 指標卡配置：標題、取值、説明、精度；取值返回 null 時該卡不顯示 */
 interface 指標卡配置 {
   名稱: string
@@ -120,6 +143,10 @@ interface 指標卡配置 {
   精度?: number
 }
 
+/* 概覽只擺三張「不看會誤解」的卡。原本七張裏有六項（每字碼長、零選重句、
+   鍵均當量、同指連擊……）在緊接着的「全碼 / 簡碼對比」表裏都有一模一樣的行，
+   同一頁顯示兩遍只是把頁面拉長一屏。同指連擊在「連擊分析」頁簽裏還有更細的
+   口徑（SFB / HSB / 同指跨排），更没必要在概覽重複。 */
 const 指標卡配置表: 指標卡配置[] = [
   {
     名稱: '句準率',
@@ -129,26 +156,10 @@ const 指標卡配置表: 指標卡配置[] = [
     精度: 2,
   },
   { 名稱: '每字按鍵', 取值: 指標 => 指標.每字按鍵, 説明: '含上屏與選重鍵', 精度: 3 },
-  { 名稱: '每字碼長', 取值: 指標 => 指標.每字碼長, 説明: '只算編碼鍵', 精度: 2 },
   {
     名稱: '選重率',
     取值: 指標 => 指標.選重率,
     説明: '需按選重鍵的單元佔比',
-    後綴: '%',
-    精度: 2,
-  },
-  {
-    名稱: '零選重句',
-    取值: 指標 => 指標.零選重句佔比,
-    説明: '整句一次選重都不用',
-    後綴: '%',
-    精度: 1,
-  },
-  { 名稱: '鍵均當量', 取值: 指標 => 指標.鍵均當量, 説明: '每個相鄰鍵對的平均當量', 精度: 3 },
-  {
-    名稱: '同指連擊',
-    取值: 指標 => 指標.同指率,
-    説明: '測評句鍵串：同指不同鍵 ÷ 可判定鍵對',
     後綴: '%',
     精度: 2,
   },
@@ -306,6 +317,11 @@ const 整句測評頁: React.FC = () => {
   /* 當量表没拿到（網絡／路徑問題）：當量相關指標會是 0，得在頁面上説清楚，
      否則用户看到的是一排 0.000，以爲是算錯了 */
   const [當量缺失, 設置當量缺失] = useState(false)
+  /* 上一輪測評用的是什麽參數：換了碼表／句數／語料但没重測時，結果是舊的 */
+  const [上次測評參數, 設置上次測評參數] = useState<測評參數 | null>(null)
+  /* 進頁只自動跑一次（默認 1000 句，成本可控）；之後改參數一律等用户按按鈕，
+     免得選到「全部五萬句」的一瞬間就自己跑起來 */
+  const 已自動測評 = useRef(false)
 
   // 進頁加載内置語料（2.7MB，懶加載，不進首屏）
   useEffect(() => {
@@ -389,6 +405,7 @@ const 整句測評頁: React.FC = () => {
       })
       if (序號 !== 運行序號.current) return
       設置結果(測評結果)
+      設置上次測評參數({ 碼表: 處理後碼表, 句數, 語料: 當前語料 })
 
       // 二、句準率：内置 HFNGMF 模型 + 詞圖 + beam 解碼，逐字全碼連打
       let 引擎 = 引擎緩存.current?.碼表 === 處理後碼表 ? 引擎緩存.current.引擎 : null
@@ -458,30 +475,24 @@ const 整句測評頁: React.FC = () => {
         設置計算中(false)
       }
     }
-  }, [處理後碼表, 待測句子, 當量表, 選重鍵表, 句數])
+  }, [處理後碼表, 待測句子, 當量表, 選重鍵表, 句數, 當前語料])
 
-  /* 碼表就緒、句數變了、或換了語料時自動測評一次。
-     語料也進比對鍵——不然上傳句子／恢復内置語料後句數没變就不會重跑，得手動點一下。 */
-  const 上次碼表 = useRef<unknown>(null)
-  const 上次句數 = useRef<number>(0)
-  const 上次語料 = useRef<string[] | null>(null)
+  /* 只有第一次進頁自動跑一輪：碼表可能來自 IndexedDB 的異步恢復，
+     所以等它和語料都到位才觸發。之後改句數、換語料只會把按鈕點亮成
+     「參數已變更 · 重新測評」，不再偷偷開跑。 */
   useEffect(() => {
+    if (已自動測評.current) return
     if (!處理後碼表 || 待測句子.length === 0) return
-    if (
-      上次碼表.current === 處理後碼表 &&
-      上次句數.current === 句數 &&
-      上次語料.current === 當前語料
-    ) {
-      return
-    }
-    上次碼表.current = 處理後碼表
-    上次句數.current = 句數
-    上次語料.current = 當前語料
+    已自動測評.current = true
     void 執行測評()
-  }, [處理後碼表, 待測句子.length, 句數, 當前語料, 執行測評])
+  }, [處理後碼表, 待測句子.length, 執行測評])
 
   const 屏幕 = Grid.useBreakpoint()
   const 手機 = 屏幕.md === false
+  /* 滚到下面看結果時，工具列（進度 + 停止）要還够得着 */
+  const 工具列容器 = useRef<HTMLDivElement | null>(null)
+  const 工具列吸頂 = useIsStuck(工具列容器)
+  const 工具列可吸頂 = !手機 || 計算中
 
   const 簡碼指標 = 結果?.簡碼
   const 當前指標 = 結果 ? (指標口徑 === '全碼' ? 結果.全碼 : 結果.簡碼) : null
@@ -497,6 +508,13 @@ const 整句測評頁: React.FC = () => {
   /* 當量表拿到了卻一個鍵對都没匹配上（碼表用的是當量表没收的鍵位）：
      這種情况整頁當量都是 0.000，必須説一句，别讓人以爲是算錯了 */
   const 當量未匹配 = !!結果 && 結果.全碼.當量鍵對數 + 結果.簡碼.當量鍵對數 === 0
+  /* 擺着的結果是不是上一組參數算的：改了碼表／句數／語料但没重測時爲真 */
+  const 參數已變更 =
+    !!結果 &&
+    上次測評參數 !== null &&
+    (上次測評參數.碼表 !== 處理後碼表 ||
+      上次測評參數.句數 !== 句數 ||
+      上次測評參數.語料 !== 當前語料)
 
   const 概覽内容 = 簡碼指標 && 結果 && (
     <Space orientation="vertical" size={16} style={{ width: '100%' }}>
@@ -1058,94 +1076,101 @@ const 整句測評頁: React.FC = () => {
         <Alert type="error" showIcon closable title={錯誤信息} onClose={() => 設置錯誤信息(null)} />
       )}
 
-      <Card size="small" styles={{ body: { padding: '12px 16px' } }}>
-        <工具列>
-          <Space wrap size={10}>
-            <Text type="secondary">語料</Text>
-            <Text strong>{語料來源名}</Text>
-            {當前語料 ? (
-              <Text type="secondary">共 {當前語料.length.toLocaleString()} 句</Text>
-            ) : (
-              語料載入中 && <Text type="secondary">加載中…</Text>
-            )}
-            <工具列分隔 type="vertical" />
-            <Text type="secondary">測評句數</Text>
-            <Select
-              value={句數}
-              onChange={設置句數}
-              options={句數選項}
-              style={{ width: 132 }}
-              disabled={!當前語料}
-            />
-            <Upload
-              accept=".txt,text/plain"
-              showUploadList={false}
-              beforeUpload={file => {
-                const 讀取 = new FileReader()
-                讀取.onload = () => {
-                  const 文本 = String(讀取.result ?? '')
-                  const 句子 = 解析句子文本(文本)
-                  if (句子.length === 0) {
-                    message.error('文件裏没有可用的中文句子（一行一句）')
-                    return
+      <吸頂列 ref={工具列容器} $可吸頂={工具列可吸頂} $吸頂={工具列可吸頂 && 工具列吸頂}>
+        <Card size="small" styles={{ body: { padding: '12px 16px' } }}>
+          <工具列>
+            <Space wrap size={10}>
+              <Text type="secondary">語料</Text>
+              <Text strong>{語料來源名}</Text>
+              {當前語料 ? (
+                <Text type="secondary">共 {當前語料.length.toLocaleString()} 句</Text>
+              ) : (
+                語料載入中 && <Text type="secondary">加載中…</Text>
+              )}
+              <工具列分隔 type="vertical" />
+              <Text type="secondary">測評句數</Text>
+              <Select
+                value={句數}
+                onChange={設置句數}
+                options={句數選項}
+                style={{ width: 132 }}
+                disabled={!當前語料}
+              />
+              <Upload
+                accept=".txt,text/plain"
+                showUploadList={false}
+                beforeUpload={file => {
+                  const 讀取 = new FileReader()
+                  讀取.onload = () => {
+                    const 文本 = String(讀取.result ?? '')
+                    const 句子 = 解析句子文本(文本)
+                    if (句子.length === 0) {
+                      message.error('文件裏没有可用的中文句子（一行一句）')
+                      return
+                    }
+                    設置上傳句庫(句子)
+                    設置上傳檔名(file.name)
+                    設置結果(null)
+                    設置句準(null)
+                    // 換了語料：正在跑的那輪作廢，免得到時候把舊語料的結果寫回來
+                    運行序號.current += 1
+                    設置計算中(false)
+                    message.success(`已載入 ${句子.length.toLocaleString()} 句`)
                   }
-                  設置上傳句庫(句子)
-                  設置上傳檔名(file.name)
-                  設置結果(null)
-                  設置句準(null)
-                  // 換了語料：正在跑的那輪作廢，免得到時候把舊語料的結果寫回來
-                  運行序號.current += 1
-                  設置計算中(false)
-                  message.success(`已載入 ${句子.length.toLocaleString()} 句`)
-                }
-                讀取.readAsText(file, 'utf-8')
-                return false
-              }}
-            >
-              <Button icon={<UploadOutlined />}>上傳句子</Button>
-            </Upload>
-            {上傳句庫 && (
-              <Button
-                onClick={() => {
-                  設置上傳句庫(null)
-                  設置上傳檔名('')
-                  設置結果(null)
-                  設置句準(null)
-                  運行序號.current += 1
-                  設置計算中(false)
+                  讀取.readAsText(file, 'utf-8')
+                  return false
                 }}
               >
-                恢復内置語料
-              </Button>
-            )}
-          </Space>
+                <Button icon={<UploadOutlined />}>上傳句子</Button>
+              </Upload>
+              {上傳句庫 && (
+                <Button
+                  onClick={() => {
+                    設置上傳句庫(null)
+                    設置上傳檔名('')
+                    設置結果(null)
+                    設置句準(null)
+                    運行序號.current += 1
+                    設置計算中(false)
+                  }}
+                >
+                  恢復内置語料
+                </Button>
+              )}
+            </Space>
 
-          <Space size={14} wrap>
-            {計算中 && <解碼進度 設置器={進度設置器} />}
-            <Button
-              type="primary"
-              icon={<ReloadOutlined />}
-              onClick={() => void 執行測評()}
-              loading={計算中}
-              disabled={!處理後碼表 || 待測句子.length === 0}
-            >
-              開始測評
-            </Button>
-            {/* 幾萬句要跑幾分鐘，以前只能刷新頁面——而刷新又會清掉碼表 */}
-            {計算中 && (
+            <Space size={14} wrap>
+              {計算中 && <解碼進度 設置器={進度設置器} />}
               <Button
-                danger
-                icon={<StopOutlined />}
-                onClick={() => {
-                  中止標記.current = true
-                }}
+                type="primary"
+                icon={<ReloadOutlined />}
+                onClick={() => void 執行測評()}
+                loading={計算中}
+                disabled={!處理後碼表 || 待測句子.length === 0}
               >
-                停止
+                {參數已變更 ? '重新測評' : '開始測評'}
               </Button>
+              {/* 幾萬句要跑幾分鐘，以前只能刷新頁面——而刷新又會清掉碼表 */}
+              {計算中 && (
+                <Button
+                  danger
+                  icon={<StopOutlined />}
+                  onClick={() => {
+                    中止標記.current = true
+                  }}
+                >
+                  停止
+                </Button>
+              )}
+            </Space>
+            {參數已變更 && !計算中 && (
+              <Text type="secondary" style={{ flexBasis: '100%', fontSize: 12 }}>
+                參數已變更，下面的結果還是上一次的；按「重新測評」才會更新。
+              </Text>
             )}
-          </Space>
-        </工具列>
-      </Card>
+          </工具列>
+        </Card>
+      </吸頂列>
 
       {簡碼指標 && 結果 && (
         <Tabs
