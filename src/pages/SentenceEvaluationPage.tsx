@@ -399,6 +399,8 @@ const 整句測評頁: React.FC = () => {
   const [視圖, 設置視圖] = useState<視圖鍵>('概覽')
   const [指標口徑, 設置指標口徑] = useState<指標口徑>('簡碼')
   const [缺字展開, 設置缺字展開] = useState(false)
+  /* 詳細章節保留明確入口但默認收起：首屏先給結論，不要把表格牆推到用户臉上 */
+  const [詳情展開, 設置詳情展開] = useState(false)
   /* 當量表没拿到（網絡／路徑問題）：當量相關指標會是 0，得在頁面上説清楚，
      否則用户看到的是一排 0.000，以爲是算錯了 */
   const [當量缺失, 設置當量缺失] = useState(false)
@@ -639,6 +641,24 @@ const 整句測評頁: React.FC = () => {
       上次測評參數.句數 !== 句數 ||
       上次測評參數.語料 !== 當前語料)
 
+  /* 章節導航：點一下先展開詳情再滚過去。用 rAF 等摺疊區掛載完再定位，
+     直接 scrollIntoView 會停在還没長出來的空位上。 */
+  const 跳到章節 = (編號: string) => {
+    設置詳情展開(true)
+    requestAnimationFrame(() => {
+      document
+        .getElementById(`章節-${編號}`)
+        ?.scrollIntoView({ behavior: 'smooth', block: 'start' })
+    })
+  }
+
+  const 章節按鈕 = [
+    { id: '核心', 名稱: '核心指標' },
+    { id: '句準', 名稱: '句準率' },
+    { id: '對比', 名稱: '全碼／簡碼' },
+    { id: '詳情', 名稱: '詳細分析' },
+  ]
+
   const 概覽内容 = 簡碼指標 && 結果 && (
     <Space orientation="vertical" size={16} style={{ width: '100%' }}>
       <div>
@@ -672,55 +692,57 @@ const 整句測評頁: React.FC = () => {
             }
           />
         )}
-        <指標格>
-          {指標卡配置表.map(配置 => {
-            const 值 = 配置.取值(當前指標 ?? 簡碼指標, 句準)
-            if (值 === null) return null
-            return (
-              <Card key={配置.名稱} size="small">
-                <Statistic title={配置.名稱} value={值} precision={配置.精度} suffix={配置.後綴} />
-                <Text type="secondary" style={{ fontSize: 12 }}>
-                  {配置.説明}
-                </Text>
-              </Card>
-            )
-          })}
-        </指標格>
-      </div>
-
-      <Card size="small" title="全碼 / 簡碼 對比">
-        {/* 不給 scroll：縱表 4 列，交給表格自動鋪滿容器，右側就不會留一片空白 */}
-        <Table
-          rowKey="名稱"
-          size="small"
-          bordered
-          tableLayout="fixed"
-          pagination={false}
-          columns={對比列}
-          dataSource={對比數據}
-        />
-        <Paragraph type="secondary" style={{ marginTop: 12, marginBottom: 0, fontSize: 12 }}>
-          參與統計 {簡碼指標.句數.toLocaleString()} 句 · 共 {簡碼指標.總字數.toLocaleString()} 字 ·
-          缺字跳過 {結果.缺字句數.toLocaleString()} 句
-          {結果.缺字例.length > 0 && `（例：${結果.缺字例[0]}）`}
-          {結果.缺字例.length > 1 && (
+        <div
+          style={{
+            display: 'flex',
+            alignItems: 'center',
+            flexWrap: 'wrap',
+            gap: 4,
+            marginBottom: 10,
+          }}
+        >
+          <Text type="secondary" style={{ fontSize: 12, marginRight: 4 }}>
+            快速定位
+          </Text>
+          {章節按鈕.map(項 => (
             <Button
+              key={項.id}
               type="link"
               size="small"
-              style={{ padding: '0 4px' }}
-              onClick={() => 設置缺字展開(true)}
+              style={{ padding: '0 6px' }}
+              onClick={() => 跳到章節(項.id)}
             >
-              查看全部 {結果.缺字例.length} 條
+              {項.名稱}
             </Button>
-          )}
-        </Paragraph>
-        <Paragraph type="secondary" style={{ marginTop: 4, marginBottom: 0, fontSize: 12 }}>
-          「變化」是簡碼相對全碼的增減幅度：減號（桌面寫「省」）即改善，加號（「多」）即變差。
-          句準率只有全碼口徑，見下方句準率卡。
-        </Paragraph>
-      </Card>
+          ))}
+          <Text type="secondary" style={{ fontSize: 12, marginLeft: 'auto' }}>
+            {詳情展開 ? '詳細分析已展開' : '詳細分析已收起，點上方按鈕可展開'}
+          </Text>
+        </div>
+        <div id="章節-核心">
+          <指標格>
+            {指標卡配置表.map(配置 => {
+              const 值 = 配置.取值(當前指標 ?? 簡碼指標, 句準)
+              if (值 === null) return null
+              return (
+                <Card key={配置.名稱} size="small">
+                  <Statistic
+                    title={配置.名稱}
+                    value={值}
+                    precision={配置.精度}
+                    suffix={配置.後綴}
+                  />
+                  <Text type="secondary" style={{ fontSize: 12 }}>
+                    {配置.説明}
+                  </Text>
+                </Card>
+              )
+            })}
+          </指標格>
+        </div>
+      </div>
 
-      <Card size="small" title="句準率（整句逐字全碼連打）">
+      <Card id="章節-句準" size="small" title="句準率（整句逐字全碼連打）">
         {句準錯誤 && <Alert type="error" showIcon style={{ marginBottom: 12 }} title={句準錯誤} />}
         {!句準 && !句準錯誤 && (
           <Text type="secondary">
@@ -856,387 +878,402 @@ const 整句測評頁: React.FC = () => {
                 </Text>
               </div>
             )}
-            {句準.逐字首選 && (
-              <div style={{ marginBottom: 16 }}>
-                <div
-                  style={{
-                    display: 'flex',
-                    alignItems: 'baseline',
-                    flexWrap: 'wrap',
-                    gap: '4px 10px',
-                    marginBottom: 10,
-                  }}
-                >
-                  <Text strong style={{ fontSize: 13 }}>
-                    逐字首選基線
-                  </Text>
-                  <Text type="secondary" style={{ fontSize: 12 }}>
-                    每字敲完全碼直接上屏該碼首選，不經語言模型；與上方句準率的差額就是模型的作用
-                  </Text>
-                </div>
-                <div
-                  style={{
-                    display: 手機 ? 'grid' : 'flex',
-                    gridTemplateColumns: '1fr 1fr',
-                    flexWrap: 'wrap',
-                    gap: 手機 ? 18 : 32,
-                  }}
-                >
-                  <數字條
-                    名稱="首選句準率"
-                    值={`${句準.逐字首選.句準率.toFixed(2)}%`}
-                    副={`${句準.逐字首選.句數.toLocaleString()} 句`}
-                  />
-                  <數字條
-                    名稱="首選字準率"
-                    值={`${句準.逐字首選.字準率.toFixed(3)}%`}
-                    副="逐字比對，同「綜合準確率」口徑"
-                  />
-                  <數字條
-                    名稱="平均碼長"
-                    值={句準.平均碼長.toFixed(2)}
-                    副="鍵 / 字，不含選重與上屏鍵"
-                  />
-                </div>
-              </div>
-            )}
-            {句準.句長分桶.length > 0 && (
-              <>
-                <div
-                  style={{
-                    display: 'flex',
-                    alignItems: 'baseline',
-                    flexWrap: 'wrap',
-                    gap: '4px 10px',
-                    marginBottom: 10,
-                  }}
-                >
-                  <Text strong style={{ fontSize: 13 }}>
-                    按句長
-                  </Text>
-                  <Text type="secondary" style={{ fontSize: 12 }}>
-                    長句一旦退化，整句平均會被短句掩蓋
-                  </Text>
-                </div>
-                <Table
-                  size="small"
-                  rowKey="名稱"
-                  dataSource={句準.句長分桶}
-                  pagination={false}
-                  tableLayout="fixed"
-                  style={{ marginBottom: 14, width: 手機 ? '100%' : 460 }}
-                  columns={[
-                    { title: '句長', dataIndex: '名稱', width: 手機 ? 88 : 150 },
-                    {
-                      title: '句數',
-                      dataIndex: '句數',
-                      width: 手機 ? 68 : 100,
-                      align: 'right',
-                      render: (值: number) => 值.toLocaleString(),
-                    },
-                    {
-                      title: '句準率',
-                      dataIndex: '首準',
-                      width: 手機 ? 78 : 104,
-                      align: 'right',
-                      render: (值: number, 行: { 句數: number }) =>
-                        `${((值 / Math.max(行.句數, 1)) * 100).toFixed(2)}%`,
-                    },
-                    {
-                      title: '字準率',
-                      dataIndex: '字準率',
-                      align: 'right',
-                      render: (值: number) => `${值.toFixed(3)}%`,
-                    },
-                  ]}
-                />
-              </>
-            )}
-            {句準.分領域.length > 0 && (
-              <>
-                <div
-                  style={{
-                    display: 'flex',
-                    alignItems: 'baseline',
-                    flexWrap: 'wrap',
-                    gap: '4px 10px',
-                    marginBottom: 10,
-                  }}
-                >
-                  <Text strong style={{ fontSize: 13 }}>
-                    按領域
-                  </Text>
-                  <Text type="secondary" style={{ fontSize: 12 }}>
-                    {句準.分領域.length} 個領域 · 句準率由低到高 · 宏平均{' '}
-                    {句準.宏平均?.句準率.toFixed(2)}%（整體 {句準.首準率.toFixed(2)}%）
-                  </Text>
-                </div>
-                <Table
-                  size="small"
-                  rowKey="名稱"
-                  dataSource={句準.分領域}
-                  pagination={{ pageSize: 10, showSizeChanger: false, hideOnSinglePage: true }}
-                  tableLayout="fixed"
-                  style={{ marginBottom: 14 }}
-                  columns={建立分領域列(手機, 是nova語料)}
-                />
-                <Paragraph
-                  type="secondary"
-                  style={{ marginTop: -6, marginBottom: 14, fontSize: 12 }}
-                >
-                  宏平均是各領域句準率的算術平均（{句準.宏平均?.句準率.toFixed(2)}%），整體{' '}
-                  {句準.首準率.toFixed(2)}% 是按句數加權的；領域之間句數不等時兩者會拉開，
-                  差距越大説明短板越集中在少數領域。單個領域句數少時置信區間很寬，看大趨勢即可。
-                </Paragraph>
-              </>
-            )}
-            {句準.當量對比 && (
-              <div style={{ marginBottom: 16 }}>
-                <div
-                  style={{
-                    display: 'flex',
-                    alignItems: 'baseline',
-                    flexWrap: 'wrap',
-                    gap: '4px 10px',
-                    marginBottom: 10,
-                  }}
-                >
-                  <Text strong style={{ fontSize: 13 }}>
-                    當量對比
-                  </Text>
-                  <Text type="secondary" style={{ fontSize: 12 }}>
-                    同一條逐字全碼鍵流按兩種切法算：字内只看字碼内部，整句把字與字之間那一對也算進去
-                  </Text>
-                </div>
-                <div
-                  style={{
-                    display: 手機 ? 'grid' : 'flex',
-                    gridTemplateColumns: '1fr 1fr',
-                    flexWrap: 'wrap',
-                    gap: 手機 ? 18 : 32,
-                  }}
-                >
-                  <數字條
-                    名稱="字内當量"
-                    值={句準.當量對比.單字均.toFixed(3)}
-                    副={`${句準.當量對比.字内對數.toLocaleString()} 個字内鍵對`}
-                  />
-                  <數字條
-                    名稱="整句當量"
-                    值={句準.當量對比.連續均.toFixed(3)}
-                    副={`含 ${句準.當量對比.跨字對數.toLocaleString()} 個字間過渡`}
-                  />
-                  <數字條
-                    名稱="字間過渡"
-                    值={句準.當量對比.跨字均.toFixed(3)}
-                    副={`整句比字内 ${
-                      句準.當量對比.連續均 - 句準.當量對比.單字均 >= 0 ? '+' : ''
-                    }${(句準.當量對比.連續均 - 句準.當量對比.單字均).toFixed(3)}`}
-                  />
-                </div>
-              </div>
-            )}
-            {句準.提前上屏 && (
-              <div style={{ marginBottom: 16 }}>
-                <div
-                  style={{
-                    display: 'flex',
-                    alignItems: 'baseline',
-                    flexWrap: 'wrap',
-                    gap: '4px 10px',
-                    marginBottom: 10,
-                  }}
-                >
-                  <Text strong style={{ fontSize: 13 }}>
-                    提前上屏
-                  </Text>
-                  <Text type="secondary" style={{ fontSize: 12 }}>
-                    按前 {句準.提前上屏.句數.toLocaleString()} 句統計 · 前綴置信够（≥
-                    99.5%）就當場提交，錯字會一路留到底
-                  </Text>
-                </div>
-                <div
-                  style={{
-                    display: 手機 ? 'grid' : 'flex',
-                    gridTemplateColumns: '1fr 1fr',
-                    flexWrap: 'wrap',
-                    gap: 手機 ? 18 : 32,
-                  }}
-                >
-                  <數字條
-                    名稱="覆蓋率"
-                    值={`${句準.提前上屏.覆蓋率.toFixed(2)}%`}
-                    副={`提前上屏 ${句準.提前上屏.上屏字數.toLocaleString()} / ${句準.提前上屏.字總數.toLocaleString()} 字`}
-                  />
-                  <數字條 名稱="上屏次數" 值={句準.提前上屏.次數均.toFixed(2)} 副="次 / 句" />
-                  <數字條
-                    名稱="殘留碼長"
-                    值={`${句準.提前上屏.殘留均.toFixed(2)} 鍵`}
-                    副="句末留給空格上屏"
-                  />
-                  <數字條
-                    名稱="上屏準確"
-                    值={`${句準.提前上屏.上屏準確率.toFixed(3)}%`}
-                    副={`錯 ${句準.提前上屏.錯上屏字數.toLocaleString()} 字`}
-                  />
-                </div>
-              </div>
-            )}
-            {逐鍵延遲 && 逐鍵延遲.鍵數 > 0 && (
-              <div style={{ marginBottom: 16 }}>
-                <div
-                  style={{
-                    display: 'flex',
-                    alignItems: 'baseline',
-                    flexWrap: 'wrap',
-                    gap: '4px 10px',
-                    marginBottom: 10,
-                  }}
-                >
-                  <Text strong style={{ fontSize: 13 }}>
-                    按鍵延遲
-                  </Text>
-                  <Text type="secondary" style={{ fontSize: 12 }}>
-                    前 {逐鍵延遲.句數} 句 · {逐鍵延遲.鍵數.toLocaleString()}{' '}
-                    鍵，每鍵都從頭解全前綴（非增量解碼，數值偏保守）
-                    {逐鍵延遲.已中止 && '；已中止，只含已測部分'}
-                  </Text>
-                </div>
-                <div
-                  style={{
-                    display: 手機 ? 'grid' : 'flex',
-                    gridTemplateColumns: '1fr 1fr',
-                    flexWrap: 'wrap',
-                    gap: 手機 ? 18 : 32,
-                    marginBottom: 12,
-                  }}
-                >
-                  <數字條
-                    名稱="每鍵均"
-                    值={`${逐鍵延遲.均.toFixed(2)} ms`}
-                    副={`p50 ${逐鍵延遲.p50.toFixed(2)} · p99 ${逐鍵延遲.p99.toFixed(1)}`}
-                  />
-                  <數字條
-                    名稱="p95"
-                    值={`${逐鍵延遲.p95.toFixed(1)} ms`}
-                    副={`最大 ${逐鍵延遲.最大.toFixed(0)} ms`}
-                  />
-                  <數字條
-                    名稱="超 30ms"
-                    值={`${逐鍵延遲.超30.toLocaleString()} 鍵`}
-                    副={`${((逐鍵延遲.超30 / Math.max(逐鍵延遲.鍵數, 1)) * 100).toFixed(2)}%`}
-                  />
-                  <數字條
-                    名稱="超 100ms"
-                    值={`${逐鍵延遲.超100.toLocaleString()} 鍵`}
-                    副={`${((逐鍵延遲.超100 / Math.max(逐鍵延遲.鍵數, 1)) * 100).toFixed(2)}%`}
-                  />
-                </div>
-                {逐鍵延遲.分段.length > 0 && (
+            <div
+              style={{
+                display: 'flex',
+                justifyContent: 'flex-end',
+                marginBottom: 8,
+              }}
+            >
+              <Button size="small" onClick={() => 設置詳情展開(值 => !值)}>
+                {詳情展開 ? '收起詳細分析' : '展開詳細分析'}
+              </Button>
+            </div>
+            {詳情展開 && (
+              <div id="章節-詳情">
+                {句準.逐字首選 && (
+                  <div style={{ marginBottom: 16 }}>
+                    <div
+                      style={{
+                        display: 'flex',
+                        alignItems: 'baseline',
+                        flexWrap: 'wrap',
+                        gap: '4px 10px',
+                        marginBottom: 10,
+                      }}
+                    >
+                      <Text strong style={{ fontSize: 13 }}>
+                        逐字首選基線
+                      </Text>
+                      <Text type="secondary" style={{ fontSize: 12 }}>
+                        每字敲完全碼直接上屏該碼首選，不經語言模型；與上方句準率的差額就是模型的作用
+                      </Text>
+                    </div>
+                    <div
+                      style={{
+                        display: 手機 ? 'grid' : 'flex',
+                        gridTemplateColumns: '1fr 1fr',
+                        flexWrap: 'wrap',
+                        gap: 手機 ? 18 : 32,
+                      }}
+                    >
+                      <數字條
+                        名稱="首選句準率"
+                        值={`${句準.逐字首選.句準率.toFixed(2)}%`}
+                        副={`${句準.逐字首選.句數.toLocaleString()} 句`}
+                      />
+                      <數字條
+                        名稱="首選字準率"
+                        值={`${句準.逐字首選.字準率.toFixed(3)}%`}
+                        副="逐字比對，同「綜合準確率」口徑"
+                      />
+                      <數字條
+                        名稱="平均碼長"
+                        值={句準.平均碼長.toFixed(2)}
+                        副="鍵 / 字，不含選重與上屏鍵"
+                      />
+                    </div>
+                  </div>
+                )}
+                {句準.句長分桶.length > 0 && (
+                  <>
+                    <div
+                      style={{
+                        display: 'flex',
+                        alignItems: 'baseline',
+                        flexWrap: 'wrap',
+                        gap: '4px 10px',
+                        marginBottom: 10,
+                      }}
+                    >
+                      <Text strong style={{ fontSize: 13 }}>
+                        按句長
+                      </Text>
+                      <Text type="secondary" style={{ fontSize: 12 }}>
+                        長句一旦退化，整句平均會被短句掩蓋
+                      </Text>
+                    </div>
+                    <Table
+                      size="small"
+                      rowKey="名稱"
+                      dataSource={句準.句長分桶}
+                      pagination={false}
+                      tableLayout="fixed"
+                      style={{ marginBottom: 14, width: 手機 ? '100%' : 460 }}
+                      columns={[
+                        { title: '句長', dataIndex: '名稱', width: 手機 ? 88 : 150 },
+                        {
+                          title: '句數',
+                          dataIndex: '句數',
+                          width: 手機 ? 68 : 100,
+                          align: 'right',
+                          render: (值: number) => 值.toLocaleString(),
+                        },
+                        {
+                          title: '句準率',
+                          dataIndex: '首準',
+                          width: 手機 ? 78 : 104,
+                          align: 'right',
+                          render: (值: number, 行: { 句數: number }) =>
+                            `${((值 / Math.max(行.句數, 1)) * 100).toFixed(2)}%`,
+                        },
+                        {
+                          title: '字準率',
+                          dataIndex: '字準率',
+                          align: 'right',
+                          render: (值: number) => `${值.toFixed(3)}%`,
+                        },
+                      ]}
+                    />
+                  </>
+                )}
+                {句準.分領域.length > 0 && (
+                  <>
+                    <div
+                      style={{
+                        display: 'flex',
+                        alignItems: 'baseline',
+                        flexWrap: 'wrap',
+                        gap: '4px 10px',
+                        marginBottom: 10,
+                      }}
+                    >
+                      <Text strong style={{ fontSize: 13 }}>
+                        按領域
+                      </Text>
+                      <Text type="secondary" style={{ fontSize: 12 }}>
+                        {句準.分領域.length} 個領域 · 句準率由低到高 · 宏平均{' '}
+                        {句準.宏平均?.句準率.toFixed(2)}%（整體 {句準.首準率.toFixed(2)}%）
+                      </Text>
+                    </div>
+                    <Table
+                      size="small"
+                      rowKey="名稱"
+                      dataSource={句準.分領域}
+                      pagination={{ pageSize: 10, showSizeChanger: false, hideOnSinglePage: true }}
+                      tableLayout="fixed"
+                      style={{ marginBottom: 14 }}
+                      columns={建立分領域列(手機, 是nova語料)}
+                    />
+                    <Paragraph
+                      type="secondary"
+                      style={{ marginTop: -6, marginBottom: 14, fontSize: 12 }}
+                    >
+                      宏平均是各領域句準率的算術平均（{句準.宏平均?.句準率.toFixed(2)}%），整體{' '}
+                      {句準.首準率.toFixed(2)}% 是按句數加權的；領域之間句數不等時兩者會拉開，
+                      差距越大説明短板越集中在少數領域。單個領域句數少時置信區間很寬，看大趨勢即可。
+                    </Paragraph>
+                  </>
+                )}
+                {句準.當量對比 && (
+                  <div style={{ marginBottom: 16 }}>
+                    <div
+                      style={{
+                        display: 'flex',
+                        alignItems: 'baseline',
+                        flexWrap: 'wrap',
+                        gap: '4px 10px',
+                        marginBottom: 10,
+                      }}
+                    >
+                      <Text strong style={{ fontSize: 13 }}>
+                        當量對比
+                      </Text>
+                      <Text type="secondary" style={{ fontSize: 12 }}>
+                        同一條逐字全碼鍵流按兩種切法算：字内只看字碼内部，整句把字與字之間那一對也算進去
+                      </Text>
+                    </div>
+                    <div
+                      style={{
+                        display: 手機 ? 'grid' : 'flex',
+                        gridTemplateColumns: '1fr 1fr',
+                        flexWrap: 'wrap',
+                        gap: 手機 ? 18 : 32,
+                      }}
+                    >
+                      <數字條
+                        名稱="字内當量"
+                        值={句準.當量對比.單字均.toFixed(3)}
+                        副={`${句準.當量對比.字内對數.toLocaleString()} 個字内鍵對`}
+                      />
+                      <數字條
+                        名稱="整句當量"
+                        值={句準.當量對比.連續均.toFixed(3)}
+                        副={`含 ${句準.當量對比.跨字對數.toLocaleString()} 個字間過渡`}
+                      />
+                      <數字條
+                        名稱="字間過渡"
+                        值={句準.當量對比.跨字均.toFixed(3)}
+                        副={`整句比字内 ${
+                          句準.當量對比.連續均 - 句準.當量對比.單字均 >= 0 ? '+' : ''
+                        }${(句準.當量對比.連續均 - 句準.當量對比.單字均).toFixed(3)}`}
+                      />
+                    </div>
+                  </div>
+                )}
+                {句準.提前上屏 && (
+                  <div style={{ marginBottom: 16 }}>
+                    <div
+                      style={{
+                        display: 'flex',
+                        alignItems: 'baseline',
+                        flexWrap: 'wrap',
+                        gap: '4px 10px',
+                        marginBottom: 10,
+                      }}
+                    >
+                      <Text strong style={{ fontSize: 13 }}>
+                        提前上屏
+                      </Text>
+                      <Text type="secondary" style={{ fontSize: 12 }}>
+                        按前 {句準.提前上屏.句數.toLocaleString()} 句統計 · 前綴置信够（≥
+                        99.5%）就當場提交，錯字會一路留到底
+                      </Text>
+                    </div>
+                    <div
+                      style={{
+                        display: 手機 ? 'grid' : 'flex',
+                        gridTemplateColumns: '1fr 1fr',
+                        flexWrap: 'wrap',
+                        gap: 手機 ? 18 : 32,
+                      }}
+                    >
+                      <數字條
+                        名稱="覆蓋率"
+                        值={`${句準.提前上屏.覆蓋率.toFixed(2)}%`}
+                        副={`提前上屏 ${句準.提前上屏.上屏字數.toLocaleString()} / ${句準.提前上屏.字總數.toLocaleString()} 字`}
+                      />
+                      <數字條 名稱="上屏次數" 值={句準.提前上屏.次數均.toFixed(2)} 副="次 / 句" />
+                      <數字條
+                        名稱="殘留碼長"
+                        值={`${句準.提前上屏.殘留均.toFixed(2)} 鍵`}
+                        副="句末留給空格上屏"
+                      />
+                      <數字條
+                        名稱="上屏準確"
+                        值={`${句準.提前上屏.上屏準確率.toFixed(3)}%`}
+                        副={`錯 ${句準.提前上屏.錯上屏字數.toLocaleString()} 字`}
+                      />
+                    </div>
+                  </div>
+                )}
+                {逐鍵延遲 && 逐鍵延遲.鍵數 > 0 && (
+                  <div style={{ marginBottom: 16 }}>
+                    <div
+                      style={{
+                        display: 'flex',
+                        alignItems: 'baseline',
+                        flexWrap: 'wrap',
+                        gap: '4px 10px',
+                        marginBottom: 10,
+                      }}
+                    >
+                      <Text strong style={{ fontSize: 13 }}>
+                        按鍵延遲
+                      </Text>
+                      <Text type="secondary" style={{ fontSize: 12 }}>
+                        前 {逐鍵延遲.句數} 句 · {逐鍵延遲.鍵數.toLocaleString()}{' '}
+                        鍵，每鍵都從頭解全前綴（非增量解碼，數值偏保守）
+                        {逐鍵延遲.已中止 && '；已中止，只含已測部分'}
+                      </Text>
+                    </div>
+                    <div
+                      style={{
+                        display: 手機 ? 'grid' : 'flex',
+                        gridTemplateColumns: '1fr 1fr',
+                        flexWrap: 'wrap',
+                        gap: 手機 ? 18 : 32,
+                        marginBottom: 12,
+                      }}
+                    >
+                      <數字條
+                        名稱="每鍵均"
+                        值={`${逐鍵延遲.均.toFixed(2)} ms`}
+                        副={`p50 ${逐鍵延遲.p50.toFixed(2)} · p99 ${逐鍵延遲.p99.toFixed(1)}`}
+                      />
+                      <數字條
+                        名稱="p95"
+                        值={`${逐鍵延遲.p95.toFixed(1)} ms`}
+                        副={`最大 ${逐鍵延遲.最大.toFixed(0)} ms`}
+                      />
+                      <數字條
+                        名稱="超 30ms"
+                        值={`${逐鍵延遲.超30.toLocaleString()} 鍵`}
+                        副={`${((逐鍵延遲.超30 / Math.max(逐鍵延遲.鍵數, 1)) * 100).toFixed(2)}%`}
+                      />
+                      <數字條
+                        名稱="超 100ms"
+                        值={`${逐鍵延遲.超100.toLocaleString()} 鍵`}
+                        副={`${((逐鍵延遲.超100 / Math.max(逐鍵延遲.鍵數, 1)) * 100).toFixed(2)}%`}
+                      />
+                    </div>
+                    {逐鍵延遲.分段.length > 0 && (
+                      <Table
+                        size="small"
+                        rowKey="名稱"
+                        dataSource={逐鍵延遲.分段}
+                        pagination={false}
+                        tableLayout="fixed"
+                        style={{ width: 手機 ? '100%' : 460 }}
+                        columns={[
+                          { title: '句内位置', dataIndex: '名稱', width: 手機 ? 96 : 150 },
+                          {
+                            title: '鍵數',
+                            dataIndex: '鍵數',
+                            width: 手機 ? 72 : 100,
+                            align: 'right',
+                            render: (值: number) => 值.toLocaleString(),
+                          },
+                          {
+                            title: '均耗時',
+                            dataIndex: '均',
+                            align: 'right',
+                            render: (值: number) => `${值.toFixed(2)} ms`,
+                          },
+                          {
+                            title: 'p95',
+                            dataIndex: 'p95',
+                            width: 手機 ? 78 : 104,
+                            align: 'right',
+                            render: (值: number) => `${值.toFixed(1)} ms`,
+                          },
+                        ]}
+                      />
+                    )}
+                  </div>
+                )}
+                {句準.錯例.length > 0 ? (
                   <Table
                     size="small"
-                    rowKey="名稱"
-                    dataSource={逐鍵延遲.分段}
-                    pagination={false}
-                    tableLayout="fixed"
-                    style={{ width: 手機 ? '100%' : 460 }}
-                    columns={[
-                      { title: '句内位置', dataIndex: '名稱', width: 手機 ? 96 : 150 },
-                      {
-                        title: '鍵數',
-                        dataIndex: '鍵數',
-                        width: 手機 ? 72 : 100,
-                        align: 'right',
-                        render: (值: number) => 值.toLocaleString(),
-                      },
-                      {
-                        title: '均耗時',
-                        dataIndex: '均',
-                        align: 'right',
-                        render: (值: number) => `${值.toFixed(2)} ms`,
-                      },
-                      {
-                        title: 'p95',
-                        dataIndex: 'p95',
-                        width: 手機 ? 78 : 104,
-                        align: 'right',
-                        render: (值: number) => `${值.toFixed(1)} ms`,
-                      },
-                    ]}
+                    rowKey={(行, 序) => `${序}-${行.碼.slice(0, 12)}`}
+                    dataSource={句準.錯例}
+                    pagination={{ pageSize: 10, showSizeChanger: false }}
+                    columns={
+                      手機
+                        ? [
+                            {
+                              title: '原句 / 解碼首選',
+                              dataIndex: '句子',
+                              render: (值: string, 行: 句準結果['錯例'][number]) => (
+                                <div>
+                                  <div style={{ fontSize: 13 }}>{值}</div>
+                                  <Text type="secondary" style={{ fontSize: 12 }}>
+                                    {行.首選 || '（無候選）'}
+                                  </Text>
+                                </div>
+                              ),
+                            },
+                            {
+                              title: '名次',
+                              width: 96,
+                              align: 'right',
+                              render: (_: unknown, 行: 句準結果['錯例'][number]) => (
+                                <div>
+                                  <div>{行.名次 >= 6 ? '候選外' : `第 ${行.名次}`}</div>
+                                  <Text type="secondary" style={{ fontSize: 12 }}>
+                                    錯 {行.字錯}/{[...行.句子].length}
+                                  </Text>
+                                  <Text type="secondary" style={{ fontSize: 12, display: 'block' }}>
+                                    替{行.錯型.替換} 删{行.錯型.删除} 插{行.錯型.插入}
+                                  </Text>
+                                </div>
+                              ),
+                            },
+                          ]
+                        : [
+                            { title: '原句', dataIndex: '句子', ellipsis: true },
+                            { title: '解碼首選', dataIndex: '首選', ellipsis: true, width: 320 },
+                            {
+                              title: '名次',
+                              dataIndex: '名次',
+                              width: 80,
+                              align: 'right',
+                              render: (值: number) => (值 >= 6 ? '候選外' : 值),
+                            },
+                            {
+                              title: '字錯',
+                              dataIndex: '字錯',
+                              width: 84,
+                              align: 'right',
+                              render: (值: number, 行: 句準結果['錯例'][number]) =>
+                                `${值}/${[...行.句子].length}`,
+                            },
+                            {
+                              title: '錯型',
+                              width: 130,
+                              align: 'right',
+                              render: (_: unknown, 行: 句準結果['錯例'][number]) =>
+                                `替 ${行.錯型.替換} · 删 ${行.錯型.删除} · 插 ${行.錯型.插入}`,
+                            },
+                          ]
+                    }
                   />
+                ) : (
+                  <Text type="secondary">
+                    没有錯例——原句全部排在第一位。方案的全碼本身足够唯一時就是這個結果，屬正常。
+                  </Text>
                 )}
               </div>
-            )}
-            {句準.錯例.length > 0 ? (
-              <Table
-                size="small"
-                rowKey={(行, 序) => `${序}-${行.碼.slice(0, 12)}`}
-                dataSource={句準.錯例}
-                pagination={{ pageSize: 10, showSizeChanger: false }}
-                columns={
-                  手機
-                    ? [
-                        {
-                          title: '原句 / 解碼首選',
-                          dataIndex: '句子',
-                          render: (值: string, 行: 句準結果['錯例'][number]) => (
-                            <div>
-                              <div style={{ fontSize: 13 }}>{值}</div>
-                              <Text type="secondary" style={{ fontSize: 12 }}>
-                                {行.首選 || '（無候選）'}
-                              </Text>
-                            </div>
-                          ),
-                        },
-                        {
-                          title: '名次',
-                          width: 96,
-                          align: 'right',
-                          render: (_: unknown, 行: 句準結果['錯例'][number]) => (
-                            <div>
-                              <div>{行.名次 >= 6 ? '候選外' : `第 ${行.名次}`}</div>
-                              <Text type="secondary" style={{ fontSize: 12 }}>
-                                錯 {行.字錯}/{[...行.句子].length}
-                              </Text>
-                              <Text type="secondary" style={{ fontSize: 12, display: 'block' }}>
-                                替{行.錯型.替換} 删{行.錯型.删除} 插{行.錯型.插入}
-                              </Text>
-                            </div>
-                          ),
-                        },
-                      ]
-                    : [
-                        { title: '原句', dataIndex: '句子', ellipsis: true },
-                        { title: '解碼首選', dataIndex: '首選', ellipsis: true, width: 320 },
-                        {
-                          title: '名次',
-                          dataIndex: '名次',
-                          width: 80,
-                          align: 'right',
-                          render: (值: number) => (值 >= 6 ? '候選外' : 值),
-                        },
-                        {
-                          title: '字錯',
-                          dataIndex: '字錯',
-                          width: 84,
-                          align: 'right',
-                          render: (值: number, 行: 句準結果['錯例'][number]) =>
-                            `${值}/${[...行.句子].length}`,
-                        },
-                        {
-                          title: '錯型',
-                          width: 130,
-                          align: 'right',
-                          render: (_: unknown, 行: 句準結果['錯例'][number]) =>
-                            `替 ${行.錯型.替換} · 删 ${行.錯型.删除} · 插 ${行.錯型.插入}`,
-                        },
-                      ]
-                }
-              />
-            ) : (
-              <Text type="secondary">
-                没有錯例——原句全部排在第一位。方案的全碼本身足够唯一時就是這個結果，屬正常。
-              </Text>
             )}
             <Paragraph type="secondary" style={{ marginTop: 12, marginBottom: 0, fontSize: 12 }}>
               模型只用語料後 45,000 句訓練，測評取前{' '}
@@ -1263,6 +1300,38 @@ const 整句測評頁: React.FC = () => {
             </Paragraph>
           </>
         )}
+      </Card>
+
+      <Card id="章節-對比" size="small" title="全碼 / 簡碼 對比">
+        {/* 不給 scroll：縱表 4 列，交給表格自動鋪滿容器，右側就不會留一片空白 */}
+        <Table
+          rowKey="名稱"
+          size="small"
+          bordered
+          tableLayout="fixed"
+          pagination={false}
+          columns={對比列}
+          dataSource={對比數據}
+        />
+        <Paragraph type="secondary" style={{ marginTop: 12, marginBottom: 0, fontSize: 12 }}>
+          參與統計 {簡碼指標.句數.toLocaleString()} 句 · 共 {簡碼指標.總字數.toLocaleString()} 字 ·
+          缺字跳過 {結果.缺字句數.toLocaleString()} 句
+          {結果.缺字例.length > 0 && `（例：${結果.缺字例[0]}）`}
+          {結果.缺字例.length > 1 && (
+            <Button
+              type="link"
+              size="small"
+              style={{ padding: '0 4px' }}
+              onClick={() => 設置缺字展開(true)}
+            >
+              查看全部 {結果.缺字例.length} 條
+            </Button>
+          )}
+        </Paragraph>
+        <Paragraph type="secondary" style={{ marginTop: 4, marginBottom: 0, fontSize: 12 }}>
+          「變化」是簡碼相對全碼的增減幅度：減號（桌面寫「省」）即改善，加號（「多」）即變差。
+          句準率只有全碼口徑，見上方句準率卡。
+        </Paragraph>
       </Card>
     </Space>
   )
