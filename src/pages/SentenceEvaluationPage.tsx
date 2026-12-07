@@ -41,6 +41,7 @@ import {
   NOVA_EVAL出處,
   nova摘要,
   type nova評測集,
+  取領域中文名,
   取領域許可,
   抓取nova評測集,
   許可等級文案,
@@ -205,7 +206,14 @@ const 建立對比列 = (手機: boolean): ColumnsType<對比行> => [
 
 /** 分領域表：領域名較長，置信區間放在句準率下面一行，不另開一列 */
 const 建立分領域列 = (手機: boolean, 顯示許可: boolean): ColumnsType<分領域項> => [
-  { title: '領域', dataIndex: '名稱', width: 手機 ? 112 : 220, ellipsis: true },
+  {
+    title: '領域',
+    dataIndex: '名稱',
+    width: 手機 ? 112 : 220,
+    ellipsis: true,
+    /* 顯示中文名，原始 slug 留作懸停提示；分組與許可仍按 slug，翻譯不影響口徑 */
+    render: (名: string) => <span title={名}>{取領域中文名(名)}</span>,
+  },
   {
     title: '句數',
     dataIndex: '句數',

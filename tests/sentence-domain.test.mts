@@ -5,6 +5,11 @@
  * 宏平均只有 50%。領域數不足兩個時不出表（那和整體數字一模一樣）。
  */
 import { describe, expect, test } from 'bun:test'
+import {
+  取領域中文名,
+  領域中文名表,
+  領域許可表,
+} from '../src/services/novaEvalCorpus'
 import type { 整句解碼器 } from '../src/services/sentenceEngine'
 import { 評估句準率 } from '../src/services/sentenceEngine'
 import type { 處理後的碼表結果介面 } from '../src/types'
@@ -105,5 +110,23 @@ describe('分領域統計', () => {
     expect(結果.句數).toBe(4)
     const 合計 = 結果.分領域.reduce((和, 項) => 和 + 項.句數, 0)
     expect(合計).toBe(4)
+  })
+})
+
+describe('領域中文名', () => {
+  test('nova-eval 的 23 個領域都有中文名', () => {
+    const 領域 = Object.keys(領域許可表)
+    expect(領域).toHaveLength(23)
+    expect(Object.keys(領域中文名表)).toHaveLength(23)
+    for (const 名 of 領域) {
+      const 中文 = 取領域中文名(名)
+      expect(中文).not.toBe(名)
+      expect(中文).toMatch(/\p{Script=Han}/u)
+    }
+  })
+
+  test('上傳 TSV 自帶的未知領域原樣返回', () => {
+    expect(取領域中文名('custom-domain')).toBe('custom-domain')
+    expect(取領域中文名('')).toBe('')
   })
 })

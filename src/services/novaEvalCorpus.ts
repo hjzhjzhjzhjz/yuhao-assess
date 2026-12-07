@@ -109,6 +109,41 @@ export const 領域許可表: Record<string, 領域許可> = {
   },
 }
 
+/**
+ * 上游 domain 是英文 slug（`csc-lemon-gam` 之類），直接摆在表裏不好讀。
+ * 這裏只給頁面顯示用；分組、許可查詢、導出仍用原始 slug，避免同一領域被拆成兩份。
+ */
+export const 領域中文名表: Record<string, string> = {
+  'ime-cscd': '輸入法糾錯',
+  'csc-lemon-car': '拼寫糾錯·汽車',
+  'csc-lemon-cot': '拼寫糾錯·電商',
+  'csc-lemon-enc': '拼寫糾錯·百科',
+  'csc-lemon-gam': '拼寫糾錯·遊戲',
+  'csc-lemon-mec': '拼寫糾錯·機械',
+  'csc-lemon-new': '拼寫糾錯·新聞',
+  'csc-lemon-nov': '拼寫糾錯·小説',
+  'chat-lccc': '清洗對話',
+  'chat-kdconv': '知識對話',
+  subtitle: '影視字幕',
+  'tech-csdn': 'CSDN 問答',
+  'tech-segmentfault': '思否問答',
+  'academic-csl': '科學文獻',
+  'review-shopping': '電商評論',
+  'review-waimai': '外賣評論',
+  weibo: '微博情感',
+  'medical-cmedqa': '醫療問答',
+  'legal-cail': '法律案例',
+  'news-thucnews': '新聞語料',
+  'novel-webnovel': '網絡小説',
+  'web-cwt2': '中文網頁',
+  'web-fineweb': '教育網頁',
+}
+
+/** 未知領域（上傳 TSV 自帶標籤）原樣返回，不憑空翻譯 */
+export function 取領域中文名(領域: string): string {
+  return 領域中文名表[領域]?.trim() || 領域
+}
+
 /** 领域許可等級 → 頁面上的徽標文案 */
 export const 許可等級文案: Record<領域許可等級, string> = {
   寬鬆: '寬鬆許可',
