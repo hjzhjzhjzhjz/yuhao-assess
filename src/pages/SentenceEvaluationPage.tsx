@@ -31,12 +31,17 @@ import { 連擊分析面板 } from '@/components/BigramAnalysisPanel'
 import { 字根手感面板 } from '@/components/FingeringDiagnosisPanel'
 import { useIsStuck } from '@/hooks/useIsStuck'
 import type { 語料元數據 } from '@/services/corpusMeta'
-import { 計算語料元數據, 語料元數據摘要 } from '@/services/corpusMeta'
+import { 文本哈希, 計算語料元數據, 語料元數據摘要 } from '@/services/corpusMeta'
 import { 切分上傳語料, 語料統計摘要 } from '@/services/corpusPipeline'
 import { 標註語料摘要, 解析標註語料 } from '@/services/corpusTsv'
 import { 當量表服務實例 } from '@/services/equivTableService'
 import type { 測評清單 } from '@/services/evaluationManifest'
-import { 序列化測評清單, 建立測評清單, 測評清單摘要 } from '@/services/evaluationManifest'
+import {
+  序列化測評清單,
+  建立測評清單,
+  測評清單摘要,
+  計算碼表指紋,
+} from '@/services/evaluationManifest'
 import {
   NOVA_EVAL出處,
   nova摘要,
@@ -46,7 +51,9 @@ import {
   抓取nova評測集,
   許可等級文案,
 } from '@/services/novaEvalCorpus'
+import { 保存測評緩存, 清除測評緩存, 生成測評緩存鍵, 讀取測評緩存 } from '@/services/sentenceCache'
 import {
+  候選上限,
   type 分領域項,
   type 句準結果,
   提前上屏置信門檻,
@@ -54,7 +61,11 @@ import {
   type 逐鍵延遲結果,
   逐鍵延遲默認句數,
 } from '@/services/sentenceEngine'
-import type { 整句指標介面, 整句測評結果介面 } from '@/services/sentenceEvaluationService'
+import type {
+  整句指標介面,
+  整句測評結果介面,
+  選重次數分佈項,
+} from '@/services/sentenceEvaluationService'
 import { 計算整句測評 } from '@/services/sentenceEvaluationService'
 import { 下載文本文件, 生成首選結果文件 } from '@/services/sentenceExportService'
 import { worker可用, 中止Worker, 請求Worker } from '@/services/workerClient'
@@ -124,6 +135,12 @@ interface 測評參數 {
   語料: string[] | null
 }
 
+/** 結果緩存狀態：命中時在工具列説明「這輪没重算」，並給出緩存時間 */
+interface 緩存狀態 {
+  命中: boolean
+  時間戳: number
+}
+
 /* 全碼／簡碼對比用縱表：一行一個指標。之前是 10 列 × 2 行的橫表，
    手機要橫滚、簡碼行的句準列永遠是「-」，還看不出簡碼到底省了多少。 */
 interface 對比指標配置 {
@@ -179,6 +196,58 @@ const 變化單元: React.FC<{ 全碼值: number; 簡碼值: number; 手機: boo
     </span>
   )
 }
+
+/* 選重次數分佈：0–4 次與 5+ 合計，全碼／簡碼並排。兩個分母（單元、句子）分開列，
+   合在一張表裏但用表名標清楚，免得使用者拿單元的比率去對句子的分位。 */
+interface 選重分佈行 {
+  標籤: string
+  全碼數: number
+  全碼比例: number
+  簡碼數: number
+  簡碼比例: number
+}
+
+const 建立選重分佈數據 = (全碼: 選重次數分佈項[], 簡碼: 選重次數分佈項[]): 選重分佈行[] => {
+  const 對照 = new Map(簡碼.map(項 => [項.次數, 項]))
+  return 全碼.map(項 => {
+    const 簡 = 對照.get(項.次數)
+    return {
+      標籤: 項.標籤,
+      全碼數: 項.數量,
+      全碼比例: 項.比例,
+      簡碼數: 簡?.數量 ?? 0,
+      簡碼比例: 簡?.比例 ?? 0,
+    }
+  })
+}
+
+const 建立選重分佈列 = (手機: boolean): ColumnsType<選重分佈行> => [
+  { title: '選重次數', dataIndex: '標籤', width: 手機 ? 92 : 140 },
+  {
+    title: '全碼',
+    align: 'right',
+    render: (_: unknown, 行: 選重分佈行) => (
+      <div>
+        <div>{行.全碼比例.toFixed(2)}%</div>
+        <Text type="secondary" style={{ fontSize: 11, whiteSpace: 'nowrap' }}>
+          {行.全碼數.toLocaleString()} 個
+        </Text>
+      </div>
+    ),
+  },
+  {
+    title: '簡碼',
+    align: 'right',
+    render: (_: unknown, 行: 選重分佈行) => (
+      <div>
+        <div>{行.簡碼比例.toFixed(2)}%</div>
+        <Text type="secondary" style={{ fontSize: 11, whiteSpace: 'nowrap' }}>
+          {行.簡碼數.toLocaleString()} 個
+        </Text>
+      </div>
+    ),
+  },
+]
 
 const 建立對比列 = (手機: boolean): ColumnsType<對比行> => [
   { title: '指標', dataIndex: '名稱', width: 手機 ? '34%' : '36%' },
@@ -339,6 +408,7 @@ const 整句測評頁: React.FC = () => {
   const [逐鍵延遲, 設置逐鍵延遲] = useState<逐鍵延遲結果 | null>(null)
   /* 碼表 / 模型 SHA-256、語料哈希、seed 與參數快照，隨結果一起導出 */
   const [測評清單, 設置測評清單] = useState<測評清單 | null>(null)
+  const [緩存狀態, 設置緩存狀態] = useState<緩存狀態 | null>(null)
   /* 進度條的寫入口由子組件註册，頁面本身不再跟着每次進度更新重排 */
   const 進度設置器 = useRef<進度寫入 | null>(null)
   const [計算中, 設置計算中] = useState(false)
@@ -391,119 +461,171 @@ const 整句測評頁: React.FC = () => {
   const 碼表會話 = useRef(new WeakMap<object, number>())
   const 會話序號 = useRef(0)
 
-  const 執行測評 = useCallback(async () => {
-    if (!處理後碼表) {
-      設置錯誤信息('請先上傳碼表（「碼表處理」頁），整句測評要靠它計算每字按鍵')
-      return
-    }
-    if (待測句子.length === 0) {
-      設置錯誤信息('語料尚未就緒')
-      return
-    }
-
-    const 序號 = ++運行序號.current
-    中止標記.current = false
-    設置計算中(true)
-    設置錯誤信息(null)
-    設置句準錯誤(null)
-    設置句準(null)
-    設置逐鍵延遲(null)
-    設置測評清單(null)
-    設置缺字展開(false)
-
-    try {
-      /* 當量表：服務内部有緩存，重複調用不會重新下載；拿不到就跳過當量，不擋測評 */
-      let 有效當量表 = 當量表
-      if (Object.keys(有效當量表).length === 0) {
-        有效當量表 = await 當量表服務實例.加載當量表().catch((): Record<string, number> => ({}))
-      }
-      const 可用當量表 = Object.keys(有效當量表).length > 0 ? 有效當量表 : undefined
-      設置當量缺失(可用當量表 === undefined)
-
-      // 一、按鍵／選重／當量（純統計，同步）
-      const 測評結果 = 計算整句測評(處理後碼表, 待測句子, {
-        當量表: 可用當量表,
-        選重鍵表,
-      })
-      if (序號 !== 運行序號.current) return
-      設置結果(測評結果)
-      設置上次測評參數({ 碼表: 處理後碼表, 語料: 當前語料 })
-
-      // 二、句準率 + 三、逐鍵延遲：全部交給 worker，主頁只收進度與最終結果
-      if (!worker可用()) throw new Error('分析 Worker 不可用，請刷新頁面重試')
-      let 會話 = 碼表會話.current.get(處理後碼表)
-      const 首次 = 會話 === undefined
-      if (首次) {
-        會話 = ++會話序號.current
-        碼表會話.current.set(處理後碼表, 會話)
-      }
-      const 解碼結果 = await 請求Worker<整句回傳>(
-        {
-          類型: 'sentence',
-          會話: 會話 as number,
-          碼表: 首次 ? 處理後碼表 : undefined,
-          句子列: 待測句子,
-          領域: 待測領域 ?? undefined,
-          當量表: 可用當量表,
-          保留逐句: true,
-          測按鍵延遲: true,
-        },
-        (完成, _總, 名稱) => {
-          if (序號 !== 運行序號.current) return
-          // worker 内已按 120ms 節流；這裏只把百分寫進子組件的進度條
-          進度設置器.current?.(完成, 名稱)
-        }
-      )
-      if (序號 !== 運行序號.current) return
-      // 一句都没算完就停了：不擺一張全是 0 的表，只説一句
-      if (解碼結果.句準.已中止 && 解碼結果.句準.句數 === 0) {
-        message.info('已停止測評，没有句子完成解碼')
+  const 執行測評 = useCallback(
+    async (強制重測 = false) => {
+      if (!處理後碼表) {
+        設置錯誤信息('請先上傳碼表（「碼表處理」頁），整句測評要靠它計算每字按鍵')
         return
       }
-      設置句準(解碼結果.句準)
-      設置逐鍵延遲(解碼結果.逐鍵延遲)
-      /* 清單與結果同一輪：碼表 / 模型 SHA-256、語料哈希、seed 與全部參數都固化下来 */
-      const 清單 = await 建立測評清單({
-        碼表: 處理後碼表,
-        方案: {
-          方案名: 當前方案?.元數據?.方案名,
-          標識符: 當前方案?.元數據?.標識符,
-          碼表哈希值: 當前方案?.碼表元數據?.哈希值,
-          總字符數: 當前方案?.碼表元數據?.總字符數,
-        },
-        語料來源: 語料來源名,
-        語料檔名: 是nova語料 ? 'nova-eval.tsv' : 上傳檔名,
-        語料元數據,
-        選重鍵表,
-        提前上屏上限: 提前上屏默認上限,
-        提前上屏門檻: 提前上屏置信門檻,
-        逐鍵延遲句數: 逐鍵延遲默認句數,
-        當量表命中: Object.keys(可用當量表 ?? {}).length > 0,
-        句準: 解碼結果.句準,
-        逐鍵延遲: 解碼結果.逐鍵延遲,
-      })
-      if (序號 === 運行序號.current) 設置測評清單(清單)
-    } catch (e) {
-      if (序號 !== 運行序號.current) return
-      設置句準錯誤(e instanceof Error ? e.message : '句準率計算失敗')
-    } finally {
-      if (序號 === 運行序號.current) {
-        設置計算中(false)
+      if (待測句子.length === 0) {
+        設置錯誤信息('語料尚未就緒')
+        return
       }
-    }
-  }, [
-    處理後碼表,
-    待測句子,
-    當量表,
-    選重鍵表,
-    當前語料,
-    待測領域,
-    當前方案,
-    語料來源名,
-    是nova語料,
-    上傳檔名,
-    語料元數據,
-  ])
+
+      const 序號 = ++運行序號.current
+      中止標記.current = false
+      設置錯誤信息(null)
+      設置句準錯誤(null)
+
+      try {
+        /* 當量表：服務内部有緩存，重複調用不會重新下載；拿不到就跳過當量，不擋測評 */
+        let 有效當量表 = 當量表
+        if (Object.keys(有效當量表).length === 0) {
+          有效當量表 = await 當量表服務實例.加載當量表().catch((): Record<string, number> => ({}))
+        }
+        const 可用當量表 = Object.keys(有效當量表).length > 0 ? 有效當量表 : undefined
+        const 當量表命中 = 可用當量表 !== undefined
+        設置當量缺失(!當量表命中)
+
+        /* 緩存鍵要鎖住所有會影響數字的東西。語料哈希只含句子，領域標籤另算，
+         因爲「按領域」表會隨標籤變化。碼表指紋按結構算，换解析參數也不會誤命中。 */
+        const 碼表指紋 = await 計算碼表指紋(處理後碼表)
+        if (序號 !== 運行序號.current) return
+        const 鍵 = 生成測評緩存鍵({
+          碼表指紋,
+          語料哈希: 語料元數據?.哈希 ?? 文本哈希(待測句子.join('\n')),
+          領域哈希: 文本哈希((待測領域 ?? []).join('\n')),
+          方案標識符: 當前方案?.元數據?.標識符 ?? '',
+          選重鍵表,
+          當量表命中,
+        })
+        if (!強制重測) {
+          const 緩存 = await 讀取測評緩存(鍵)
+          if (緩存 && 序號 === 運行序號.current) {
+            設置結果(緩存.結果)
+            設置句準(緩存.句準)
+            設置逐鍵延遲(緩存.逐鍵延遲)
+            設置測評清單(緩存.清單)
+            設置上次測評參數({ 碼表: 處理後碼表, 語料: 當前語料 })
+            設置緩存狀態({ 命中: true, 時間戳: 緩存.時間戳 })
+            設置缺字展開(false)
+            設置計算中(false)
+            return
+          }
+        }
+        if (序號 !== 運行序號.current) return
+        設置計算中(true)
+        設置句準(null)
+        設置逐鍵延遲(null)
+        設置測評清單(null)
+        設置緩存狀態(null)
+        設置缺字展開(false)
+
+        // 一、按鍵／選重／當量（純統計，同步）
+        const 測評結果 = 計算整句測評(處理後碼表, 待測句子, {
+          當量表: 可用當量表,
+          選重鍵表,
+        })
+        if (序號 !== 運行序號.current) return
+        設置結果(測評結果)
+        設置上次測評參數({ 碼表: 處理後碼表, 語料: 當前語料 })
+
+        // 二、句準率 + 三、逐鍵延遲：全部交給 worker，主頁只收進度與最終結果
+        if (!worker可用()) throw new Error('分析 Worker 不可用，請刷新頁面重試')
+        let 會話 = 碼表會話.current.get(處理後碼表)
+        const 首次 = 會話 === undefined
+        if (首次) {
+          會話 = ++會話序號.current
+          碼表會話.current.set(處理後碼表, 會話)
+        }
+        const 解碼結果 = await 請求Worker<整句回傳>(
+          {
+            類型: 'sentence',
+            會話: 會話 as number,
+            碼表: 首次 ? 處理後碼表 : undefined,
+            句子列: 待測句子,
+            領域: 待測領域 ?? undefined,
+            當量表: 可用當量表,
+            保留逐句: true,
+            測按鍵延遲: true,
+          },
+          (完成, _總, 名稱) => {
+            if (序號 !== 運行序號.current) return
+            // worker 内已按 120ms 節流；這裏只把百分寫進子組件的進度條
+            進度設置器.current?.(完成, 名稱)
+          }
+        )
+        if (序號 !== 運行序號.current) return
+        // 一句都没算完就停了：不擺一張全是 0 的表，只説一句
+        if (解碼結果.句準.已中止 && 解碼結果.句準.句數 === 0) {
+          message.info('已停止測評，没有句子完成解碼')
+          return
+        }
+        設置句準(解碼結果.句準)
+        設置逐鍵延遲(解碼結果.逐鍵延遲)
+        /* 清單與結果同一輪：碼表 / 模型 SHA-256、語料哈希、seed 與全部參數都固化下来 */
+        const 清單 = await 建立測評清單({
+          碼表: 處理後碼表,
+          方案: {
+            方案名: 當前方案?.元數據?.方案名,
+            標識符: 當前方案?.元數據?.標識符,
+            碼表哈希值: 當前方案?.碼表元數據?.哈希值,
+            總字符數: 當前方案?.碼表元數據?.總字符數,
+          },
+          語料來源: 語料來源名,
+          語料檔名: 是nova語料 ? 'nova-eval.tsv' : 上傳檔名,
+          語料元數據,
+          選重鍵表,
+          提前上屏上限: 提前上屏默認上限,
+          提前上屏門檻: 提前上屏置信門檻,
+          逐鍵延遲句數: 逐鍵延遲默認句數,
+          當量表命中,
+          句準: 解碼結果.句準,
+          逐鍵延遲: 解碼結果.逐鍵延遲,
+        })
+        if (序號 === 運行序號.current) {
+          設置測評清單(清單)
+          /* 中止後的分母不同，不能拿部分結果污染完整緩存 */
+          if (!解碼結果.句準.已中止) {
+            const 時間戳 = Date.now()
+            try {
+              await 保存測評緩存({
+                鍵,
+                時間戳,
+                結果: 測評結果,
+                句準: 解碼結果.句準,
+                逐鍵延遲: 解碼結果.逐鍵延遲,
+                清單,
+              })
+              設置緩存狀態({ 命中: false, 時間戳 })
+            } catch {
+              /* 緩存失敗不影響已經算好的結果，下次大不了再算一次 */
+            }
+          }
+        }
+      } catch (e) {
+        if (序號 !== 運行序號.current) return
+        設置句準錯誤(e instanceof Error ? e.message : '句準率計算失敗')
+      } finally {
+        if (序號 === 運行序號.current) {
+          設置計算中(false)
+        }
+      }
+    },
+    [
+      處理後碼表,
+      待測句子,
+      當量表,
+      選重鍵表,
+      當前語料,
+      待測領域,
+      當前方案,
+      語料來源名,
+      是nova語料,
+      上傳檔名,
+      語料元數據,
+    ]
+  )
 
   /* 只有第一次進頁自動跑一輪：碼表可能來自 IndexedDB 的異步恢復，
      所以等它和語料都到位才觸發。之後換語料只會把按鈕點亮成
@@ -537,6 +659,12 @@ const 整句測評頁: React.FC = () => {
     message.success('已導出測評清單：碼表 / 模型 SHA-256、語料哈希、seed 與全部參數')
   }, [測評清單, 當前方案])
 
+  const 清除本機緩存 = useCallback(async () => {
+    await 清除測評緩存()
+    設置緩存狀態(null)
+    message.success('已清除本機測評緩存；下次進頁會重新測評')
+  }, [])
+
   /* 抓取 nova-eval 公開評測集（5736 句 / 23 領域）作爲默認語料。
      ⚠️ 數據**不入本站倉庫**——上游 LICENSE 的 MIT 只覆蓋代碼，data/ 各領域
      另有許可（3 組僅限研究、6 組許可未知），打包進來屬再分發。
@@ -558,6 +686,7 @@ const 整句測評頁: React.FC = () => {
       設置句準(null)
       設置逐鍵延遲(null)
       設置測評清單(null)
+      設置緩存狀態(null)
       運行序號.current += 1
       設置計算中(false)
       if (重試) message.success(`已載入 nova-eval 公開評測集：${nova摘要(集)}`)
@@ -593,6 +722,7 @@ const 整句測評頁: React.FC = () => {
       }))
     : []
   const 對比列 = useMemo(() => 建立對比列(手機), [手機])
+  const 選重分佈列 = useMemo(() => 建立選重分佈列(手機), [手機])
   /* 當量表拿到了卻一個鍵對都没匹配上（碼表用的是當量表没收的鍵位）：
      這種情况整頁當量都是 0.000，必須説一句，别讓人以爲是算錯了 */
   const 當量未匹配 = !!結果 && 結果.全碼.當量鍵對數 + 結果.簡碼.當量鍵對數 === 0
@@ -744,7 +874,7 @@ const 整句測評頁: React.FC = () => {
               <數字條
                 名稱="候選内平均名次"
                 值={句準.候選内平均名次.toFixed(2)}
-                副={`候選外 ${句準.候選外.句數.toLocaleString()} 句（${句準.候選外.比例.toFixed(2)}%）· top10 外 ${(() => {
+                副={`top${候選上限} 外 ${句準.候選外.句數.toLocaleString()} 句（${句準.候選外.比例.toFixed(2)}%）· top10 外 ${(() => {
                   const 項 = 句準.名次分布.find(項 => 項.k === 10)
                   return 項 ? (句準.句數 - 項.句數).toLocaleString() : '—'
                 })()} 句`}
@@ -1367,7 +1497,7 @@ const 整句測評頁: React.FC = () => {
                               align: 'right',
                               render: (_: unknown, 行: 句準結果['錯例'][number]) => (
                                 <div>
-                                  <div>{行.名次 >= 6 ? '候選外' : `第 ${行.名次}`}</div>
+                                  <div>{行.候選外 ? '候選外' : `第 ${行.名次}`}</div>
                                   <Text type="secondary" style={{ fontSize: 12 }}>
                                     錯 {行.字錯}/{[...行.句子].length}
                                   </Text>
@@ -1386,7 +1516,8 @@ const 整句測評頁: React.FC = () => {
                               dataIndex: '名次',
                               width: 80,
                               align: 'right',
-                              render: (值: number) => (值 >= 6 ? '候選外' : 值),
+                              render: (_: unknown, 行: 句準結果['錯例'][number]) =>
+                                行.候選外 ? '候選外' : 行.名次,
                             },
                             {
                               title: '字錯',
@@ -1433,6 +1564,46 @@ const 整句測評頁: React.FC = () => {
           columns={對比列}
           dataSource={對比數據}
         />
+
+        {/* 選重次數分佈：上表只有「率」，這裏看得出重碼是集中在二選還是尾部 */}
+        <div style={{ marginTop: 18 }}>
+          <Text strong style={{ fontSize: 13 }}>
+            選重次數分佈
+          </Text>
+          <Paragraph type="secondary" style={{ margin: '4px 0 8px', fontSize: 12 }}>
+            每句選重次數 P50 / P90 / P99：全碼 {簡碼指標.選重分佈.每句分位.p50} /{' '}
+            {簡碼指標.選重分佈.每句分位.p90} / {簡碼指標.選重分佈.每句分位.p99} 次；簡碼{' '}
+            {結果.簡碼.選重分佈.每句分位.p50} / {結果.簡碼.選重分佈.每句分位.p90} /{' '}
+            {結果.簡碼.選重分佈.每句分位.p99} 次。次數 = 候選位次 − 1，0 即首選免選重。
+          </Paragraph>
+          <Text type="secondary" style={{ fontSize: 12 }}>
+            按編碼單元（字／詞）
+          </Text>
+          <Table
+            rowKey="標籤"
+            size="small"
+            bordered
+            tableLayout="fixed"
+            pagination={false}
+            style={{ marginTop: 4, marginBottom: 12 }}
+            columns={選重分佈列}
+            dataSource={建立選重分佈數據(結果.全碼.選重分佈.單元, 結果.簡碼.選重分佈.單元)}
+          />
+          <Text type="secondary" style={{ fontSize: 12 }}>
+            按整句合計
+          </Text>
+          <Table
+            rowKey="標籤"
+            size="small"
+            bordered
+            tableLayout="fixed"
+            pagination={false}
+            style={{ marginTop: 4 }}
+            columns={選重分佈列}
+            dataSource={建立選重分佈數據(結果.全碼.選重分佈.每句, 結果.簡碼.選重分佈.每句)}
+          />
+        </div>
+
         <Paragraph type="secondary" style={{ marginTop: 12, marginBottom: 0, fontSize: 12 }}>
           參與統計 {簡碼指標.句數.toLocaleString()} 句 · 共 {簡碼指標.總字數.toLocaleString()} 字 ·
           缺字跳過 {結果.缺字句數.toLocaleString()} 句
@@ -1548,6 +1719,7 @@ const 整句測評頁: React.FC = () => {
                     設置結果(null)
                     設置句準(null)
                     設置測評清單(null)
+                    設置緩存狀態(null)
                     // 換了語料：正在跑的那輪作廢，免得到時候把舊語料的結果寫回來
                     運行序號.current += 1
                     設置計算中(false)
@@ -1578,8 +1750,21 @@ const 整句測評頁: React.FC = () => {
                 loading={計算中}
                 disabled={!處理後碼表 || 待測句子.length === 0}
               >
-                {參數已變更 ? '重新測評' : '開始測評'}
+                {緩存狀態?.命中 && !參數已變更
+                  ? '使用緩存結果'
+                  : 參數已變更
+                    ? '重新測評'
+                    : '開始測評'}
               </Button>
+              {!!句準 && !計算中 && (
+                <Button
+                  icon={<ReloadOutlined />}
+                  onClick={() => void 執行測評(true)}
+                  disabled={!處理後碼表 || 待測句子.length === 0}
+                >
+                  強制重測
+                </Button>
+              )}
               {/* 幾萬句要跑幾分鐘，以前只能刷新頁面——而刷新又會清掉碼表 */}
               {計算中 && (
                 <Button
@@ -1598,6 +1783,22 @@ const 整句測評頁: React.FC = () => {
               <Text type="secondary" style={{ flexBasis: '100%', fontSize: 12 }}>
                 語料：{語料元數據摘要(語料元數據)}
               </Text>
+            )}
+            {緩存狀態 && !計算中 && !參數已變更 && (
+              <div style={{ flexBasis: '100%', fontSize: 12 }}>
+                <Text type="secondary">
+                  {緩存狀態.命中 ? '已命中本機測評緩存' : '本輪結果已存入本機緩存'} ·{' '}
+                  {new Date(緩存狀態.時間戳).toLocaleString('zh-CN', { hour12: false })}
+                </Text>
+                <Button
+                  type="link"
+                  size="small"
+                  style={{ padding: '0 6px' }}
+                  onClick={() => void 清除本機緩存()}
+                >
+                  清除緩存
+                </Button>
+              </div>
             )}
             {/* 上傳的純文字語料没有領域標籤，「按領域」不會出現——説清從哪裏拿 */}
             {上傳句庫 && !上傳領域 && !是nova語料 && (

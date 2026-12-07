@@ -19,6 +19,11 @@ function 哈希(文本: string): string {
   return (值 >>> 0).toString(16).padStart(8, '0')
 }
 
+/** 領域標籤序列也用同一哈希：結果緩存要同時鎖定句子與標籤 */
+export function 文本哈希(文本: string): string {
+  return 哈希(文本)
+}
+
 export interface 語料元數據 {
   句數: number
   字數: number

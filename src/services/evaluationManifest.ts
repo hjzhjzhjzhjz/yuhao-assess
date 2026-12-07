@@ -132,6 +132,20 @@ async function 即時計算碼表哈希(碼表: 處理後的碼表結果介面):
   return 哈希文本(行.join('\n'))
 }
 
+const 碼表指紋緩存 = new WeakMap<object, Promise<string>>()
+
+/**
+ * 碼表結構指紋：結果緩存與 manifest 共用同一口徑。
+ * 按對象緩存 promise，同一份碼表在進頁查緩存與测评完寫清单时只算一次。
+ */
+export function 計算碼表指紋(碼表: 處理後的碼表結果介面): Promise<string> {
+  const 已有 = 碼表指紋緩存.get(碼表)
+  if (已有) return 已有
+  const 請求 = 即時計算碼表哈希(碼表)
+  碼表指紋緩存.set(碼表, 請求)
+  return 請求
+}
+
 function 安全標識(文本: string): string {
   return (
     文本
@@ -144,7 +158,7 @@ function 安全標識(文本: string): string {
 export async function 建立測評清單(輸入: 建立清單輸入): Promise<測評清單> {
   const 元數據 = 輸入.語料元數據
   const 已有哈希 = 輸入.方案?.碼表哈希值?.trim()
-  const 碼表哈希 = 已有哈希 || (await 即時計算碼表哈希(輸入.碼表))
+  const 碼表哈希 = 已有哈希 || (await 計算碼表指紋(輸入.碼表))
   const 模型哈希 = await 取模型哈希()
   const 標識符 = 輸入.方案?.標識符 || 輸入.方案?.方案名 || 'scheme'
   const 語料哈希 = 元數據?.哈希 ?? 'unknown'

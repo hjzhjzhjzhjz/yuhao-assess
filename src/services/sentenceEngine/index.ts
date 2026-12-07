@@ -10,13 +10,13 @@ import type { 處理後的碼表結果介面 } from '../../types'
 import { 取鍵對當量 } from '../../utils/equivKey'
 import { 公開路徑 } from '../../utils/publicPath'
 import { 讓出主線程 } from '../../utils/yieldToMain'
-import { type 整句候選, 整句解碼器 } from './decoder'
+import { 候選上限, type 整句候選, 整句解碼器 } from './decoder'
 import { 整句語言模型 } from './hfngmf'
 import type { 詞圖邊 } from './lexicon'
 import { 整句詞圖 } from './lexicon'
 
 export type { 整句候選 } from './decoder'
-export { 整句解碼器 } from './decoder'
+export { 候選上限, 整句解碼器 } from './decoder'
 export type { 模型信息介面 } from './hfngmf'
 export { 整句語言模型, 模型讀取錯誤 } from './hfngmf'
 export type { 詞圖邊 } from './lexicon'
@@ -371,8 +371,10 @@ export interface 逐句明細 {
   碼: string
   /** 首選文本 */
   首選: string
-  /** 原句在候選中的名次（1 起；没排進候選記 候選外名次） */
+  /** 原句在候選中的名次（1 起；候選外沿用 6 作加權值，真實狀態看 候選外） */
   名次: number
+  /** 是否掉出前 20 候選；與頁面的「候選外」標籤共用同一口徑 */
+  候選外: boolean
   /** 首選與原句的編輯距離 */
   字錯: number
 }
@@ -397,7 +399,7 @@ export interface 句準結果 {
   候選内平均名次: number
   /** 原句排進前 k 的累計命中，k = 1/3/5/10 */
   名次分布: 名次分布項[]
-  /** 没排進候選（上限 20）的句子 */
+  /** 没排進前 20 候選的句子（候選上限見 候選上限） */
   候選外: { 句數: number; 比例: number }
   /** 每句解碼耗時（毫秒） */
   耗時: { 均: number; p50: number; p95: number; p99: number; 最大: number }
@@ -428,7 +430,7 @@ export interface 句準結果 {
   逐字首選: 逐字首選統計 | null
   /** 碼表拼不出全碼、整句跳過的句數 */
   缺字句: number
-  /** 原句 → 名次（1 起；没排進候選記 6） */
+  /** 原句 → 名次（1 起；掉出前 20 候選記 6，用於平均名次加權） */
   名次表: Map<string, number>
   /** 原句 → 解碼明細；只在傳了 保留逐句 時填充（導出首選結果用） */
   逐句?: Map<string, 逐句明細>
@@ -438,6 +440,8 @@ export interface 句準結果 {
     碼: string
     首選: string
     名次: number
+    /** true 表示連前 20 候選都没進；名次字段仍是加權用的 6 */
+    候選外: boolean
     字錯: number
     錯型: 錯型分解
   }[]
@@ -717,18 +721,20 @@ export async function 評估句準率(
       桶.錯字 += 錯字
       桶.字數 += 字數
     }
-    // 没排進候選的記 6：比任何正常名次都差，又不至於把平均名次拉得太偏
-    const 名次 = 位 < 0 ? 6 : 位 + 1
+    /* 没排進候選（前 20）的仍記 6：只用於平均名次加權；
+       是不是候選外必須單獨存布爾值，否則名次 6 與「第 6 名」在報表上無法區分。 */
+    const 候選外 = 位 < 0
+    const 名次 = 候選外 ? 6 : 位 + 1
     名次和 += 名次
     名次表.set(句, 名次)
-    if (位 < 0) {
+    if (候選外) {
       候選外句數 += 1
     } else {
       名次直方[名次] = (名次直方[名次] ?? 0) + 1
       候選内名次和 += 名次
       候選内句數 += 1
     }
-    逐句?.set(句, { 碼, 首選, 名次, 字錯: 錯字 })
+    逐句?.set(句, { 碼, 首選, 名次, 候選外, 字錯: 錯字 })
     if (位 === 0) {
       首準 += 1
       if (桶) 桶.首準 += 1
@@ -746,7 +752,7 @@ export async function 評估句準率(
       if (位 === 0) 項.首準 += 1
     }
     if (錯例.length < 30 && 位 !== 0) {
-      錯例.push({ 句子: 句, 碼, 首選, 名次, 字錯: 錯字, 錯型 })
+      錯例.push({ 句子: 句, 碼, 首選, 名次, 候選外, 字錯: 錯字, 錯型 })
     }
 
     if (performance.now() - 片開始 >= 每片毫秒) {
