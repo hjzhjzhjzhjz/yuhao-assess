@@ -78,7 +78,7 @@ describe('領域許可標註', () => {
   test('上游新增的領域按未知處理，不編造', () => {
     const 未知 = 取領域許可('brand-new-domain')
     expect(未知.等級).toBe('許可未知')
-    expect(未知.說明).toContain('SOURCES.md')
+    expect(未知.説明).toContain('SOURCES.md')
   })
 
   test('上游 23 個領域全部在對照表裏', () => {
