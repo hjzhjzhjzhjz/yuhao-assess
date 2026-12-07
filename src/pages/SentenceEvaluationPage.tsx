@@ -14,10 +14,8 @@ import {
   Modal,
   message,
   Progress,
-  Segmented,
   Select,
   Space,
-  Statistic,
   Table,
   Tabs,
   Tag,
@@ -42,21 +40,25 @@ import { 當量表服務實例 } from '@/services/equivTableService'
 import {
   NOVA_EVAL出處,
   nova摘要,
+  type nova評測集,
   取領域許可,
   抓取nova評測集,
   許可等級文案,
 } from '@/services/novaEvalCorpus'
 import type { 分領域項, 句準結果, 逐鍵延遲結果 } from '@/services/sentenceEngine'
 import type { 整句指標介面, 整句測評結果介面 } from '@/services/sentenceEvaluationService'
-import { 解析句子文本, 計算整句測評 } from '@/services/sentenceEvaluationService'
+import { 計算整句測評 } from '@/services/sentenceEvaluationService'
 import { 下載文本文件, 生成首選結果文件 } from '@/services/sentenceExportService'
 import { worker可用, 中止Worker, 請求Worker } from '@/services/workerClient'
 import type { 整句回傳 } from '@/services/workerTypes'
 import type { 處理後的碼表結果介面 } from '@/types'
 import { 默認選重鍵表 } from '@/types/scheme'
-import { 公開路徑 } from '@/utils/publicPath'
 
 const { Title, Paragraph, Text } = Typography
+
+/* 默認語料的單例抓取：StrictMode 下進頁 effect 會跑兩次，手動重試也可能並發。
+   共用同一個 promise，避免重複拉 CDN；手動重試時先清掉重新抓。 */
+let nova語料請求: Promise<nova評測集> | null = null
 
 /* 内容區（MainLayout 的 ContentInner）已自帶 24px 内邊距與 1400px 限寬，
    這裏不再加一層 padding / max-width，否則表格白白少 48px 可用寬度。 */
@@ -64,22 +66,6 @@ const 頁面容器 = styled.div`
   display: flex;
   flex-direction: column;
   gap: 16px;
-`
-
-/* 指標卡不再按 24 栅格切 8 格（7 張卡必剩一個空位），改用自適應網格鋪滿一行 */
-const 指標格 = styled.div`
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(146px, 1fr));
-  gap: 12px;
-`
-
-const 區塊題 = styled.div`
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  flex-wrap: wrap;
-  gap: 8px 12px;
-  margin-bottom: 10px;
 `
 
 const 工具列 = styled.div`
@@ -102,7 +88,7 @@ const 工具列分隔 = styled(Divider)`
 `
 
 /* 工具列吸附在内容區頂上。進度條與「停止」原本只在第一屏，滚下去看結果就
-   兩樣都丢了，五萬句要跑一分多鐘時尤其難受。吸頂後下方 16px 的容器間距會
+   兩樣都丢了，全量語料要跑幾十秒時尤其難受。吸頂後下方 16px 的容器間距會
    露出滚過來的卡片，用同色陰影把那一段盖住（不改布局，只填背景），吸附
    狀態下再壓一條細線區分層級。
    手機上工具列換行後有 180px 高，平時吸着太擋視線：只在測評中才吸——
@@ -139,10 +125,10 @@ const 句數選項 = [
   { value: 500, label: '500 句' },
   { value: 1000, label: '1000 句' },
   { value: 2000, label: '2000 句' },
-  { value: 5000, label: '5000 句（不重疊上限）' },
-  { value: 10000, label: '10000 句（含訓練）' },
-  { value: 20000, label: '20000 句（含訓練）' },
-  { value: 50000, label: '全部 5 萬句（含訓練）' },
+  { value: 5000, label: '5000 句' },
+  { value: 10000, label: '10000 句' },
+  { value: 20000, label: '20000 句' },
+  { value: 50000, label: '50000 句' },
 ]
 
 /** 一輪測評用的參數快照：與當前值比對，就知道擺着的結果是不是舊參數算的 */
@@ -151,37 +137,6 @@ interface 測評參數 {
   句數: number
   語料: string[] | null
 }
-
-/** 指標卡配置：標題、取值、説明、精度；取值返回 null 時該卡不顯示 */
-interface 指標卡配置 {
-  名稱: string
-  取值: (指標: 整句指標介面, 句準: 句準結果 | null) => number | null
-  説明: string
-  後綴?: string
-  精度?: number
-}
-
-/* 概覽只擺三張「不看會誤解」的卡。原本七張裏有六項（每字碼長、零選重句、
-   鍵均當量、同指連擊……）在緊接着的「全碼 / 簡碼對比」表裏都有一模一樣的行，
-   同一頁顯示兩遍只是把頁面拉長一屏。同指連擊在「連擊分析」頁簽裏還有更細的
-   口徑（SFB / HSB / 同指跨排），更没必要在概覽重複。 */
-const 指標卡配置表: 指標卡配置[] = [
-  {
-    名稱: '句準率',
-    取值: (_, 句準) => 句準?.首準率 ?? null,
-    説明: '全碼鍵流解碼排第一的比例',
-    後綴: '%',
-    精度: 2,
-  },
-  { 名稱: '每字按鍵', 取值: 指標 => 指標.每字按鍵, 説明: '含上屏與選重鍵', 精度: 3 },
-  {
-    名稱: '選重率',
-    取值: 指標 => 指標.選重率,
-    説明: '需按選重鍵的單元佔比',
-    後綴: '%',
-    精度: 2,
-  },
-]
 
 /* 全碼／簡碼對比用縱表：一行一個指標。之前是 10 列 × 2 行的橫表，
    手機要橫滚、簡碼行的句準列永遠是「-」，還看不出簡碼到底省了多少。 */
@@ -365,7 +320,6 @@ const 解碼進度: React.FC<{ 設置器: React.RefObject<進度寫入 | null> }
 }
 
 type 視圖鍵 = '概覽' | '連擊' | '手感'
-type 指標口徑 = '簡碼' | '全碼'
 /** 進度條的寫入口：百分 + 可選的階段名（整句解碼 / 按鍵延遲） */
 type 進度寫入 = (百分: number, 階段?: string) => void
 
@@ -376,8 +330,8 @@ const 整句測評頁: React.FC = () => {
 
   const 處理後碼表 = 碼表數據 as 處理後的碼表結果介面 | null
 
-  const [内置句庫, 設置内置句庫] = useState<string[] | null>(null)
-  const [語料載入中, 設置語料載入中] = useState(false)
+  /* 語料默認是 nova-eval 公開評測集：進頁抓取、全量 5736 句。
+     上傳句庫 這個名字沿用——它同時承接默認集與用户上傳的語料。 */
   const [語料錯誤, 設置語料錯誤] = useState<string | null>(null)
   const [上傳句庫, 設置上傳句庫] = useState<string[] | null>(null)
   const [上傳檔名, 設置上傳檔名] = useState('')
@@ -387,7 +341,8 @@ const 整句測評頁: React.FC = () => {
   /* 語料來自 nova-eval 公開集時爲 true：頁面要顯示出處與各領域的許可狀態 */
   const [是nova語料, 設置是nova語料] = useState(false)
   const [nova抓取中, 設置nova抓取中] = useState(false)
-  const [句數, 設置句數] = useState(1000)
+  /* 0 = 語料還没到；抓到 nova 公開集後直接設成全部句數 */
+  const [句數, 設置句數] = useState(0)
   const [結果, 設置結果] = useState<整句測評結果介面 | null>(null)
   const [句準, 設置句準] = useState<句準結果 | null>(null)
   const [逐鍵延遲, 設置逐鍵延遲] = useState<逐鍵延遲結果 | null>(null)
@@ -397,7 +352,6 @@ const 整句測評頁: React.FC = () => {
   const [錯誤信息, 設置錯誤信息] = useState<string | null>(null)
   const [句準錯誤, 設置句準錯誤] = useState<string | null>(null)
   const [視圖, 設置視圖] = useState<視圖鍵>('概覽')
-  const [指標口徑, 設置指標口徑] = useState<指標口徑>('簡碼')
   const [缺字展開, 設置缺字展開] = useState(false)
   /* 詳細章節保留明確入口但默認收起：首屏先給結論，不要把表格牆推到用户臉上 */
   const [詳情展開, 設置詳情展開] = useState(false)
@@ -406,39 +360,20 @@ const 整句測評頁: React.FC = () => {
   const [當量缺失, 設置當量缺失] = useState(false)
   /* 上一輪測評用的是什麽參數：換了碼表／句數／語料但没重測時，結果是舊的 */
   const [上次測評參數, 設置上次測評參數] = useState<測評參數 | null>(null)
-  /* 進頁只自動跑一次（默認 1000 句，成本可控）；之後改參數一律等用户按按鈕，
-     免得選到「全部五萬句」的一瞬間就自己跑起來 */
+  /* 進頁只自動跑一次：碼表與 nova 語料都到位才開跑（默認全量 5736 句）。
+     之後改句數、換語料一律等用户按按鈕，不再偷偷開跑。 */
   const 已自動測評 = useRef(false)
-
-  // 進頁加載内置語料（2.7MB，懶加載，不進首屏）
-  useEffect(() => {
-    let 已取消 = false
-    const 加載 = async () => {
-      設置語料載入中(true)
-      try {
-        const 響應 = await fetch(公開路徑('/data/sentences-zh-50k.txt'))
-        if (!響應.ok) throw new Error(`HTTP ${響應.status}`)
-        const 文本 = await 響應.text()
-        if (已取消) return
-        設置内置句庫(解析句子文本(文本))
-      } catch (e) {
-        if (!已取消) 設置語料錯誤(e instanceof Error ? e.message : '語料加載失敗')
-      } finally {
-        if (!已取消) 設置語料載入中(false)
-      }
-    }
-    加載()
-    return () => {
-      已取消 = true
-    }
-  }, [])
 
   /* 當量表不再靠 atom 傳遞：`<Provider>` 下服務寫入的 store 與 useAtom 讀的不是同一個
      （實測：服務加載成功 2,116 個鍵對，本頁讀到的仍是空表，於是「鍵均當量」一直是 0）。
      改成測評時直接取返回值，跟「速度當量」頁一致。 */
 
-  const 當前語料 = 上傳句庫 ?? 内置句庫
-  const 語料來源名 = 上傳句庫 ? `上傳：${上傳檔名 || '句子文件'}` : '内置 Hime 五萬句'
+  const 當前語料 = 上傳句庫
+  const 語料來源名 = 是nova語料
+    ? 'nova-eval 公開評測集'
+    : 上傳句庫
+      ? `上傳：${上傳檔名 || '句子文件'}`
+      : '語料載入中…'
 
   const 待測句子 = useMemo(() => {
     if (!當前語料) return []
@@ -583,34 +518,45 @@ const 整句測評頁: React.FC = () => {
     )
   }, [句準, 當前語料, 上傳編號, 當前方案])
 
-  /* 抓取 nova-eval 公開評測集（5736 句 / 23 領域）。
+  /* 抓取 nova-eval 公開評測集（5736 句 / 23 領域）作爲默認語料。
      ⚠️ 數據**不入本站倉庫**——上游 LICENSE 的 MIT 只覆蓋代碼，data/ 各領域
      另有許可（3 組僅限研究、6 組許可未知），打包進來屬再分發。
-     所以這裏執行時從上游 CDN 拉，頁面標明出處與許可狀態。 */
-  const 抓取nova語料 = useCallback(async () => {
-    if (nova抓取中) return
+     所以這裏執行時從上游 CDN 拉，頁面標明出處與許可狀態。
+     重試=true 時清掉單例重新拉，並彈成功／失敗提示；進頁自動抓取保持靜默。 */
+  const 載入nova語料 = useCallback(async (重試 = false) => {
+    if (重試) nova語料請求 = null
     設置nova抓取中(true)
+    設置語料錯誤(null)
     try {
-      const 集 = await 抓取nova評測集()
+      if (!nova語料請求) nova語料請求 = 抓取nova評測集()
+      const 集 = await nova語料請求
       設置上傳句庫(集.句子)
       設置上傳領域(集.領域)
       設置上傳編號(集.編號)
       設置上傳檔名('nova-eval.tsv')
       設置是nova語料(true)
-      設置句數(現 => Math.min(現, 集.句子.length))
+      /* 默認跑全量：用户進頁看到的就是 5736 句的完整評測集 */
+      設置句數(集.句子.length)
       設置結果(null)
       設置句準(null)
+      設置逐鍵延遲(null)
       運行序號.current += 1
       設置計算中(false)
-      message.success(`已載入 nova-eval 公開評測集：${nova摘要(集)}`)
+      if (重試) message.success(`已載入 nova-eval 公開評測集：${nova摘要(集)}`)
     } catch (e) {
-      message.error(
-        `抓取 nova-eval 語料失敗：${e instanceof Error ? e.message : String(e)}。可改用「上傳句子」手动下載後上傳。`
-      )
+      const 説明 = e instanceof Error ? e.message : String(e)
+      設置語料錯誤(説明)
+      if (重試)
+        message.error(`抓取 nova-eval 語料失敗：${説明}。可改用「上傳句子」手動下載後上傳。`)
     } finally {
       設置nova抓取中(false)
     }
-  }, [nova抓取中])
+  }, [])
+
+  // 進頁自動抓默認語料；碼表是異步恢復的，測評等兩邊都到位才觸發
+  useEffect(() => {
+    void 載入nova語料()
+  }, [載入nova語料])
 
   const 屏幕 = Grid.useBreakpoint()
   const 手機 = 屏幕.md === false
@@ -620,7 +566,6 @@ const 整句測評頁: React.FC = () => {
   const 工具列可吸頂 = !手機 || 計算中
 
   const 簡碼指標 = 結果?.簡碼
-  const 當前指標 = 結果 ? (指標口徑 === '全碼' ? 結果.全碼 : 結果.簡碼) : null
   const 對比數據: 對比行[] = 結果
     ? 對比指標配置表.map(配置 => ({
         名稱: 配置.名稱,
@@ -653,7 +598,6 @@ const 整句測評頁: React.FC = () => {
   }
 
   const 章節按鈕 = [
-    { id: '核心', 名稱: '核心指標' },
     { id: '句準', 名稱: '句準率' },
     { id: '對比', 名稱: '全碼／簡碼' },
     { id: '詳情', 名稱: '詳細分析' },
@@ -662,23 +606,6 @@ const 整句測評頁: React.FC = () => {
   const 概覽内容 = 簡碼指標 && 結果 && (
     <Space orientation="vertical" size={16} style={{ width: '100%' }}>
       <div>
-        <區塊題>
-          <Space size={10} wrap>
-            <Text strong>核心指標</Text>
-            <Segmented
-              size="small"
-              value={指標口徑}
-              onChange={值 => 設置指標口徑(值 as 指標口徑)}
-              options={[
-                { value: '簡碼', label: '簡碼' },
-                { value: '全碼', label: '全碼' },
-              ]}
-            />
-          </Space>
-          <Text type="secondary" style={{ fontSize: 12 }}>
-            句準率固定爲全碼鍵流口徑，不隨此處切換
-          </Text>
-        </區塊題>
         {(當量缺失 || 當量未匹配) && (
           <Alert
             type="warning"
@@ -715,30 +642,6 @@ const 整句測評頁: React.FC = () => {
               {項.名稱}
             </Button>
           ))}
-          <Text type="secondary" style={{ fontSize: 12, marginLeft: 'auto' }}>
-            {詳情展開 ? '詳細分析已展開' : '詳細分析已收起，點上方按鈕可展開'}
-          </Text>
-        </div>
-        <div id="章節-核心">
-          <指標格>
-            {指標卡配置表.map(配置 => {
-              const 值 = 配置.取值(當前指標 ?? 簡碼指標, 句準)
-              if (值 === null) return null
-              return (
-                <Card key={配置.名稱} size="small">
-                  <Statistic
-                    title={配置.名稱}
-                    value={值}
-                    precision={配置.精度}
-                    suffix={配置.後綴}
-                  />
-                  <Text type="secondary" style={{ fontSize: 12 }}>
-                    {配置.説明}
-                  </Text>
-                </Card>
-              )
-            })}
-          </指標格>
         </div>
       </div>
 
@@ -758,15 +661,6 @@ const 整句測評頁: React.FC = () => {
                 style={{ marginBottom: 12 }}
                 title={`已停止測評 · 只完成 ${句準.句數.toLocaleString()} 句`}
                 description="下列句準率與平均名次只包含已解碼的句子，分母與完整測評不同，不宜直接和歷史數據對比。"
-              />
-            )}
-            {!上傳句庫 && 句數 > 5000 && (
-              <Alert
-                type="warning"
-                showIcon
-                style={{ marginBottom: 12 }}
-                title="這段測評含模型的訓練語料，句準率會偏高"
-                description={`内置語料前 5,000 句没有參與訓練，第 5,001–${句數.toLocaleString()} 句是模型的訓練資料。這段結果只用來看解碼速度，不要當準確率。`}
               />
             )}
             {/* 導出：格式同 nova-eval 的打分器（每行 id<TAB>首選），可交回去交叉驗證 */}
@@ -844,11 +738,6 @@ const 整句測評頁: React.FC = () => {
                   </Text>
                 </span>
               ))}
-              {句準.候選外.句數 > 0 && (
-                <Text type="secondary" style={{ fontSize: 12 }}>
-                  候選外 {句準.候選外.比例.toFixed(2)}%
-                </Text>
-              )}
             </div>
             {句準.錯字數 > 0 && (
               <div
@@ -1276,27 +1165,9 @@ const 整句測評頁: React.FC = () => {
               </div>
             )}
             <Paragraph type="secondary" style={{ marginTop: 12, marginBottom: 0, fontSize: 12 }}>
-              模型只用語料後 45,000 句訓練，測評取前{' '}
-              {Math.min(句數, 當前語料?.length ?? 句數).toLocaleString()} 句。
-              {上傳句庫 || 句數 <= 5000
-                ? '兩者不重疊。'
-                : '本次取到的句子有一部分在訓練集内，句準率僅供參考。'}
-              句準率只看全碼能不能把整句拼出來，所以上面的「解碼句」可能比對比表裏的「參與統計」多幾句
-              —— 那張表是兩套碼表任一缺字就整句跳過。
-            </Paragraph>
-            <Paragraph type="secondary" style={{ marginTop: 6, marginBottom: 0, fontSize: 12 }}>
-              口徑對照虎符輸入法（hufu-ime-rust）的萬句基準：同爲逐字全碼連打。 「逐字首選」另對照
-              AutoRime（Litles）的跟打方式——每敲完一個字的碼就按上屏首選，
-              本頁用碼表字頻排序複現該口徑；它的首選來自 Rime 完整詞庫，本頁只有單字碼表，
-              兩列可以並排看，但數值不可互換。
-              句準率仍是整條鍵流一次性解碼的結果；上面的「提前上屏」另按前綴置信推導，
-              只回答「一個鍵按下去能定多少字、句末還要等幾鍵」，與句準率分母不同，不可互相換算。
-              「按鍵延遲」取前 100
-              句、每鍵從頭解一次全前綴，比真增量解碼保守，看句首到句末的走勢即可。
-              置信區間按句數給，500 句的 100% 和 5 萬句的 100% 不是同一個結論。 字準率按 micro
-              口徑：全輪總錯字 ÷ 總字數，不是每句準確率再平均；錯字再按最優對齊拆成替換 / 删除 /
-              插入（同 jiwer、FunASR 的 CER 口徑）。當量取本輪語料的逐字全碼鍵流，
-              與「速度當量」頁的全字表字頻加權不同源，兩個數字不可互相換算。
+              句準率按虎符萬句口徑，逐字首選按 AutoRime 跟打口徑（詳見「展開詳細分析」）。
+              置信區間按句數計；字準率爲 micro 口徑（總錯字 ÷ 總字數）。當量取本輪鍵流，
+              與「速度當量」頁的字頻加權口徑不同，不可互換。
             </Paragraph>
           </>
         )}
@@ -1330,7 +1201,7 @@ const 整句測評頁: React.FC = () => {
         </Paragraph>
         <Paragraph type="secondary" style={{ marginTop: 4, marginBottom: 0, fontSize: 12 }}>
           「變化」是簡碼相對全碼的增減幅度：減號（桌面寫「省」）即改善，加號（「多」）即變差。
-          句準率只有全碼口徑，見上方句準率卡。
+          句準率只有全碼口徑；句準卡的「解碼句」可能比這裏的「參與統計」多幾句——這張表兩套碼表任一缺字就整句跳過。
         </Paragraph>
       </Card>
     </Space>
@@ -1360,7 +1231,14 @@ const 整句測評頁: React.FC = () => {
         />
       )}
 
-      {語料錯誤 && <Alert type="error" showIcon title={`語料加載失敗：${語料錯誤}`} />}
+      {語料錯誤 && (
+        <Alert
+          type="error"
+          showIcon
+          title="默認語料抓取失敗"
+          description={`${語料錯誤}。可點工具列的「重新抓取 nova-eval」重試，或「上傳句子」手動載入。`}
+        />
+      )}
 
       {錯誤信息 && (
         <Alert type="error" showIcon closable title={錯誤信息} onClose={() => 設置錯誤信息(null)} />
@@ -1375,12 +1253,12 @@ const 整句測評頁: React.FC = () => {
               {當前語料 ? (
                 <Text type="secondary">共 {當前語料.length.toLocaleString()} 句</Text>
               ) : (
-                語料載入中 && <Text type="secondary">加載中…</Text>
+                nova抓取中 && <Text type="secondary">抓取中…</Text>
               )}
               <工具列分隔 type="vertical" />
               <Text type="secondary">測評句數</Text>
               <Select
-                value={句數}
+                value={當前語料 ? 句數 : undefined}
                 onChange={設置句數}
                 options={句數選項列表}
                 style={{ width: 132 }}
@@ -1427,8 +1305,8 @@ const 整句測評頁: React.FC = () => {
                     設置上傳領域(領域)
                     設置上傳編號(編號)
                     設置上傳檔名(file.name)
-                    // 語料比當前句數還短時，檔位要收回來，否則選中的是一個不存在的數
-                    設置句數(現 => Math.min(現, 句子.length))
+                    // 上傳語料也默認跑全量：檔位選擇交給用户事後改
+                    設置句數(句子.length)
                     設置結果(null)
                     設置句準(null)
                     // 換了語料：正在跑的那輪作廢，免得到時候把舊語料的結果寫回來
@@ -1442,31 +1320,14 @@ const 整句測評頁: React.FC = () => {
               >
                 <Button icon={<UploadOutlined />}>上傳句子</Button>
               </Upload>
-              {/* nova-eval 公開集：執行時從上游 CDN 拉，數據不入本站倉庫 */}
+              {/* nova-eval 公開集是默認語料：執行時從上游 CDN 拉，數據不入本站倉庫 */}
               <Button
                 icon={<CloudDownloadOutlined />}
-                onClick={() => void 抓取nova語料()}
+                onClick={() => void 載入nova語料(true)}
                 loading={nova抓取中}
               >
-                抓取 nova-eval 語料
+                重新抓取 nova-eval
               </Button>
-              {上傳句庫 && (
-                <Button
-                  onClick={() => {
-                    設置上傳句庫(null)
-                    設置上傳領域(null)
-                    設置上傳編號(null)
-                    設置上傳檔名('')
-                    設置是nova語料(false)
-                    設置結果(null)
-                    設置句準(null)
-                    運行序號.current += 1
-                    設置計算中(false)
-                  }}
-                >
-                  恢復内置語料
-                </Button>
-              )}
             </Space>
 
             <Space size={14} wrap>
@@ -1497,13 +1358,12 @@ const 整句測評頁: React.FC = () => {
             {語料元數據 && (
               <Text type="secondary" style={{ flexBasis: '100%', fontSize: 12 }}>
                 語料：{語料元數據摘要(語料元數據)}
-                {上傳領域 ? ' · 帶領域標籤，測評後看「按領域」' : ''}
               </Text>
             )}
-            {/* 内置語料没有领域標籤，「按領域」永遠不會出現——得提示用户从哪裏拿到 */}
-            {!上傳領域 && !是nova語料 && (
+            {/* 上傳的純文字語料没有領域標籤，「按領域」不會出現——説清從哪裏拿 */}
+            {上傳句庫 && !上傳領域 && !是nova語料 && (
               <Text type="secondary" style={{ flexBasis: '100%', fontSize: 12 }}>
-                内置語料没有领域標籤，看不到「按領域」統計；點「抓取 nova-eval 語料」可換成 23
+                這份語料没有領域標籤，看不到「按領域」統計；點「重新抓取 nova-eval」可換回 23
                 領域的公開評測集。
               </Text>
             )}
@@ -1516,12 +1376,12 @@ const 整句測評頁: React.FC = () => {
         </Card>
       </吸頂列>
 
-      {上傳領域 && (
+      {上傳領域 && !是nova語料 && (
         <Alert
           type="info"
           showIcon
           title="已識别帶標籤的評測語料（TSV）"
-          description="每一行連同它的 id 與領域標籤原樣保留，没有做任何過濾或改寫，導出的結果文件才能和原表對上號；zrm、pinyin、context 之類用不上的列直接忽略。語料本身的許可歸原作者，本頁不内置任何第三方語料，只在你本機解析。若用的是 nova-ime/nova-eval 的 data/nova-eval.tsv：該倉庫不對數據另授許可，其中多個來源僅限科研或非商用，請只用於評測。"
+          description="id 與領域標籤原樣保留，導出的結果可與原表逐行對號；zrm / pinyin / context 忽略。語料許可歸原作者，本頁不在本機以外保存。"
         />
       )}
 
