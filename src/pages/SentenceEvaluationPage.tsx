@@ -35,6 +35,8 @@ import { 計算語料元數據, 語料元數據摘要 } from '@/services/corpusM
 import { 切分上傳語料, 語料統計摘要 } from '@/services/corpusPipeline'
 import { 標註語料摘要, 解析標註語料 } from '@/services/corpusTsv'
 import { 當量表服務實例 } from '@/services/equivTableService'
+import type { 測評清單 } from '@/services/evaluationManifest'
+import { 序列化測評清單, 建立測評清單, 測評清單摘要 } from '@/services/evaluationManifest'
 import {
   NOVA_EVAL出處,
   nova摘要,
@@ -43,7 +45,14 @@ import {
   抓取nova評測集,
   許可等級文案,
 } from '@/services/novaEvalCorpus'
-import type { 分領域項, 句準結果, 逐鍵延遲結果 } from '@/services/sentenceEngine'
+import {
+  type 分領域項,
+  type 句準結果,
+  提前上屏置信門檻,
+  提前上屏默認上限,
+  type 逐鍵延遲結果,
+  逐鍵延遲默認句數,
+} from '@/services/sentenceEngine'
 import type { 整句指標介面, 整句測評結果介面 } from '@/services/sentenceEvaluationService'
 import { 計算整句測評 } from '@/services/sentenceEvaluationService'
 import { 下載文本文件, 生成首選結果文件 } from '@/services/sentenceExportService'
@@ -320,6 +329,8 @@ const 整句測評頁: React.FC = () => {
   const [結果, 設置結果] = useState<整句測評結果介面 | null>(null)
   const [句準, 設置句準] = useState<句準結果 | null>(null)
   const [逐鍵延遲, 設置逐鍵延遲] = useState<逐鍵延遲結果 | null>(null)
+  /* 碼表 / 模型 SHA-256、語料哈希、seed 與參數快照，隨結果一起導出 */
+  const [測評清單, 設置測評清單] = useState<測評清單 | null>(null)
   /* 進度條的寫入口由子組件註册，頁面本身不再跟着每次進度更新重排 */
   const 進度設置器 = useRef<進度寫入 | null>(null)
   const [計算中, 設置計算中] = useState(false)
@@ -389,6 +400,7 @@ const 整句測評頁: React.FC = () => {
     設置句準錯誤(null)
     設置句準(null)
     設置逐鍵延遲(null)
+    設置測評清單(null)
     設置缺字展開(false)
 
     try {
@@ -442,6 +454,27 @@ const 整句測評頁: React.FC = () => {
       }
       設置句準(解碼結果.句準)
       設置逐鍵延遲(解碼結果.逐鍵延遲)
+      /* 清單與結果同一輪：碼表 / 模型 SHA-256、語料哈希、seed 與全部參數都固化下来 */
+      const 清單 = await 建立測評清單({
+        碼表: 處理後碼表,
+        方案: {
+          方案名: 當前方案?.元數據?.方案名,
+          標識符: 當前方案?.元數據?.標識符,
+          碼表哈希值: 當前方案?.碼表元數據?.哈希值,
+          總字符數: 當前方案?.碼表元數據?.總字符數,
+        },
+        語料來源: 語料來源名,
+        語料檔名: 是nova語料 ? 'nova-eval.tsv' : 上傳檔名,
+        語料元數據,
+        選重鍵表,
+        提前上屏上限: 提前上屏默認上限,
+        提前上屏門檻: 提前上屏置信門檻,
+        逐鍵延遲句數: 逐鍵延遲默認句數,
+        當量表命中: Object.keys(可用當量表 ?? {}).length > 0,
+        句準: 解碼結果.句準,
+        逐鍵延遲: 解碼結果.逐鍵延遲,
+      })
+      if (序號 === 運行序號.current) 設置測評清單(清單)
     } catch (e) {
       if (序號 !== 運行序號.current) return
       設置句準錯誤(e instanceof Error ? e.message : '句準率計算失敗')
@@ -450,7 +483,19 @@ const 整句測評頁: React.FC = () => {
         設置計算中(false)
       }
     }
-  }, [處理後碼表, 待測句子, 當量表, 選重鍵表, 當前語料, 待測領域])
+  }, [
+    處理後碼表,
+    待測句子,
+    當量表,
+    選重鍵表,
+    當前語料,
+    待測領域,
+    當前方案,
+    語料來源名,
+    是nova語料,
+    上傳檔名,
+    語料元數據,
+  ])
 
   /* 只有第一次進頁自動跑一輪：碼表可能來自 IndexedDB 的異步恢復，
      所以等它和語料都到位才觸發。之後換語料只會把按鈕點亮成
@@ -476,6 +521,14 @@ const 整句測評頁: React.FC = () => {
     )
   }, [句準, 當前語料, 上傳編號, 當前方案])
 
+  /* 清單_json：把這一輪的碼表 / 模型 SHA-256、語料哈希、seed 與參數一起交出去 */
+  const 導出清單 = useCallback(() => {
+    if (!測評清單) return
+    const 方案名 = (當前方案?.元數據?.方案名 ?? '方案').replace(/[\\/:*?"<>|]/g, '_')
+    下載文本文件(`${方案名}-整句測評清單.json`, 序列化測評清單(測評清單))
+    message.success('已導出測評清單：碼表 / 模型 SHA-256、語料哈希、seed 與全部參數')
+  }, [測評清單, 當前方案])
+
   /* 抓取 nova-eval 公開評測集（5736 句 / 23 領域）作爲默認語料。
      ⚠️ 數據**不入本站倉庫**——上游 LICENSE 的 MIT 只覆蓋代碼，data/ 各領域
      另有許可（3 組僅限研究、6 組許可未知），打包進來屬再分發。
@@ -496,6 +549,7 @@ const 整句測評頁: React.FC = () => {
       設置結果(null)
       設置句準(null)
       設置逐鍵延遲(null)
+      設置測評清單(null)
       運行序號.current += 1
       設置計算中(false)
       if (重試) message.success(`已載入 nova-eval 公開評測集：${nova摘要(集)}`)
@@ -639,7 +693,34 @@ const 整句測評頁: React.FC = () => {
               >
                 導出首選結果
               </Button>
+              <Button
+                size="small"
+                icon={<DownloadOutlined />}
+                onClick={導出清單}
+                disabled={!測評清單}
+              >
+                導出測評清單
+              </Button>
             </div>
+            {測評清單 && (
+              <div
+                style={{
+                  display: 'flex',
+                  alignItems: 'baseline',
+                  flexWrap: 'wrap',
+                  gap: '4px 12px',
+                  marginTop: -6,
+                  marginBottom: 12,
+                }}
+              >
+                <Text type="secondary" style={{ fontSize: 12 }}>
+                  可復現清單
+                </Text>
+                <Text style={{ fontSize: 12, wordBreak: 'break-all' }}>
+                  {測評清單摘要(測評清單)}
+                </Text>
+              </div>
+            )}
             {/* 用 flex 而非 Space：Space 是 inline-flex，後面的「没有錯例」文字會接在同一行 */}
             <div style={{ display: 'flex', flexWrap: 'wrap', gap: 32, marginBottom: 14 }}>
               <數字條
@@ -694,6 +775,26 @@ const 整句測評頁: React.FC = () => {
                       名稱="殘留碼長"
                       值={`${句準.提前上屏.殘留均.toFixed(2)} 鍵`}
                       副={`句末留給空格 · 覆蓋 ${句準.提前上屏.覆蓋率.toFixed(1)}%`}
+                    />
+                    <數字條
+                      名稱="錯提前上屏"
+                      值={`${句準.提前上屏.錯提前句數} 句`}
+                      副={`${句準.提前上屏.錯提前事件} 事件（含級聯）`}
+                    />
+                    <數字條
+                      名稱="正確前綴覆蓋"
+                      值={`${句準.提前上屏.正確前綴覆蓋率.toFixed(2)}%`}
+                      副={`錯字之後不再計入 · ${句準.提前上屏.正確前綴字數.toLocaleString()} 字`}
+                    />
+                    <數字條
+                      名稱="全程未上屏"
+                      值={`${句準.提前上屏.全程未上屏鍵均.toFixed(2)} 鍵`}
+                      副={`${句準.提前上屏.全程未上屏字均.toFixed(2)} 字 / 鍵 · 按鍵加權`}
+                    />
+                    <數字條
+                      名稱="句末未上屏字"
+                      值={`${句準.提前上屏.句末未上屏字均.toFixed(2)} 字`}
+                      副={`p50 ${句準.提前上屏.未上屏鍵分位.p50} / p90 ${句準.提前上屏.未上屏鍵分位.p90} / p99 ${句準.提前上屏.未上屏鍵分位.p99} 鍵`}
                     />
                   </>
                 )}
@@ -840,20 +941,26 @@ const 整句測評頁: React.FC = () => {
                       dataSource={句準.句長分桶}
                       pagination={false}
                       tableLayout="fixed"
-                      style={{ marginBottom: 14, width: 手機 ? '100%' : 460 }}
+                      scroll={{ x: 手機 ? 830 : 980 }}
+                      style={{ marginBottom: 14 }}
                       columns={[
-                        { title: '句長', dataIndex: '名稱', width: 手機 ? 88 : 150 },
+                        {
+                          title: '句長',
+                          dataIndex: '名稱',
+                          width: 手機 ? 96 : 130,
+                          fixed: 'left',
+                        },
                         {
                           title: '句數',
                           dataIndex: '句數',
-                          width: 手機 ? 68 : 100,
+                          width: 手機 ? 76 : 96,
                           align: 'right',
                           render: (值: number) => 值.toLocaleString(),
                         },
                         {
                           title: '句準率',
                           dataIndex: '首準',
-                          width: 手機 ? 78 : 104,
+                          width: 手機 ? 88 : 108,
                           align: 'right',
                           render: (值: number, 行: { 句數: number }) =>
                             `${((值 / Math.max(行.句數, 1)) * 100).toFixed(2)}%`,
@@ -861,8 +968,49 @@ const 整句測評頁: React.FC = () => {
                         {
                           title: '字準率',
                           dataIndex: '字準率',
+                          width: 手機 ? 108 : 132,
                           align: 'right',
                           render: (值: number) => `${值.toFixed(3)}%`,
+                        },
+                        {
+                          title: '提前句',
+                          dataIndex: '提前句數',
+                          width: 手機 ? 86 : 104,
+                          align: 'right',
+                          render: (值: number) => (值 > 0 ? 值.toLocaleString() : '—'),
+                        },
+                        {
+                          title: '錯提前',
+                          dataIndex: '錯提前句數',
+                          width: 手機 ? 86 : 104,
+                          align: 'right',
+                          render: (值: number, 行: { 提前句數: number }) =>
+                            行.提前句數 > 0 ? 值.toLocaleString() : '—',
+                        },
+                        {
+                          title: '覆蓋率',
+                          dataIndex: '覆蓋率',
+                          width: 手機 ? 92 : 112,
+                          align: 'right',
+                          render: (值: number, 行: { 提前句數: number }) =>
+                            行.提前句數 > 0 ? `${值.toFixed(1)}%` : '—',
+                        },
+                        {
+                          title: '正確前綴',
+                          dataIndex: '正確前綴覆蓋率',
+                          width: 手機 ? 100 : 124,
+                          align: 'right',
+                          render: (值: number, 行: { 提前句數: number }) =>
+                            行.提前句數 > 0 ? `${值.toFixed(1)}%` : '—',
+                        },
+                        {
+                          title: '句末殘留',
+                          width: 手機 ? 130 : 160,
+                          align: 'right',
+                          render: (_: unknown, 行: 句準結果['句長分桶'][number]) =>
+                            行.提前句數 > 0
+                              ? `${行.句末未上屏鍵.toFixed(1)} 鍵 / ${行.句末未上屏字.toFixed(1)} 字`
+                              : '—',
                         },
                       ]}
                     />
@@ -995,7 +1143,64 @@ const 整句測評頁: React.FC = () => {
                         值={`${句準.提前上屏.上屏準確率.toFixed(3)}%`}
                         副={`錯 ${句準.提前上屏.錯上屏字數.toLocaleString()} 字`}
                       />
+                      <數字條
+                        名稱="錯提前上屏"
+                        值={`${句準.提前上屏.錯提前句數.toLocaleString()} 句`}
+                        副={`${句準.提前上屏.錯提前事件.toLocaleString()} 事件（含級聯）`}
+                      />
+                      <數字條
+                        名稱="正確前綴覆蓋"
+                        值={`${句準.提前上屏.正確前綴覆蓋率.toFixed(2)}%`}
+                        副={`${句準.提前上屏.正確前綴字數.toLocaleString()} 字 · 錯字之後不再計入`}
+                      />
+                      <數字條
+                        名稱="全程未上屏鍵"
+                        值={句準.提前上屏.全程未上屏鍵均.toFixed(2)}
+                        副="鍵 / 每次按鍵 · 存活 input 長度"
+                      />
+                      <數字條
+                        名稱="全程未上屏字"
+                        值={句準.提前上屏.全程未上屏字均.toFixed(2)}
+                        副="字 / 每次按鍵 · 已打完 − 已上屏"
+                      />
+                      <數字條
+                        名稱="句末未上屏字"
+                        值={句準.提前上屏.句末未上屏字均.toFixed(2)}
+                        副={`零提交 ${句準.提前上屏.零提交句數.toLocaleString()} 句`}
+                      />
                     </div>
+                    <Paragraph
+                      type="secondary"
+                      style={{ marginTop: 10, marginBottom: 10, fontSize: 12 }}
+                    >
+                      按句計錯：任一筆自動提交不再是原句前綴就記一句；同一句裏的級聯錯誤另記事件。
+                      全程未上屏按每次按鍵加權，和句末殘留不是同一個數；分位數是句末未上屏鍵的
+                      P50/P90/P99。
+                    </Paragraph>
+                    <Table
+                      size="small"
+                      rowKey="標籤"
+                      dataSource={句準.提前上屏.未上屏鍵分佈}
+                      pagination={false}
+                      tableLayout="fixed"
+                      style={{ width: 手機 ? '100%' : 460 }}
+                      columns={[
+                        { title: '句末未上屏鍵', dataIndex: '標籤', width: 手機 ? 120 : 170 },
+                        {
+                          title: '句數',
+                          dataIndex: '句數',
+                          width: 手機 ? 90 : 120,
+                          align: 'right',
+                          render: (值: number) => 值.toLocaleString(),
+                        },
+                        {
+                          title: '比例',
+                          dataIndex: '比例',
+                          align: 'right',
+                          render: (值: number) => `${值.toFixed(2)}%`,
+                        },
+                      ]}
+                    />
                   </div>
                 )}
                 {逐鍵延遲 && 逐鍵延遲.鍵數 > 0 && (
@@ -1081,6 +1286,50 @@ const 整句測評頁: React.FC = () => {
                         ]}
                       />
                     )}
+                  </div>
+                )}
+                {測評清單 && (
+                  <div style={{ marginBottom: 16 }}>
+                    <div
+                      style={{
+                        display: 'flex',
+                        alignItems: 'baseline',
+                        flexWrap: 'wrap',
+                        gap: '4px 10px',
+                        marginBottom: 10,
+                      }}
+                    >
+                      <Text strong style={{ fontSize: 13 }}>
+                        可復現清單
+                      </Text>
+                      <Text type="secondary" style={{ fontSize: 12 }}>
+                        碼表 / 模型 SHA-256、語料哈希、seed 與參數固化在 JSON 裏
+                      </Text>
+                      <Button size="small" icon={<DownloadOutlined />} onClick={導出清單}>
+                        導出 manifest.json
+                      </Button>
+                    </div>
+                    <Paragraph
+                      type="secondary"
+                      style={{ marginBottom: 4, fontSize: 12, wordBreak: 'break-all' }}
+                    >
+                      碼表 SHA-256：{測評清單.碼表.SHA256}（{測評清單.碼表.哈希來源} ·{' '}
+                      {測評清單.碼表.字符數.toLocaleString()} 字）
+                    </Paragraph>
+                    <Paragraph
+                      type="secondary"
+                      style={{ marginBottom: 4, fontSize: 12, wordBreak: 'break-all' }}
+                    >
+                      模型 SHA-256：{測評清單.模型.SHA256 ?? '未取得（模型文件抓取失敗）'}
+                    </Paragraph>
+                    <Paragraph
+                      type="secondary"
+                      style={{ marginBottom: 0, fontSize: 12, wordBreak: 'break-all' }}
+                    >
+                      語料 #{測評清單.語料.哈希} · seed {測評清單.隨機種子}（{測評清單.隨機種子説明}
+                      ）· 提前上屏門檻 {測評清單.參數.提前上屏門檻} · 前{' '}
+                      {測評清單.參數.提前上屏上限.toLocaleString()} 句統計
+                    </Paragraph>
                   </div>
                 )}
                 {句準.錯例.length > 0 ? (
@@ -1290,6 +1539,7 @@ const 整句測評頁: React.FC = () => {
                     設置上傳檔名(file.name)
                     設置結果(null)
                     設置句準(null)
+                    設置測評清單(null)
                     // 換了語料：正在跑的那輪作廢，免得到時候把舊語料的結果寫回來
                     運行序號.current += 1
                     設置計算中(false)
