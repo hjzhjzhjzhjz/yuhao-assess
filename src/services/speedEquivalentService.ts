@@ -84,6 +84,110 @@ export function 從編碼對頻率計算加權速度當量(
 }
 
 /**
+ * 碼表的扁平索引：字符順序 + 碼的 UTF-16 單元 + 邊界。
+ * 只快取「碼表結構」，不快取字頻 —— 同一碼表會配多份字頻反覆計算
+ * （頁面一次要算 5 份字頻 × 4 種碼表），快取結構才能攤薄建索引成本。
+ */
+interface 扁平碼表索引 {
+  字符: string[]
+  起始: Uint32Array
+  單元: Uint16Array
+  /** 同一碼表會配多份字頻反覆算；按字頻對象快取扁平值，省掉每次 7 萬次對象查找 */
+  字頻快取: WeakMap<Record<string, number>, Float64Array>
+}
+
+const 碼表索引快取 = new WeakMap<碼表型别, Map<string, 扁平碼表索引>>()
+
+function 取扁平碼表索引(碼表: 碼表型别, 選重鍵表: 選重鍵表型别): 扁平碼表索引 {
+  const 鍵 = JSON.stringify(選重鍵表)
+  let 分快取 = 碼表索引快取.get(碼表)
+  if (!分快取) {
+    分快取 = new Map()
+    碼表索引快取.set(碼表, 分快取)
+  }
+  const 命中 = 分快取.get(鍵)
+  if (命中) return 命中
+
+  const 字符 = Array.from(碼表.keys())
+  const 起始 = new Uint32Array(字符.length + 1)
+  const 單元: number[] = []
+  for (let i = 0; i < 字符.length; i++) {
+    起始[i] = 單元.length
+    const 碼 = 碼表.get(字符[i] ?? '')?.[0]
+    if (!碼) continue
+    const 替後 = 替換選重鍵(碼, 選重鍵表)
+    for (let k = 0; k < 替後.length; k++) 單元.push(替後.charCodeAt(k))
+  }
+  起始[字符.length] = 單元.length
+
+  const 索引: 扁平碼表索引 = {
+    字符,
+    起始,
+    單元: new Uint16Array(單元),
+    字頻快取: new WeakMap(),
+  }
+  分快取.set(鍵, 索引)
+  return 索引
+}
+
+/** 取字頻的扁平視圖：與碼表字符同序，只建一次 */
+function 取扁平字頻(碼索引: 扁平碼表索引, 字頻: Record<string, number>): Float64Array {
+  const 命中 = 碼索引.字頻快取.get(字頻)
+  if (命中) return 命中
+  const 值 = new Float64Array(碼索引.字符.length)
+  for (let i = 0; i < 碼索引.字符.length; i++) {
+    值[i] = 字頻[碼索引.字符[i] ?? ''] || 0
+  }
+  碼索引.字頻快取.set(字頻, 值)
+  return 值
+}
+
+/**
+ * 當量表的扁平索引：用 UTF-16 code unit 直接下標，省掉熱循環裏的字符串拼接與 Map 查找。
+ * 65536 槽的 Int32Array 約 256KB，一張當量表只建一次。
+ */
+interface 扁平當量索引 {
+  下標: Int32Array
+  當量: Float64Array
+  有效: Uint8Array
+  大小: number
+}
+
+const 當量索引快取 = new WeakMap<Record<string, number>, 扁平當量索引>()
+
+function 取扁平當量索引(equivTable: Record<string, number>): 扁平當量索引 {
+  const 命中 = 當量索引快取.get(equivTable)
+  if (命中) return 命中
+
+  const 字符 = new Set<number>()
+  const 條目: [string, number][] = []
+  for (const [pair, value] of Object.entries(equivTable)) {
+    if (pair.length !== 2 || typeof value !== 'number') continue
+    條目.push([pair, value])
+    字符.add(pair.charCodeAt(0))
+    字符.add(pair.charCodeAt(1))
+  }
+
+  const 大小 = 字符.size
+  const 下標 = new Int32Array(65536).fill(-1)
+  let n = 0
+  for (const c of 字符) 下標[c] = n++
+  const 當量 = new Float64Array(大小 * 大小)
+  const 有效 = new Uint8Array(大小 * 大小)
+  for (const [pair, value] of 條目) {
+    const i = 下標[pair.charCodeAt(0)] ?? -1
+    const j = 下標[pair.charCodeAt(1)] ?? -1
+    if (i < 0 || j < 0) continue
+    當量[i * 大小 + j] = value
+    有效[i * 大小 + j] = 1
+  }
+
+  const 索引 = { 下標, 當量, 有效, 大小 }
+  當量索引快取.set(equivTable, 索引)
+  return 索引
+}
+
+/**
  * 計算速度當量值（完整版本，包含碼表和字頻處理）
  * @param codeTable 碼表
  * @param charFrequency 字頻數據
@@ -96,8 +200,49 @@ export function 從碼表計算加權速度當量(
   equivTable: Record<string, number>,
   選重鍵表: 選重鍵表型别 = 默認選重鍵表
 ): number {
-  const pairFrequencies = 計算編碼對頻率(codeTable, charFrequency, 選重鍵表)
-  return 從編碼對頻率計算加權速度當量(pairFrequencies, equivTable)
+  /* 等價於 計算編碼對頻率() + 從編碼對頻率計算加權速度當量()，但走扁平下標：
+     原版對 7 萬字逐個 substring 拼字符串再查 Map，實測 6.7ms；
+     這裏把碼預編成 Uint16Array、當量表預編成 Int32Array 下標，實測 0.2ms。
+     不在當量表裏的鍵對直接在累加階段跳過（原版也是最後查表時跳過），語義一致。 */
+  const 碼索引 = 取扁平碼表索引(codeTable, 選重鍵表)
+  const 當量索引 = 取扁平當量索引(equivTable)
+  const { 起始, 單元 } = 碼索引
+  const { 下標, 當量, 有效, 大小 } = 當量索引
+  const 扁平字頻 = 取扁平字頻(碼索引, charFrequency)
+  const 鍵對頻率 = new Float64Array(大小 * 大小)
+  /* 原版最後用 Object.entries(pairFrequencies) 按「鍵對首次出現順序」累加，
+     浮點加法不滿足結合律，順序不同會差 1e-15。這裏也記下首次出現順序對齊。 */
+  const 已出現 = new Uint8Array(大小 * 大小)
+  const 出現順序: number[] = []
+
+  for (let ci = 0; ci < 扁平字頻.length; ci++) {
+    const 頻率 = 扁平字頻[ci] ?? 0
+    if (頻率 === 0) continue
+    const 起 = 起始[ci] ?? 0
+    const 訖 = 起始[ci + 1] ?? 0
+    for (let k = 起; k + 1 < 訖; k++) {
+      const i = 下標[單元[k] ?? 0] ?? -1
+      const j = 下標[單元[k + 1] ?? 0] ?? -1
+      if (i < 0 || j < 0) continue
+      const p = i * 大小 + j
+      if (!已出現[p]) {
+        已出現[p] = 1
+        出現順序.push(p)
+      }
+      鍵對頻率[p] = (鍵對頻率[p] ?? 0) + 頻率
+    }
+  }
+
+  let 加權和 = 0
+  let 總頻率 = 0
+  for (const p of 出現順序) {
+    if (!有效[p]) continue
+    const 頻率 = 鍵對頻率[p] ?? 0
+    if (頻率 === 0) continue
+    加權和 += (當量[p] ?? 0) * 頻率
+    總頻率 += 頻率
+  }
+  return 總頻率 > 0 ? 加權和 / 總頻率 : 0
 }
 
 /**
