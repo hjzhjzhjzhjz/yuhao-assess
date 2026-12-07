@@ -32,7 +32,7 @@ const 輸出目錄 = path.join(根目錄, 'dist')
  * @returns {Promise<{ 入口腳本: string, 樣式文件: string[], 產物數: number }>}
  */
 export async function 構建({ 基座 = '/', minify = true, quiet = false } = {}) {
-  const 記錄 = (訊息) => {
+  const 記錄 = 訊息 => {
     if (!quiet) console.log('[build-bun]', 訊息)
   }
   if (!基座.endsWith('/')) 基座 += '/'
@@ -44,7 +44,12 @@ export async function 構建({ 基座 = '/', minify = true, quiet = false } = {}
   // ─── 2. Bun.build 打包 ────────────────────────────────────────────────────
   記錄(`開始打包，BASE_URL = ${基座}`)
   const 結果 = await Bun.build({
-    entrypoints: [path.join(源碼目錄, 'main.tsx')],
+    // Worker 作爲獨立入口打包，產物固定爲 assets/analysis.worker.js
+    // （Bun.build 的入口產物不帶 hash，客戶端才能用穩定 URL 新建 Worker）
+    entrypoints: [
+      path.join(源碼目錄, 'main.tsx'),
+      path.join(源碼目錄, 'workers', 'analysis.worker.ts'),
+    ],
     outdir: path.join(輸出目錄, 'assets'),
     target: 'browser',
     format: 'esm',
@@ -79,7 +84,9 @@ export async function 構建({ 基座 = '/', minify = true, quiet = false } = {}
     // 用 path.basename 而非 split('/')：Windows 上產物路徑是反斜杠，
     // split('/') 取不到檔名，會把整條絕對路徑當成檔名拼進 index.html 的 href/src。
     const 檔名 = path.basename(產物.path)
-    if (產物.kind === 'entry-point' && 檔名.endsWith('.js')) 入口腳本 = 檔名
+    // 有兩個入口後不能只看 kind：worker.js 也是 entry-point，
+    // index.html 要注入的必須是主入口 main.js。
+    if (產物.kind === 'entry-point' && 檔名 === 'main.js') 入口腳本 = 檔名
     if (產物.kind === 'asset' && 檔名.endsWith('.css')) 樣式文件.push(檔名)
   }
   if (!入口腳本) throw new Error('未找到入口 JS 產物')
@@ -88,7 +95,9 @@ export async function 構建({ 基座 = '/', minify = true, quiet = false } = {}
   // ─── 3. 組裝 index.html ───────────────────────────────────────────────────
   let html = await Bun.file(path.join(根目錄, 'index.html')).text()
   html = html.replaceAll('%BASE_URL%', 基座)
-  const cssLinks = 樣式文件.map(f => `    <link rel="stylesheet" href="${基座}assets/${f}" />`).join('\n')
+  const cssLinks = 樣式文件
+    .map(f => `    <link rel="stylesheet" href="${基座}assets/${f}" />`)
+    .join('\n')
   if (cssLinks) html = html.replace('</head>', `  ${cssLinks}\n  </head>`)
   html = html.replace(
     /<script type="module" src="\/src\/main\.tsx"><\/script>/,

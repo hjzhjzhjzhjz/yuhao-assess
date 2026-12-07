@@ -18,8 +18,10 @@ import {
   編碼預覽數據原子狀態,
 } from '@/atoms/codeTable'
 import { 當前方案原子狀態 } from '@/atoms/scheme'
-import { 生成編碼預覽, 碼表處理服務實例 } from './codeTableService'
+import { 生成編碼預覽 } from './codeTableService'
 import { 清除碼表, 讀取碼表 } from './codeTableStore'
+import { worker可用, 請求Worker } from './workerClient'
+import type { 解析回傳 } from './workerTypes'
 
 export interface 恢復結果 {
   狀態: 'restored' | 'none' | 'mismatch' | 'failed'
@@ -54,33 +56,18 @@ export async function 恢復上次碼表(store: Store): Promise<恢復結果> {
       最大碼長: 方案.方案參數.最大碼長,
       編碼終止指示符列表: 方案.方案參數.編碼終止指示符列表,
     }
-    let 解析 = await 碼表處理服務實例.解析原始碼表文本(記録.文本, 參數.分隔符, 參數.第一列類型)
-
-    // 早期存的記録可能帶着錯的列序（上傳時按方案設定解析失敗又手工改過）：
-    // 認不出字就探一次列序，别急着一鍵清掉用户的碼表
-    if (解析.rawCodeTable.size === 0) {
-      const 偵測列序 = await 碼表處理服務實例.偵測碼表列序(記録.文本, 參數.分隔符)
-      if (偵測列序 && 偵測列序 !== 參數.第一列類型) {
-        const 再解析 = await 碼表處理服務實例.解析原始碼表文本(記録.文本, 參數.分隔符, 偵測列序)
-        if (再解析.rawCodeTable.size > 0) {
-          解析 = 再解析
-          參數.第一列類型 = 偵測列序
-        }
-      }
-    }
-
-    if (!解析.rawCodeTable || 解析.rawCodeTable.size === 0) {
-      // 存的文本用當前方案參數解不出東西：留着也没用，清掉免得以後反復失敗
-      await 清除碼表()
-      return { 狀態: 'failed', 信息: '上次碼表與當前方案的格式不一致，已清除，請重新上傳' }
-    }
-
-    if (store.get(碼表原子狀態)) return { 狀態: 'none' }
-
-    const 處理結果 = await 碼表處理服務實例.處理原始碼表(解析.rawCodeTable, {
+    // 與手動上傳走同一條 worker 解析路徑（含列序/分隔符自動糾正），
+    // 避免進站恢復時又在後台把主線程卡住幾秒。
+    if (!worker可用()) throw new Error('分析 Worker 不可用')
+    const 解析結果 = await 請求Worker<解析回傳>({
+      類型: 'parse',
+      文本: 記録.文本,
+      分隔符: 參數.分隔符,
+      第一列類型: 參數.第一列類型,
       最大碼長: 參數.最大碼長,
-      編碼終止指示符列表: 參數.編碼終止指示符列表,
+      編碼終止指示符列表: 參數.編碼終止指示符列表 ?? [],
     })
+    const 處理結果 = 解析結果.處理結果
 
     if (store.get(碼表原子狀態)) return { 狀態: 'none' }
 

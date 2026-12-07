@@ -289,26 +289,75 @@ export class 整句解碼器 {
     桶.已聚合 = true
   }
 
+  /**
+   * 取前 limit 個狀態（按比較器升序，同分同文本按原順序）
+   *
+   * 超限時用固定大小最大堆：堆頂是當前最差項，新項更好才換入。
+   * 實測桶尺寸 p50≈192、limit=48（長句），全排 ~16µs/次、堆 ~3µs/次；
+   * limit=200 時桶很少超，仍走直排更快。
+   */
+  private 取前N(項列: number[], limit: number): number[] {
+    const 位 = 項列.map((_, i) => i)
+    if (位.length > limit) {
+      const 較差 = (甲: number, 乙: number): boolean => {
+        const c = this.比較(項列[甲] as number, 項列[乙] as number)
+        return c > 0 || (c === 0 && 甲 > 乙)
+      }
+      const 堆: number[] = []
+      const 上浮 = (起: number): void => {
+        let 子 = 起
+        while (子 > 0) {
+          const 父 = (子 - 1) >> 1
+          if (!較差(堆[子] as number, 堆[父] as number)) break
+          const 暫 = 堆[子] as number
+          堆[子] = 堆[父] as number
+          堆[父] = 暫
+          子 = 父
+        }
+      }
+      const 下沉 = (起: number): void => {
+        let 父 = 起
+        for (;;) {
+          const 左 = 父 * 2 + 1
+          const 右 = 左 + 1
+          let 最 = 父
+          if (左 < 堆.length && 較差(堆[左] as number, 堆[最] as number)) 最 = 左
+          if (右 < 堆.length && 較差(堆[右] as number, 堆[最] as number)) 最 = 右
+          if (最 === 父) break
+          const 暫 = 堆[父] as number
+          堆[父] = 堆[最] as number
+          堆[最] = 暫
+          父 = 最
+        }
+      }
+      for (const i of 位) {
+        if (堆.length < limit) {
+          堆.push(i)
+          上浮(堆.length - 1)
+        } else if (較差(堆[0] as number, i)) {
+          堆[0] = i
+          下沉(0)
+        }
+      }
+      位.length = 0
+      for (const i of 堆) 位.push(i)
+    }
+    位.sort((甲, 乙) => this.比較(項列[甲] as number, 項列[乙] as number) || 甲 - 乙)
+    if (位.length > limit) 位.length = limit
+    return 位.map(i => 項列[i] as number)
+  }
+
   /** 聚合 + 截斷到 limit，返回新的凍結桶（已排序） */
   private 去重(桶: 桶, limit: number): 桶 {
-    /* 已經聚合過的桶不會再合併任何文本，排一次就够；
-       原先先排一次取前 limit、再排一次，等於把同一批狀態排兩遍。 */
+    const 超限 = 桶.項.length > limit
+    const 項 = this.取前N(桶.項, limit)
     if (桶.已聚合) {
-      const 超限 = 桶.項.length > limit
-      const 項 = [...桶.項].sort(this.比較)
-      if (超限) 項.length = limit
       return { 項, 已聚合: true, 已截斷: 桶.已截斷 || 超限 }
     }
 
-    let 已截斷 = 桶.已截斷
-    let 項 = [...桶.項]
-    if (項.length > limit) {
-      已截斷 = true
-      項 = 項.sort(this.比較).slice(0, limit)
-    }
-    const 輸出: 桶 = { 項, 已聚合: false, 已截斷 }
+    const 輸出: 桶 = { 項, 已聚合: false, 已截斷: 桶.已截斷 || 超限 }
     this.聚合(輸出)
-    輸出.項 = [...輸出.項].sort(this.比較)
+    輸出.項 = this.取前N(輸出.項, limit)
     return 輸出
   }
 

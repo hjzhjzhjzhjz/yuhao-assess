@@ -46,14 +46,14 @@ import {
   抓取nova評測集,
   許可等級文案,
 } from '@/services/novaEvalCorpus'
-import type { 分領域項, 句準結果, 整句引擎, 逐鍵延遲結果 } from '@/services/sentenceEngine'
-import { 加載内置整句模型, 建立整句引擎, 評估句準率, 評估逐鍵延遲 } from '@/services/sentenceEngine'
+import type { 分領域項, 句準結果, 逐鍵延遲結果 } from '@/services/sentenceEngine'
 import type { 整句指標介面, 整句測評結果介面 } from '@/services/sentenceEvaluationService'
 import { 解析句子文本, 計算整句測評 } from '@/services/sentenceEvaluationService'
 import { 下載文本文件, 生成首選結果文件 } from '@/services/sentenceExportService'
+import { worker可用, 中止Worker, 請求Worker } from '@/services/workerClient'
+import type { 整句回傳 } from '@/services/workerTypes'
 import type { 處理後的碼表結果介面 } from '@/types'
 import { 默認選重鍵表 } from '@/types/scheme'
-import { dataLoaders } from '@/utils/data-loader'
 import { 公開路徑 } from '@/utils/publicPath'
 
 const { Title, Paragraph, Text } = Typography
@@ -393,7 +393,6 @@ const 整句測評頁: React.FC = () => {
   const [逐鍵延遲, 設置逐鍵延遲] = useState<逐鍵延遲結果 | null>(null)
   /* 進度條的寫入口由子組件註册，頁面本身不再跟着每次進度更新重排 */
   const 進度設置器 = useRef<進度寫入 | null>(null)
-  const 上次進度時間 = useRef(0)
   const [計算中, 設置計算中] = useState(false)
   const [錯誤信息, 設置錯誤信息] = useState<string | null>(null)
   const [句準錯誤, 設置句準錯誤] = useState<string | null>(null)
@@ -474,8 +473,9 @@ const 整句測評頁: React.FC = () => {
   const 運行序號 = useRef(0)
   /* 用户按「停止」時置真：解碼器每批問一次，命中就把已算完的部分交回來 */
   const 中止標記 = useRef(false)
-  /* 引擎（詞圖）建一次要幾百毫秒，句數/語料變化時碼表没變就複用 */
-  const 引擎緩存 = useRef<{ 碼表: unknown; 引擎: 整句引擎 } | null>(null)
+  /* 碼表只克隆進 worker 一次；之後同一方案反覆測評都複用 worker 内緩存的詞圖 */
+  const 碼表會話 = useRef(new WeakMap<object, number>())
+  const 會話序號 = useRef(0)
 
   const 執行測評 = useCallback(async () => {
     if (!處理後碼表) {
@@ -494,7 +494,6 @@ const 整句測評頁: React.FC = () => {
     設置句準錯誤(null)
     設置句準(null)
     設置逐鍵延遲(null)
-    上次進度時間.current = 0
     設置缺字展開(false)
 
     try {
@@ -515,68 +514,39 @@ const 整句測評頁: React.FC = () => {
       設置結果(測評結果)
       設置上次測評參數({ 碼表: 處理後碼表, 句數, 語料: 當前語料 })
 
-      // 二、句準率：内置 HFNGMF 模型 + 詞圖 + beam 解碼，逐字全碼連打
-      let 引擎 = 引擎緩存.current?.碼表 === 處理後碼表 ? 引擎緩存.current.引擎 : null
-      if (!引擎) {
-        const [模型, 字頻, 詞頻] = await Promise.all([
-          加載内置整句模型(),
-          dataLoaders
-            .charAbsoluteFrequencyZhihu()
-            .then(數據 => 數據 as Record<string, number>)
-            .catch(() => undefined),
-          dataLoaders
-            .wordAbsoluteFrequencySC()
-            .then(數據 => 數據 as Record<string, number>)
-            .catch(() => undefined),
-        ])
-        引擎 = 建立整句引擎(模型, 處理後碼表, 字頻, 詞頻)
-        引擎緩存.current = { 碼表: 處理後碼表, 引擎 }
+      // 二、句準率 + 三、逐鍵延遲：全部交給 worker，主頁只收進度與最終結果
+      if (!worker可用()) throw new Error('分析 Worker 不可用，請刷新頁面重試')
+      let 會話 = 碼表會話.current.get(處理後碼表)
+      const 首次 = 會話 === undefined
+      if (首次) {
+        會話 = ++會話序號.current
+        碼表會話.current.set(處理後碼表, 會話)
       }
-      if (序號 !== 運行序號.current) return
-
-      const 句準結果 = await 評估句準率(引擎.解碼器, 處理後碼表, 待測句子, {
-        上限: 句數,
-        當量表: 可用當量表,
-        詞圖: 引擎.詞圖,
-        保留逐句: true,
-        領域: 待測領域 ?? undefined,
-        應中止: () => 中止標記.current,
-        回調: (完成, 總) => {
-          if (序號 !== 運行序號.current) return
-          // 進度條刷太密只是白白重繪：一百二十毫秒一次，肉眼已經很順
-          const 現時 = performance.now()
-          if (完成 < 總 && 現時 - 上次進度時間.current < 120) return
-          上次進度時間.current = 現時
-          進度設置器.current?.(Math.round((完成 / Math.max(總, 1)) * 100), '整句解碼')
+      const 解碼結果 = await 請求Worker<整句回傳>(
+        {
+          類型: 'sentence',
+          會話: 會話 as number,
+          碼表: 首次 ? 處理後碼表 : undefined,
+          句子列: 待測句子,
+          領域: 待測領域 ?? undefined,
+          當量表: 可用當量表,
+          保留逐句: true,
+          測按鍵延遲: true,
         },
-      })
+        (完成, _總, 名稱) => {
+          if (序號 !== 運行序號.current) return
+          // worker 内已按 120ms 節流；這裏只把百分寫進子組件的進度條
+          進度設置器.current?.(完成, 名稱)
+        }
+      )
       if (序號 !== 運行序號.current) return
       // 一句都没算完就停了：不擺一張全是 0 的表，只説一句
-      if (句準結果.已中止 && 句準結果.句數 === 0) {
+      if (解碼結果.句準.已中止 && 解碼結果.句準.句數 === 0) {
         message.info('已停止測評，没有句子完成解碼')
         return
       }
-      設置句準(句準結果)
-
-      /* 三、逐鍵延遲：只取前 100 句，每個鍵位都從頭解一次全前綴。
-         没有增量解碼接口，這是唯一能給出「按一鍵要等多久」的辦法；
-         100 句約四千鍵，幾秒可完，所以不跟句數走。 */
-      if (!句準結果.已中止) {
-        上次進度時間.current = 0
-        const 延遲結果 = await 評估逐鍵延遲(引擎.解碼器, 處理後碼表, 待測句子, {
-          句數上限: 100,
-          應中止: () => 中止標記.current,
-          回調: (完成, 總) => {
-            if (序號 !== 運行序號.current) return
-            const 現時 = performance.now()
-            if (完成 < 總 && 現時 - 上次進度時間.current < 120) return
-            上次進度時間.current = 現時
-            進度設置器.current?.(Math.round((完成 / Math.max(總, 1)) * 100), '按鍵延遲')
-          },
-        })
-        if (序號 !== 運行序號.current) return
-        設置逐鍵延遲(延遲結果)
-      }
+      設置句準(解碼結果.句準)
+      設置逐鍵延遲(解碼結果.逐鍵延遲)
     } catch (e) {
       if (序號 !== 運行序號.current) return
       設置句準錯誤(e instanceof Error ? e.message : '句準率計算失敗')
@@ -1448,6 +1418,7 @@ const 整句測評頁: React.FC = () => {
                   icon={<StopOutlined />}
                   onClick={() => {
                     中止標記.current = true
+                    中止Worker()
                   }}
                 >
                   停止

@@ -11,9 +11,10 @@
  */
 
 export function 讓出主線程(): Promise<void> {
-  /* 後台標籤没人看畫面，就不必等帧：rAF 在後台根本不跑，硬等只會把測評拖慢幾倍。
-     走 MessageChannel 這種普通宏任務，速度接近「只讓 CPU」。 */
-  if (typeof document !== 'undefined' && document.visibilityState === 'hidden') {
+  /* Worker 裏没有 rAF，也用不着等帧；走 MessageChannel 這種普通宏任務，
+     既讓 worker 有機會收中止消息，又不會被 setTimeout 的 4ms 嵌套節流拖慢。
+     後台標籤同理：没人看畫面，硬等 rAF 只會把測評拖慢幾倍。 */
+  if (typeof document === 'undefined' || document.visibilityState === 'hidden') {
     return 讓出任務()
   }
   return new Promise(解決 => {

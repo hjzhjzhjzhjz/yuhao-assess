@@ -28,10 +28,11 @@ import {
   編碼預覽數據原子狀態,
 } from '@/atoms'
 import { 當前方案原子狀態 } from '@/atoms/scheme'
-import { 生成編碼預覽, 碼表處理服務實例, type 解析統計 } from '@/services/codeTableService'
+import { 生成編碼預覽 } from '@/services/codeTableService'
 import { 保存碼表 } from '@/services/codeTableStore'
 import { 原地重算所有分析 } from '@/services/inPlaceRecomputeService'
-import type { 原始碼表型别 } from '@/types'
+import { worker可用, 請求Worker } from '@/services/workerClient'
+import type { 解析回傳 } from '@/services/workerTypes'
 import { type 文本編碼, 解碼文本 } from '@/utils/decodeText'
 
 /** antd 6 主入口未直接導出 RcFile，從 UploadProps 推導等價類型 */
@@ -88,55 +89,21 @@ const 碼表解析内容: React.FC = () => {
      一句「解析中...」看不出卡在哪一步。統一放一條帶階段文字的進度條。 */
   const [進度, 設置進度] = useState<{ 標題: string; 説明: string; 百分?: number } | null>(null)
 
-  // 服務實例（不再需要 useRef，直接使用單例）
-  // 生成碼表哈希值（SHA-256）
-
-  const 生成碼表哈希值 = async (原始碼表: 原始碼表型别): Promise<string> => {
-    // 將原始碼表轉換爲字符串。Map 的插入順序就是行號順序（解析時按行 push），
-    // 不必再排序——省掉一次 10 萬項的 sort 與中間數組
-    const 片段: string[] = []
-    for (const [, [字符, 編碼]] of 原始碼表) 片段.push(`${字符}\t${編碼}`)
-
-    // 使用 Web Crypto API 計算 SHA-256
-    // eslint-disable-next-line no-undef
-    const 編碼器 = new TextEncoder()
-    const 數據 = 編碼器.encode(片段.join('\n'))
-    // eslint-disable-next-line no-undef
-    const 哈希緩衝 = await crypto.subtle.digest('SHA-256', 數據)
-
-    // 轉換爲十六進制字符串
-    const 哈希數組 = Array.from(new Uint8Array(哈希緩衝))
-    const 哈希字符串 = 哈希數組.map(b => b.toString(16).padStart(2, '0')).join('')
-
-    return 哈希字符串
-  }
   // 讀取文件：按 BOM／UTF-8／GBK 順序解碼，順帶回報實際編碼
   const 讀取文件 = async (file: RcFile): Promise<{ 文本: string; 編碼: 文本編碼 }> => {
     const 緩衝 = await file.arrayBuffer()
     return 解碼文本(緩衝)
   }
 
-  // 處理碼表（共用邏輯）
+  // 把 Worker 解析結果寫回全局狀態（共用邏輯）
   const 處理碼表 = async (
-    原始碼表: 原始碼表型别,
+    解析結果: 解析回傳,
     文件名: string,
     原始文本: string,
     來源: 'upload' | 'fetch',
-    解析參數: { 分隔符: '空格' | '製表符' | '逗號' | '分號'; 第一列類型: '字符' | '編碼' },
-    統計?: 解析統計,
-    文本編碼?: 文本編碼,
-    附註?: string
+    文本編碼?: 文本編碼
   ) => {
-    // 處理碼表
-    設置進度({ 標題: '正在整理碼表', 説明: '生成全碼／簡碼表…' })
-    const 處理結果 = await 碼表處理服務實例.處理原始碼表(原始碼表, {
-      最大碼長: 當前方案!.方案參數.最大碼長,
-      編碼終止指示符列表: 當前方案!.方案參數.編碼終止指示符列表,
-    })
-
-    // 生成哈希值
-    設置進度({ 標題: '正在整理碼表', 説明: '計算碼表哈希…' })
-    const 哈希值 = await 生成碼表哈希值(原始碼表)
+    const { 處理結果, 統計, 哈希值, 分隔符, 第一列類型, 附註 } = 解析結果
     const 總字符數 = 處理結果.全碼表.size
 
     // 設置全局狀態
@@ -158,8 +125,8 @@ const 碼表解析内容: React.FC = () => {
       字符數: 總字符數,
       時間戳: Date.now(),
       參數: {
-        分隔符: 解析參數.分隔符,
-        第一列類型: 解析參數.第一列類型,
+        分隔符,
+        第一列類型,
         最大碼長: 當前方案?.方案參數.最大碼長 ?? 4,
         編碼終止指示符列表: 當前方案?.方案參數.編碼終止指示符列表,
       },
@@ -174,8 +141,8 @@ const 碼表解析内容: React.FC = () => {
           更新時間: new Date().toISOString(),
         },
         碼表元數據: {
-          分隔符: 解析參數.分隔符,
-          第一列類型: 解析參數.第一列類型,
+          分隔符,
+          第一列類型,
           哈希值,
           總字符數,
         },
@@ -253,65 +220,23 @@ const 碼表解析内容: React.FC = () => {
     try {
       設置進度({ 標題: '正在解析碼表', 説明: '正在讀取文件…' })
       const { 文本, 編碼 } = 已讀 ?? (await 讀取文件(文件))
-      let 分隔符 = 宣告分隔符
-      let 第一列類型 = 宣告列序
       設置進度({ 標題: '正在解析碼表', 説明: '正在切分各列、判定漢字…' })
-      let 解析 = await 碼表處理服務實例.解析原始碼表文本(文本, 分隔符, 第一列類型)
-      let 附註 = ''
-
-      // 一條都没認出來：先懷疑列序反了，再懷疑分隔符不對。
-      // 這兩種錯法在界面上長得一樣（都是「解析失敗」），但改一下設定就好，
-      // 直接替用户試出來，比讓他對着錯誤提示猜要省事。
-      if (解析.rawCodeTable.size === 0) {
-        const 偵測列序 = await 碼表處理服務實例.偵測碼表列序(文本, 分隔符)
-        if (偵測列序 && 偵測列序 !== 第一列類型) {
-          const 再解析 = await 碼表處理服務實例.解析原始碼表文本(文本, 分隔符, 偵測列序)
-          if (再解析.rawCodeTable.size > 0) {
-            解析 = 再解析
-            第一列類型 = 偵測列序
-            附註 = `已按「${偵測列序}在前」解析（方案原設定是「${宣告列序}在前」），方案設定已同步更正`
-          }
+      if (!worker可用()) throw new Error('分析 Worker 不可用，請刷新頁面重試')
+      const 解析結果 = await 請求Worker<解析回傳>(
+        {
+          類型: 'parse',
+          文本,
+          分隔符: 宣告分隔符,
+          第一列類型: 宣告列序,
+          最大碼長: 當前方案.方案參數.最大碼長,
+          編碼終止指示符列表: 當前方案.方案參數.編碼終止指示符列表 ?? [],
+        },
+        (完成, 總, 名稱) => {
+          設置進度({ 標題: 名稱, 説明: `${完成}/${總}` })
         }
-
-        if (解析.rawCodeTable.size === 0) {
-          for (const 候選分隔符 of ['空格', '製表符', '逗號', '分號'] as const) {
-            if (候選分隔符 === 分隔符) continue
-            for (const 候選列序 of ['字符', '編碼'] as const) {
-              const 再解析 = await 碼表處理服務實例.解析原始碼表文本(文本, 候選分隔符, 候選列序)
-              if (再解析.rawCodeTable.size > 0) {
-                解析 = 再解析
-                分隔符 = 候選分隔符
-                第一列類型 = 候選列序
-                附註 = `已按「分隔符：${候選分隔符}、第一列：${候選列序}」解析（與方案原設定不同），方案設定已同步更正`
-                break
-              }
-            }
-            if (解析.rawCodeTable.size > 0) break
-          }
-        }
-      }
-
-      if (!解析.rawCodeTable || 解析.rawCodeTable.size === 0) {
-        const 統 = 解析.統計
-        throw new Error(
-          `碼表解析失敗：讀入 ${統.總行數.toLocaleString()} 行，没有認出任何漢字` +
-            `（空行／註釋 ${統.空行或註釋.toLocaleString()}、無法分列 ${統.無法分列.toLocaleString()}、` +
-            `非單字 ${統.非單字.toLocaleString()}、非漢字 ${統.非漢字.toLocaleString()}）。` +
-            `當前設定是「分隔符：${分隔符}、第一列：${第一列類型}」——` +
-            '如果文件第一列是漢字，請把「第一列類型」改成「字符」；如果不是製表符分隔，也換一下「分隔符」。'
-        )
-      }
-
-      await 處理碼表(
-        解析.rawCodeTable,
-        文件.name,
-        文本,
-        來源,
-        { 分隔符, 第一列類型 },
-        解析.統計,
-        編碼,
-        附註
       )
+
+      await 處理碼表(解析結果, 文件.name, 文本, 來源, 編碼)
     } catch (error) {
       設置進度(null)
       設置錯誤信息(error instanceof Error ? error.message : '解析失敗')
