@@ -1,4 +1,10 @@
-import { DownloadOutlined, ReloadOutlined, StopOutlined, UploadOutlined } from '@ant-design/icons'
+import {
+  CloudDownloadOutlined,
+  DownloadOutlined,
+  ReloadOutlined,
+  StopOutlined,
+  UploadOutlined,
+} from '@ant-design/icons'
 import {
   Alert,
   Button,
@@ -33,6 +39,13 @@ import { 計算語料元數據, 語料元數據摘要 } from '@/services/corpusM
 import { 切分上傳語料, 語料統計摘要 } from '@/services/corpusPipeline'
 import { 標註語料摘要, 解析標註語料 } from '@/services/corpusTsv'
 import { 當量表服務實例 } from '@/services/equivTableService'
+import {
+  NOVA_EVAL出處,
+  nova摘要,
+  取領域許可,
+  抓取nova評測集,
+  許可等級文案,
+} from '@/services/novaEvalCorpus'
 import type { 逐句差異 } from '@/services/sentenceCompareService'
 import { 對比逐句 } from '@/services/sentenceCompareService'
 import type {
@@ -259,7 +272,7 @@ const 建立對比列 = (手機: boolean): ColumnsType<對比行> => [
 ]
 
 /** 分領域表：領域名較長，置信區間放在句準率下面一行，不另開一列 */
-const 建立分領域列 = (手機: boolean): ColumnsType<分領域項> => [
+const 建立分領域列 = (手機: boolean, 顯示許可: boolean): ColumnsType<分領域項> => [
   { title: '領域', dataIndex: '名稱', width: 手機 ? 112 : 220, ellipsis: true },
   {
     title: '句數',
@@ -288,6 +301,36 @@ const 建立分領域列 = (手機: boolean): ColumnsType<分領域項> => [
     align: 'right',
     render: (值: number) => `${值.toFixed(3)}%`,
   },
+  /* 許可列只在語料來自 nova-eval 時出現：那一批句子各有各的來源許可，
+     得讓使用者一眼看出哪些領域「僅限研究」或「許可未知」，别拿去商用了 */
+  ...(顯示許可
+    ? [
+        {
+          title: '許可',
+          dataIndex: '名稱',
+          width: 手機 ? 84 : 130,
+          render: (名: string) => {
+            const 等級 = 取領域許可(名).等級
+            return (
+              <Tag
+                color={
+                  等級 === '寬鬆'
+                    ? 'green'
+                    : 等級 === '僅限研究'
+                      ? 'orange'
+                      : 等級 === '上傳者標注'
+                        ? 'gold'
+                        : 'default'
+                }
+                style={{ margin: 0, fontSize: 11 }}
+              >
+                {許可等級文案[等級]}
+              </Tag>
+            )
+          },
+        } satisfies ColumnsType<分領域項>[number],
+      ]
+    : []),
 ]
 
 /** 句準率卡裏的緊凑數字條：標題在上、數值在下，比一段長文字好掃讀 */
@@ -398,6 +441,9 @@ const 整句測評頁: React.FC = () => {
   /* 上傳的是帶表頭的 TSV 時才有：與 上傳句庫 同序同長 */
   const [上傳領域, 設置上傳領域] = useState<string[] | null>(null)
   const [上傳編號, 設置上傳編號] = useState<string[] | null>(null)
+  /* 語料來自 nova-eval 公開集時爲 true：頁面要顯示出處與各領域的許可狀態 */
+  const [是nova語料, 設置是nova語料] = useState(false)
+  const [nova抓取中, 設置nova抓取中] = useState(false)
   const [句數, 設置句數] = useState(1000)
   const [結果, 設置結果] = useState<整句測評結果介面 | null>(null)
   const [句準, 設置句準] = useState<句準結果 | null>(null)
@@ -624,6 +670,35 @@ const 整句測評頁: React.FC = () => {
         (匯出.編號非數字 ? '；語料 id 不是純數字，已改用 1 起序號' : '')
     )
   }, [句準, 當前語料, 上傳編號, 當前方案])
+
+  /* 抓取 nova-eval 公開評測集（5736 句 / 23 領域）。
+     ⚠️ 數據**不入本站倉庫**——上游 LICENSE 的 MIT 只覆蓋代碼，data/ 各領域
+     另有許可（3 組僅限研究、6 組許可未知），打包進來屬再分發。
+     所以這裏執行時從上游 CDN 拉，頁面標明出處與許可狀態。 */
+  const 抓取nova語料 = useCallback(async () => {
+    if (nova抓取中) return
+    設置nova抓取中(true)
+    try {
+      const 集 = await 抓取nova評測集()
+      設置上傳句庫(集.句子)
+      設置上傳領域(集.領域)
+      設置上傳編號(集.編號)
+      設置上傳檔名('nova-eval.tsv')
+      設置是nova語料(true)
+      設置句數(現 => Math.min(現, 集.句子.length))
+      設置結果(null)
+      設置句準(null)
+      運行序號.current += 1
+      設置計算中(false)
+      message.success(`已載入 nova-eval 公開評測集：${nova摘要(集)}`)
+    } catch (e) {
+      message.error(
+        `抓取 nova-eval 語料失敗：${e instanceof Error ? e.message : String(e)}。可改用「上傳句子」手动下載後上傳。`
+      )
+    } finally {
+      設置nova抓取中(false)
+    }
+  }, [nova抓取中])
 
   const 屏幕 = Grid.useBreakpoint()
   const 手機 = 屏幕.md === false
@@ -993,7 +1068,7 @@ const 整句測評頁: React.FC = () => {
                   pagination={{ pageSize: 10, showSizeChanger: false, hideOnSinglePage: true }}
                   tableLayout="fixed"
                   style={{ marginBottom: 14 }}
-                  columns={建立分領域列(手機)}
+                  columns={建立分領域列(手機, 是nova語料)}
                 />
                 <Paragraph
                   type="secondary"
@@ -1566,6 +1641,14 @@ const 整句測評頁: React.FC = () => {
               >
                 <Button icon={<UploadOutlined />}>上傳句子</Button>
               </Upload>
+              {/* nova-eval 公開集：執行時從上游 CDN 拉，數據不入本站倉庫 */}
+              <Button
+                icon={<CloudDownloadOutlined />}
+                onClick={() => void 抓取nova語料()}
+                loading={nova抓取中}
+              >
+                抓取 nova-eval 語料
+              </Button>
               {上傳句庫 && (
                 <Button
                   onClick={() => {
@@ -1573,6 +1656,7 @@ const 整句測評頁: React.FC = () => {
                     設置上傳領域(null)
                     設置上傳編號(null)
                     設置上傳檔名('')
+                    設置是nova語料(false)
                     設置結果(null)
                     設置句準(null)
                     運行序號.current += 1
@@ -1614,6 +1698,13 @@ const 整句測評頁: React.FC = () => {
                 {上傳領域 ? ' · 帶領域標籤，測評後看「按領域」' : ''}
               </Text>
             )}
+            {/* 内置語料没有领域標籤，「按領域」永遠不會出現——得提示用户从哪裏拿到 */}
+            {!上傳領域 && !是nova語料 && (
+              <Text type="secondary" style={{ flexBasis: '100%', fontSize: 12 }}>
+                内置語料没有领域標籤，看不到「按領域」統計；點「抓取 nova-eval 語料」可換成 23
+                領域的公開評測集。
+              </Text>
+            )}
             {參數已變更 && !計算中 && (
               <Text type="secondary" style={{ flexBasis: '100%', fontSize: 12 }}>
                 參數已變更，下面的結果還是上一次的；按「重新測評」才會更新。
@@ -1629,6 +1720,28 @@ const 整句測評頁: React.FC = () => {
           showIcon
           title="已識别帶標籤的評測語料（TSV）"
           description="每一行連同它的 id 與領域標籤原樣保留，没有做任何過濾或改寫，導出的結果文件才能和原表對上號；zrm、pinyin、context 之類用不上的列直接忽略。語料本身的許可歸原作者，本頁不内置任何第三方語料，只在你本機解析。若用的是 nova-ime/nova-eval 的 data/nova-eval.tsv：該倉庫不對數據另授許可，其中多個來源僅限科研或非商用，請只用於評測。"
+        />
+      )}
+
+      {/* nova-eval 語料的出處與許可：必須讓人知道這批句子不是本站自有的，
+          以及哪些領域僅限研究、哪些許可未知——别拿去商用了 */}
+      {是nova語料 && (
+        <Alert
+          type="warning"
+          showIcon
+          title="語料來自 nova-eval 公開評測集（執行時抓取，未入本站倉庫）"
+          description={
+            <span>
+              共 {語料元數據?.句數.toLocaleString() ?? ''} 句、
+              {語料元數據?.領域數 ?? 0} 個領域，取自{' '}
+              <a href={NOVA_EVAL出處} target="_blank" rel="noreferrer">
+                nova-ime/nova-eval
+              </a>
+              。該倉庫的 MIT 許可只覆蓋代碼，<b>data/ 下的句子各有原數據集許可</b>
+              ：其中 3 組僅限研究或非商業、6 組許可未知，各領域狀態見下方「按領域」表的許可列。
+              本頁只供評測使用，商業用途請自行核對各原數據集条款。
+            </span>
+          }
         />
       )}
 
