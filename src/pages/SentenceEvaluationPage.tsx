@@ -732,66 +732,22 @@ const 整句測評頁: React.FC = () => {
     上次測評參數 !== null &&
     (上次測評參數.碼表 !== 處理後碼表 || 上次測評參數.語料 !== 當前語料)
 
-  /* 章節導航：點一下先展開詳情再滚過去。用 rAF 等摺疊區掛載完再定位，
-     直接 scrollIntoView 會停在還没長出來的空位上。 */
-  const 跳到章節 = (編號: string) => {
-    設置詳情展開(true)
-    requestAnimationFrame(() => {
-      document
-        .getElementById(`章節-${編號}`)
-        ?.scrollIntoView({ behavior: 'smooth', block: 'start' })
-    })
-  }
-
-  const 章節按鈕 = [
-    { id: '句準', 名稱: '句準率' },
-    { id: '對比', 名稱: '全碼／簡碼' },
-    { id: '詳情', 名稱: '詳細分析' },
-  ]
-
   const 概覽内容 = 簡碼指標 && 結果 && (
     <Space orientation="vertical" size={16} style={{ width: '100%' }}>
-      <div>
-        {(當量缺失 || 當量未匹配) && (
-          <Alert
-            type="warning"
-            showIcon
-            style={{ marginBottom: 12 }}
-            title={當量缺失 ? '當量表没有載入' : '當量表與碼表鍵位不匹配'}
-            description={
-              當量缺失
-                ? '速度和當量相關的數值會顯示 0.000；按鍵、選重、句準率等指標不受影響。刷新頁面可重試。'
-                : '本輪一個鍵對都没在當量表裏查到，故當量全是 0.000。當量表只有半形小寫鍵位（a–z、0–9 與 ; = [ ] , . / - _），若碼表用了其他鍵位，換成標準鍵位再測。'
-            }
-          />
-        )}
-        <div
-          style={{
-            display: 'flex',
-            alignItems: 'center',
-            flexWrap: 'wrap',
-            gap: 4,
-            marginBottom: 10,
-          }}
-        >
-          <Text type="secondary" style={{ fontSize: 12, marginRight: 4 }}>
-            快速定位
-          </Text>
-          {章節按鈕.map(項 => (
-            <Button
-              key={項.id}
-              type="link"
-              size="small"
-              style={{ padding: '0 6px' }}
-              onClick={() => 跳到章節(項.id)}
-            >
-              {項.名稱}
-            </Button>
-          ))}
-        </div>
-      </div>
+      {(當量缺失 || 當量未匹配) && (
+        <Alert
+          type="warning"
+          showIcon
+          title={當量缺失 ? '當量表没有載入' : '當量表與碼表鍵位不匹配'}
+          description={
+            當量缺失
+              ? '速度和當量相關的數值會顯示 0.000；按鍵、選重、句準率等指標不受影響。刷新頁面可重試。'
+              : '本輪一個鍵對都没在當量表裏查到，故當量全是 0.000。當量表只有半形小寫鍵位（a–z、0–9 與 ; = [ ] , . / - _），若碼表用了其他鍵位，換成標準鍵位再測。'
+          }
+        />
+      )}
 
-      <Card id="章節-句準" size="small" title="句準率（整句逐字全碼連打）">
+      <Card size="small" title="句準率（整句逐字全碼連打）">
         {句準錯誤 && <Alert type="error" showIcon style={{ marginBottom: 12 }} title={句準錯誤} />}
         {!句準 && !句準錯誤 && (
           <Text type="secondary">
@@ -1010,7 +966,7 @@ const 整句測評頁: React.FC = () => {
               </Button>
             </div>
             {詳情展開 && (
-              <div id="章節-詳情">
+              <div>
                 {句準.逐字首選 && (
                   <div style={{ marginBottom: 16 }}>
                     <div
@@ -1553,7 +1509,7 @@ const 整句測評頁: React.FC = () => {
         )}
       </Card>
 
-      <Card id="章節-對比" size="small" title="全碼 / 簡碼 對比">
+      <Card size="small" title="全碼 / 簡碼 對比">
         {/* 不給 scroll：縱表 4 列，交給表格自動鋪滿容器，右側就不會留一片空白 */}
         <Table
           rowKey="名稱"
