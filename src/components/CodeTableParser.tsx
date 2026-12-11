@@ -72,20 +72,6 @@ const 碼表解析内容: React.FC = () => {
         .filter(item => !文件搜索關鍵詞 || item.内容.includes(文件搜索關鍵詞)),
     [文件預覽數據, 文件搜索關鍵詞]
   )
-  const [編碼搜索關鍵詞, 設置編碼搜索關鍵詞] = useState('')
-  /* 同上：九萬多字的編碼表，重算進度每刷新一次就重新 filter 一遍太虧 */
-  const 編碼行數據 = useMemo(() => {
-    if (!編碼搜索關鍵詞) return 編碼預覽數據
-    const 關鍵詞 = 編碼搜索關鍵詞.toLowerCase()
-    return 編碼預覽數據.filter(
-      item =>
-        item.char.includes(編碼搜索關鍵詞) ||
-        item.fullCode.toLowerCase().includes(關鍵詞) ||
-        item.shortCode.toLowerCase().includes(關鍵詞) ||
-        item.全碼加選重鍵表.toLowerCase().includes(關鍵詞) ||
-        item.簡碼加選重鍵表.toLowerCase().includes(關鍵詞)
-    )
-  }, [編碼預覽數據, 編碼搜索關鍵詞])
   /* 解析這幾秒到底在幹什麽：下載、讀文件、切列、整理碼表、重算分析各有各的慢法，
      一句「解析中...」看不出卡在哪一步。統一放一條帶階段文字的進度條。 */
   const [進度, 設置進度] = useState<{ 標題: string; 説明: string; 百分?: number } | null>(null)
@@ -646,54 +632,15 @@ const 碼表解析内容: React.FC = () => {
           />
         )}
 
-        {/* 編碼預覽 */}
-        {編碼預覽數據.length > 0 && (
-          <div>
-            <Title level={4}>單字編碼預覽（共 {編碼預覽數據.length} 個）</Title>
-            <div style={{ marginBottom: 16 }}>
-              <Input.Search
-                placeholder="搜索字符或編碼..."
-                value={編碼搜索關鍵詞}
-                onChange={e => 設置編碼搜索關鍵詞(e.target.value)}
-                allowClear
-                style={{ width: 400 }}
-              />
-            </div>
-            <Table
-              dataSource={編碼行數據}
-              rowKey="char"
-              pagination={{
-                defaultPageSize: 10,
-                pageSizeOptions: ['10', '20', '50', '100', '200'],
-                showSizeChanger: true,
-                showTotal: (total, range) => `顯示 ${range[0]}-${range[1]} 個，共 ${total} 個字符`,
-              }}
-              columns={[
-                {
-                  title: '行號',
-                  render: (_text: unknown, _record: unknown, index: number) => index + 1,
-                  width: 60,
-                },
-                { title: '漢字', dataIndex: 'char', width: 60 },
-                { title: '全碼', dataIndex: 'fullCode', width: 120 },
-                { title: '簡碼', dataIndex: 'shortCode', width: 120 },
-                { title: '全碼（帶選重）', dataIndex: '全碼加選重鍵表', width: 150 },
-                { title: '簡碼（帶選重）', dataIndex: '簡碼加選重鍵表', width: 150 },
-              ]}
-            />
-
-            {/* 成功提示 */}
-            {成功信息 && (
-              <Alert
-                title="成功"
-                description={成功信息}
-                type="success"
-                closable
-                onClose={() => 設置成功信息(null)}
-                style={{ marginTop: 16 }}
-              />
-            )}
-          </div>
+        {/* 成功提示（編碼與字根已合爲一表） */}
+        {成功信息 && (
+          <Alert
+            title="成功"
+            description={成功信息}
+            type="success"
+            closable
+            onClose={() => 設置成功信息(null)}
+          />
         )}
       </Space>
     </div>

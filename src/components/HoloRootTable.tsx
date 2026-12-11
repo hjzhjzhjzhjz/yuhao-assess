@@ -1,31 +1,35 @@
-import { Alert, Space, Table, Typography } from 'antd'
+import { Alert, Input, Space, Table, Typography } from 'antd'
 import type { ColumnsType } from 'antd/es/table'
 import { useAtom } from 'jotai'
 import React, { useEffect, useMemo, useState } from 'react'
 import { 當前字頻表類型原子狀態 } from '@/atoms/charFrequency'
-import { 碼表原子狀態 } from '@/atoms/codeTable'
+import { 編碼預覽數據原子狀態 } from '@/atoms/codeTable'
 import { 字頻表服務類别 } from '@/services/charFrequencyService'
 import { 加載全息字根表 } from '@/services/holoRootService'
 import type { 頻率數據型别 } from '@/types'
 
 const { Text } = Typography
 
-interface 全息字根行 {
+interface 合併行 {
   字符: string
   全碼: string
+  簡碼: string
+  全碼加選重: string
+  簡碼加選重: string
   字根拆解: string
   字根數: number
-  頻率: number
+  頻率: number | null
 }
 
-/** 宇浩全息码表.duckdb 的「字符→拆分」快照，展示当前字频最高的 20 个字。 */
+/** 碼表解析裏的單字編碼與宇浩全息字根合一表：按字頻降序，没有字頻的排在後面。 */
 export const 全息字根表组件: React.FC = () => {
-  const [碼表數據] = useAtom(碼表原子狀態)
+  const [編碼預覽數據] = useAtom(編碼預覽數據原子狀態)
   const [字頻類型] = useAtom(當前字頻表類型原子狀態)
   const [全息字根表, 設置全息字根表] = useState<Map<string, string> | null>(null)
   const [字頻數據, 設置字頻數據] = useState<頻率數據型别 | null>(null)
   const [錯誤信息, 設置錯誤信息] = useState<string | null>(null)
   const [加載中, 設置加載中] = useState(true)
+  const [搜索關鍵詞, 設置搜索關鍵詞] = useState('')
 
   useEffect(() => {
     let 已卸載 = false
@@ -48,25 +52,80 @@ export const 全息字根表组件: React.FC = () => {
     }
   }, [字頻類型])
 
-  const 行數據 = useMemo<全息字根行[]>(() => {
+  const 全部行 = useMemo<合併行[]>(() => {
     if (!全息字根表 || !字頻數據) return []
-    return Object.entries(字頻數據)
-      .sort((甲, 乙) => 乙[1] - 甲[1])
-      .filter(([字符]) => 全息字根表.has(字符))
-      .slice(0, 20)
-      .map(([字符, 頻率]) => {
-        const 拆解 = 全息字根表.get(字符) ?? ''
-        return {
-          字符,
-          全碼: 碼表數據?.全碼表.get(字符)?.[0] ?? '—',
-          字根拆解: 拆解,
-          字根數: Array.from(拆解).length,
-          頻率,
-        }
-      })
-  }, [全息字根表, 字頻數據, 碼表數據])
 
-  const 列 = useMemo<ColumnsType<全息字根行>>(
+    const 列序 = new Map<string, number>()
+    const 列 = new Map<string, 合併行>()
+
+    const 加入 = (行: 合併行) => {
+      if (!列.has(行.字符)) {
+        列序.set(行.字符, 列.size)
+        列.set(行.字符, 行)
+      }
+    }
+
+    // 已解析碼表：保留全部編碼行；全息字根按字符補上，不另起一套行
+    for (const 項 of 編碼預覽數據) {
+      const 拆解 = 全息字根表.get(項.char) ?? ''
+      const 頻率 = 字頻數據[項.char] ?? null
+      加入({
+        字符: 項.char,
+        全碼: 項.fullCode,
+        簡碼: 項.shortCode,
+        全碼加選重: 項.全碼加選重鍵表,
+        簡碼加選重: 項.簡碼加選重鍵表,
+        字根拆解: 拆解,
+        字根數: Array.from(拆解).length,
+        頻率,
+      })
+    }
+
+    // 未解析碼表時也要有内容：取字頻最高的 20 字，編碼留空
+    if (編碼預覽數據.length === 0) {
+      Object.entries(字頻數據)
+        .sort((甲, 乙) => 乙[1] - 甲[1])
+        .filter(([字符]) => 全息字根表.has(字符))
+        .slice(0, 20)
+        .forEach(([字符, 頻率]) => {
+          const 拆解 = 全息字根表.get(字符) ?? ''
+          加入({
+            字符,
+            全碼: '—',
+            簡碼: '—',
+            全碼加選重: '—',
+            簡碼加選重: '—',
+            字根拆解: 拆解,
+            字根數: Array.from(拆解).length,
+            頻率,
+          })
+        })
+    }
+
+    // 字頻降序；没有字頻的按碼表原行序排在後面
+    return [...列.values()].sort((甲, 乙) => {
+      if (甲.頻率 === null && 乙.頻率 === null) {
+        return (列序.get(甲.字符) ?? 0) - (列序.get(乙.字符) ?? 0)
+      }
+      if (甲.頻率 === null) return 1
+      if (乙.頻率 === null) return -1
+      return 乙.頻率 - 甲.頻率
+    })
+  }, [編碼預覽數據, 全息字根表, 字頻數據])
+
+  const 顯示行 = useMemo(() => {
+    const 關鍵詞 = 搜索關鍵詞.trim().toLowerCase()
+    if (!關鍵詞) return 全部行
+    return 全部行.filter(
+      行 =>
+        行.字符.includes(關鍵詞) ||
+        行.全碼.toLowerCase().includes(關鍵詞) ||
+        行.簡碼.toLowerCase().includes(關鍵詞) ||
+        行.字根拆解.includes(關鍵詞)
+    )
+  }, [全部行, 搜索關鍵詞])
+
+  const 列 = useMemo<ColumnsType<合併行>>(
     () => [
       {
         title: '字符',
@@ -81,6 +140,12 @@ export const 全息字根表组件: React.FC = () => {
         render: (值: string) => <Text code>{值}</Text>,
       },
       {
+        title: '簡碼',
+        dataIndex: '簡碼',
+        width: 96,
+        render: (值: string) => <Text code>{值}</Text>,
+      },
+      {
         title: '字根拆解（全息码表）',
         dataIndex: '字根拆解',
         render: (值: string) => (
@@ -89,11 +154,23 @@ export const 全息字根表组件: React.FC = () => {
       },
       { title: '字根數', dataIndex: '字根數', width: 88, align: 'right' },
       {
+        title: '全碼（帶選重）',
+        dataIndex: '全碼加選重',
+        width: 150,
+        render: (值: string) => <Text code>{值}</Text>,
+      },
+      {
+        title: '簡碼（帶選重）',
+        dataIndex: '簡碼加選重',
+        width: 150,
+        render: (值: string) => <Text code>{值}</Text>,
+      },
+      {
         title: '字頻',
         dataIndex: '頻率',
         width: 108,
         align: 'right',
-        render: (值: number) => 值.toLocaleString(),
+        render: (值: number | null) => (值 === null ? '—' : 值.toLocaleString()),
       },
     ],
     []
@@ -102,23 +179,39 @@ export const 全息字根表组件: React.FC = () => {
   return (
     <div>
       <Space wrap style={{ marginBottom: 10 }}>
-        <Text strong>全息字根拆解（宇浩全息码表.duckdb）</Text>
-        <Text type="secondary">数据库 154,017 字 · 当前字频前 20 字 · PUA 字根自动加载字体</Text>
+        <Text strong>單字編碼與全息字根（按字頻排序）</Text>
+        <Text type="secondary">
+          宇浩全息码表.duckdb 154,017 字 · PUA 字根自動加載字體 · 無字頻者排在最後
+        </Text>
       </Space>
       {錯誤信息 ? (
         <Alert title={錯誤信息} type="error" showIcon />
       ) : (
-        <Table
-          columns={列}
-          dataSource={行數據}
-          rowKey="字符"
-          size="small"
-          bordered
-          loading={加載中}
-          scroll={{ x: 640, y: 320 }}
-          pagination={false}
-          locale={{ emptyText: '字頻就緒後顯示高頻字的字根拆解' }}
-        />
+        <>
+          <Input.Search
+            placeholder="搜索字符、編碼或字根..."
+            value={搜索關鍵詞}
+            onChange={事件 => 設置搜索關鍵詞(事件.target.value)}
+            allowClear
+            style={{ width: 320, marginBottom: 12 }}
+          />
+          <Table
+            columns={列}
+            dataSource={顯示行}
+            rowKey="字符"
+            size="small"
+            bordered
+            loading={加載中}
+            scroll={{ x: 960, y: 360 }}
+            pagination={{
+              defaultPageSize: 10,
+              pageSizeOptions: ['10', '20', '50', '100', '200'],
+              showSizeChanger: true,
+              showTotal: (總數, 範圍) => `顯示 ${範圍[0]}-${範圍[1]} 個，共 ${總數} 個字符`,
+            }}
+            locale={{ emptyText: '字頻或碼表就緒後顯示' }}
+          />
+        </>
       )}
     </div>
   )
