@@ -11,12 +11,15 @@ import { 取鍵對當量 } from '../../utils/equivKey'
 import { 公開路徑 } from '../../utils/publicPath'
 import { 讓出主線程 } from '../../utils/yieldToMain'
 import { 候選上限, type 整句候選, 整句解碼器 } from './decoder'
+import { delta重排上限, type 四元Delta表 } from './delta4gram'
 import { 整句語言模型 } from './hfngmf'
 import type { 詞圖邊 } from './lexicon'
 import { 整句詞圖 } from './lexicon'
 
 export type { 整句候選 } from './decoder'
 export { 候選上限, 整句解碼器 } from './decoder'
+export type { 四元Delta表 } from './delta4gram'
+export { delta重排上限, 加載4gramDelta表, 四元Delta文件, 建立4gramDelta表 } from './delta4gram'
 export type { 模型信息介面 } from './hfngmf'
 export { 整句語言模型, 模型讀取錯誤 } from './hfngmf'
 export type { 詞圖邊 } from './lexicon'
@@ -445,6 +448,10 @@ export interface 句準結果 {
     字錯: number
     錯型: 錯型分解
   }[]
+  /** 4-gram delta 表是否載入成功（與「有没有可重排的多候選」是兩件事） */
+  delta表命中: boolean
+  /** 4-gram delta top5 重排的前後對比；没傳 delta 表時爲 null */
+  delta重排: Delta重排統計 | null
   /** 用户中途按了停止：此時各項統計只含已解碼的那部分句子 */
   已中止: boolean
 }
@@ -468,6 +475,8 @@ export interface 句準選項 {
   保留逐句?: boolean
   /** 與 句子列 等長的領域標籤；給了才算「分領域」與「宏平均」 */
   領域?: string[]
+  /** 4-gram delta 表；給了就算 top5 重排前後對比（不影響主指標） */
+  delta表?: 四元Delta表 | null
 }
 
 /** 用真解碼器跑句準率：整句逐字全碼連打，看原句在候選裏排第幾 */
@@ -524,6 +533,15 @@ export async function 評估句準率(
   const 領域統計 = 選項.領域
     ? new Map<string, { 句數: number; 首準: number; 錯字: number; 字數: number }>()
     : null
+  /* 4-gram delta：對同一批 top5 候選重新打分，只記對比，不改上面的主指標 */
+  const delta表 = 選項.delta表 ?? null
+  let delta句 = 0
+  let delta前準 = 0
+  let delta後準 = 0
+  let delta變對 = 0
+  let delta變錯 = 0
+  let delta命中 = 0
+  const delta變動例: Delta重排統計['變動例'] = []
 
   /* 按時間切片而不是按句數：不同碼表/句長下每句 0.1–3ms 都有可能，
      固定 60 句一批在這種 12 萬字碼表上就是一次 100ms 的長任務，頁面會頓。 */
@@ -725,6 +743,28 @@ export async function 評估句準率(
        是不是候選外必須單獨存布爾值，否則名次 6 與「第 6 名」在報表上無法區分。 */
     const 候選外 = 位 < 0
     const 名次 = 候選外 ? 6 : 位 + 1
+    if (delta表 && 候選.length > 1) {
+      const 前十 = 候選.slice(0, delta重排上限)
+      const 打分 = 前十.map((候, 原) => {
+        const 增量 = delta表.取值(候.文本)
+        if (增量 !== 0) delta命中 += 1
+        return { 原, 分: 候.分數 + 增量 }
+      })
+      const 排序 = [...打分].sort((甲, 乙) => 乙.分 - 甲.分 || 甲.原 - 乙.原)
+      let 新位次 = 名次
+      if (!候選外 && 位 < 前十.length) {
+        const 新位 = 排序.findIndex(項 => 項.原 === 位)
+        新位次 = 新位 >= 0 ? 新位 + 1 : 名次
+      }
+      delta句 += 1
+      if (位 === 0) delta前準 += 1
+      if (新位次 === 1) delta後準 += 1
+      if (位 !== 0 && 新位次 === 1) delta變對 += 1
+      if (位 === 0 && 新位次 !== 1) delta變錯 += 1
+      if (新位次 !== 名次 && delta變動例.length < 20) {
+        delta變動例.push({ 句子: 句, 原位次: 名次, 新位次 })
+      }
+    }
     名次和 += 名次
     名次表.set(句, 名次)
     if (候選外) {
@@ -888,8 +928,35 @@ export async function 評估句準率(
             字準率: 目標字總數 > 0 ? Math.max(0, 1 - 首選字錯 / 目標字總數) * 100 : 0,
           }
         : null,
+    delta表命中: delta表 !== null,
+    delta重排:
+      delta表 !== null
+        ? {
+            句數: delta句,
+            重排前句準率: delta句 > 0 ? (delta前準 / delta句) * 100 : 0,
+            重排後句準率: delta句 > 0 ? (delta後準 / delta句) * 100 : 0,
+            變對句數: delta變對,
+            變錯句數: delta變錯,
+            Delta命中數: delta命中,
+            候選數: delta重排上限,
+            變動例: delta變動例,
+          }
+        : null,
     已中止,
   }
+}
+
+/** 4-gram delta 只重排 top5，同一輪同時統計重排前/後，不另跑一次解碼 */
+export interface Delta重排統計 {
+  句數: number
+  重排前句準率: number
+  重排後句準率: number
+  變對句數: number
+  變錯句數: number
+  /** top5 候選裏命中 delta 表的四元組次數（非零 delta 計） */
+  Delta命中數: number
+  候選數: number
+  變動例: { 句子: string; 原位次: number; 新位次: number }[]
 }
 
 /** 句内三等分的段名 */

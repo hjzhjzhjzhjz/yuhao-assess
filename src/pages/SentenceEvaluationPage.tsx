@@ -249,6 +249,55 @@ const 建立選重分佈列 = (手機: boolean): ColumnsType<選重分佈行> =>
   },
 ]
 
+/* 手指分佈：九根手指 + 手别均衡，全碼/簡碼並排看換简码後負擔有没有從左手搬到右手 */
+interface 手指分佈行 {
+  手指: string
+  手别: string
+  全碼鍵數: number
+  全碼比例: number
+  簡碼鍵數: number
+  簡碼比例: number
+}
+
+const 建立手指分佈列 = (手機: boolean): ColumnsType<手指分佈行> => [
+  { title: '手指', dataIndex: '手指', width: 手機 ? 88 : 120 },
+  {
+    title: '全碼',
+    align: 'right',
+    render: (_: unknown, 行: 手指分佈行) => (
+      <div>
+        <div>{行.全碼比例.toFixed(2)}%</div>
+        <Text type="secondary" style={{ fontSize: 11, whiteSpace: 'nowrap' }}>
+          {行.全碼鍵數.toLocaleString()} 鍵
+        </Text>
+      </div>
+    ),
+  },
+  {
+    title: '簡碼',
+    align: 'right',
+    render: (_: unknown, 行: 手指分佈行) => (
+      <div>
+        <div>{行.簡碼比例.toFixed(2)}%</div>
+        <Text type="secondary" style={{ fontSize: 11, whiteSpace: 'nowrap' }}>
+          {行.簡碼鍵數.toLocaleString()} 鍵
+        </Text>
+      </div>
+    ),
+  },
+  {
+    title: '變化',
+    align: 'right',
+    width: 手機 ? 86 : 120,
+    render: (_: unknown, 行: 手指分佈行) => (
+      <span style={{ fontVariantNumeric: 'tabular-nums', whiteSpace: 'nowrap' }}>
+        {行.簡碼比例 - 行.全碼比例 >= 0 ? '+' : ''}
+        {(行.簡碼比例 - 行.全碼比例).toFixed(2)} pp
+      </span>
+    ),
+  },
+]
+
 const 建立對比列 = (手機: boolean): ColumnsType<對比行> => [
   { title: '指標', dataIndex: '名稱', width: 手機 ? '34%' : '36%' },
   {
@@ -580,6 +629,7 @@ const 整句測評頁: React.FC = () => {
           提前上屏門檻: 提前上屏置信門檻,
           逐鍵延遲句數: 逐鍵延遲默認句數,
           當量表命中,
+          delta表命中: 解碼結果.delta表命中,
           句準: 解碼結果.句準,
           逐鍵延遲: 解碼結果.逐鍵延遲,
         })
@@ -723,6 +773,21 @@ const 整句測評頁: React.FC = () => {
     : []
   const 對比列 = useMemo(() => 建立對比列(手機), [手機])
   const 選重分佈列 = useMemo(() => 建立選重分佈列(手機), [手機])
+  const 手指分佈列 = useMemo(() => 建立手指分佈列(手機), [手機])
+  const 手指分佈數據 = useMemo<手指分佈行[]>(
+    () =>
+      !結果
+        ? []
+        : 結果.全碼.手指分佈.map((項, i) => ({
+            手指: 項.手指,
+            手别: 項.手别,
+            全碼鍵數: 項.鍵數,
+            全碼比例: 項.比例,
+            簡碼鍵數: 結果.簡碼.手指分佈[i]?.鍵數 ?? 0,
+            簡碼比例: 結果.簡碼.手指分佈[i]?.比例 ?? 0,
+          })),
+    [結果]
+  )
   /* 當量表拿到了卻一個鍵對都没匹配上（碼表用的是當量表没收的鍵位）：
      這種情况整頁當量都是 0.000，必須説一句，别讓人以爲是算錯了 */
   const 當量未匹配 = !!結果 && 結果.全碼.當量鍵對數 + 結果.簡碼.當量鍵對數 === 0
@@ -1382,6 +1447,95 @@ const 整句測評頁: React.FC = () => {
                     )}
                   </div>
                 )}
+                {!句準.delta表命中 && (
+                  <Alert
+                    type="warning"
+                    showIcon
+                    style={{ marginBottom: 16 }}
+                    title="4-gram delta 表未載入，本輪没有重排對比"
+                    description="重排是可選增益，不影響上方句準率與按鍵指標。可刷新頁面重試。"
+                  />
+                )}
+                {句準.delta重排 && (
+                  <div style={{ marginBottom: 16 }}>
+                    <div
+                      style={{
+                        display: 'flex',
+                        alignItems: 'baseline',
+                        flexWrap: 'wrap',
+                        gap: '4px 10px',
+                        marginBottom: 10,
+                      }}
+                    >
+                      <Text strong style={{ fontSize: 13 }}>
+                        4-gram delta 重排
+                      </Text>
+                      <Text type="secondary" style={{ fontSize: 12 }}>
+                        Δ = log P4 − log P3，只重排前 {句準.delta重排.候選數} 候選；
+                        與上方主指標分開統計，主指標不含重排
+                      </Text>
+                    </div>
+                    {句準.delta重排.句數 === 0 && (
+                      <Paragraph type="secondary" style={{ fontSize: 12, margin: '0 0 10px' }}>
+                        本輪每句只有一個候選，没有可重排的空間；不是 delta 表載入失敗。
+                      </Paragraph>
+                    )}
+                    <div
+                      style={{
+                        display: 手機 ? 'grid' : 'flex',
+                        gridTemplateColumns: '1fr 1fr',
+                        flexWrap: 'wrap',
+                        gap: 手機 ? 18 : 32,
+                        marginBottom: 10,
+                      }}
+                    >
+                      <數字條
+                        名稱="重排前句準率"
+                        值={`${句準.delta重排.重排前句準率.toFixed(2)}%`}
+                        副={`${句準.delta重排.句數.toLocaleString()} 句`}
+                      />
+                      <數字條
+                        名稱="重排後句準率"
+                        值={`${句準.delta重排.重排後句準率.toFixed(2)}%`}
+                        副={`${句準.delta重排.重排後句準率 - 句準.delta重排.重排前句準率 >= 0 ? '+' : ''}${(句準.delta重排.重排後句準率 - 句準.delta重排.重排前句準率).toFixed(2)} pp`}
+                      />
+                      <數字條
+                        名稱="變對 / 變錯"
+                        值={`${句準.delta重排.變對句數} / ${句準.delta重排.變錯句數}`}
+                        副="句 · 原句位次不舒服地掉出/升入第一"
+                      />
+                      <數字條
+                        名稱="delta 命中"
+                        值={句準.delta重排.Delta命中數.toLocaleString()}
+                        副={`次 · 四元組缺失記 0`}
+                      />
+                    </div>
+                    {句準.delta重排.變動例.length > 0 && (
+                      <Table
+                        size="small"
+                        rowKey={(行, 序) => `${序}-${行.句子}`}
+                        dataSource={句準.delta重排.變動例}
+                        pagination={false}
+                        style={{ width: 手機 ? '100%' : 640 }}
+                        columns={[
+                          { title: '原句', dataIndex: '句子', ellipsis: true },
+                          {
+                            title: '原位次',
+                            dataIndex: '原位次',
+                            width: 手機 ? 84 : 110,
+                            align: 'right',
+                          },
+                          {
+                            title: '新位次',
+                            dataIndex: '新位次',
+                            width: 手機 ? 84 : 110,
+                            align: 'right',
+                          },
+                        ]}
+                      />
+                    )}
+                  </div>
+                )}
                 {測評清單 && (
                   <div style={{ marginBottom: 16 }}>
                     <div
@@ -1558,6 +1712,78 @@ const 整句測評頁: React.FC = () => {
             columns={選重分佈列}
             dataSource={建立選重分佈數據(結果.全碼.選重分佈.每句, 結果.簡碼.選重分佈.每句)}
           />
+        </div>
+
+        {/* 手指分佈：九根手指逐一根列出，左右手均衡另起一行（越高越均衡） */}
+        <div style={{ marginTop: 18 }}>
+          <Text strong style={{ fontSize: 13 }}>
+            手指分佈 / 鍵法
+          </Text>
+          <Paragraph type="secondary" style={{ margin: '4px 0 8px', fontSize: 12 }}>
+            按本輪真實鍵流統計（編碼鍵 + 選重鍵，上屏空格不計）。左右手均衡 = 100 − |左−右| /
+            (左+右) × 100，越高越均衡；拇指另計，不進分子分母。
+          </Paragraph>
+          <div style={{ display: 'flex', flexWrap: 'wrap', gap: 24, marginBottom: 8 }}>
+            <Text style={{ fontSize: 12 }}>
+              全碼 左 {結果.全碼.手别.左手比例.toFixed(1)}% / 右{' '}
+              {結果.全碼.手别.右手比例.toFixed(1)}% · 均衡{' '}
+              <strong>{結果.全碼.手别.均衡度.toFixed(2)}</strong>
+            </Text>
+            <Text style={{ fontSize: 12 }}>
+              簡碼 左 {結果.簡碼.手别.左手比例.toFixed(1)}% / 右{' '}
+              {結果.簡碼.手别.右手比例.toFixed(1)}% · 均衡{' '}
+              <strong>{結果.簡碼.手别.均衡度.toFixed(2)}</strong>
+            </Text>
+          </div>
+          <Table
+            rowKey="手指"
+            size="small"
+            bordered
+            tableLayout="fixed"
+            pagination={false}
+            columns={手指分佈列}
+            dataSource={手指分佈數據}
+          />
+        </div>
+
+        {/* 不可編碼單列：分母是全語料，和上面「缺字句」（詞碼缺失也算）不是同一口徑 */}
+        <div style={{ marginTop: 18 }}>
+          <Text strong style={{ fontSize: 13 }}>
+            不可編碼字
+          </Text>
+          <Paragraph type="secondary" style={{ margin: '4px 0 8px', fontSize: 12 }}>
+            只按單字碼表判定：某字在兩套碼表裏都拼不出才算不可編碼；詞碼缺失不算（仍可逐字打）。
+            語料共 {結果.語料字數.toLocaleString()} 字，其中 {結果.不可編碼.次數.toLocaleString()}{' '}
+            字次不可編碼（{結果.不可編碼.種類.toLocaleString()} 種、分佈在{' '}
+            {結果.不可編碼.句數.toLocaleString()} 句）；覆蓋率{' '}
+            {結果.語料字數 > 0
+              ? (((結果.語料字數 - 結果.不可編碼.次數) / 結果.語料字數) * 100).toFixed(3)
+              : '0.000'}
+            %。
+          </Paragraph>
+          {結果.不可編碼.明細.length > 0 ? (
+            <Table
+              rowKey="字"
+              size="small"
+              bordered
+              pagination={false}
+              style={{ width: 手機 ? '100%' : 520 }}
+              columns={[
+                { title: '字', dataIndex: '字', width: 手機 ? 100 : 160 },
+                {
+                  title: '出現次數',
+                  dataIndex: '次數',
+                  align: 'right',
+                  render: (值: number) => 值.toLocaleString(),
+                },
+              ]}
+              dataSource={結果.不可編碼.明細}
+            />
+          ) : (
+            <Text type="secondary" style={{ fontSize: 12 }}>
+              語料中的每個字都有全碼與簡碼，没有不可編碼字。
+            </Text>
+          )}
         </div>
 
         <Paragraph type="secondary" style={{ marginTop: 12, marginBottom: 0, fontSize: 12 }}>

@@ -80,6 +80,8 @@ export type Worker回應 = 進度消息 | 完成消息 | 錯誤消息
 export interface 整句回傳 {
   句準: 句準結果
   逐鍵延遲: 逐鍵延遲結果 | null
+  /** 4-gram delta 表是否成功載入，供 manifest 記録口徑 */
+  delta表命中: boolean
 }
 
 export type 進度回調 = (進度: 重算進度 | { 完成項: number; 總項: number; 當前名稱: string }) => void

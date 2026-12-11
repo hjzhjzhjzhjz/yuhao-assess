@@ -19,8 +19,8 @@ import type { 整句測評結果介面 } from './sentenceEvaluationService'
 const 庫名 = 'yuhao-assess-sentence-cache'
 const 庫版本 = 1
 const 倉名 = 'results'
-/** 引擎口徑（候選外、提前上屏、選重分佈等）一變就作廢舊緩存 */
-const 算法版本 = 4
+/** 引擎口徑（候選外、提前上屏、選重分佈、手指分佈、delta 重排等）一變就作廢舊緩存 */
+const 算法版本 = 5
 const 最多保留 = 6
 
 export interface 測評緩存參數 {
@@ -120,8 +120,10 @@ export async function 讀取測評緩存(鍵: string): Promise<測評緩存記�
   const 記録 = await 執行<測評緩存記録 | undefined>('readonly', 倉 => 倉.get(鍵), undefined)
   if (!記録 || 記録.版本 !== 1 || 記録.鍵 !== 鍵) return null
   if (!記録.句準 || !記録.結果 || !記録.清單) return null
-  // 舊緩存没有選重分佈，即使鍵碰巧命中也不能當新結果用
+  // 舊緩存没有選重分佈／手指分佈／不可編碼單列／delta 對比，鍵碰巧命中也不能用
   if (!記録.結果.全碼?.選重分佈 || !記録.結果.簡碼?.選重分佈) return null
+  if (!記録.結果.全碼?.手指分佈 || !記録.結果.不可編碼) return null
+  if (typeof 記録.句準.delta表命中 !== 'boolean') return null
   return 記録
 }
 

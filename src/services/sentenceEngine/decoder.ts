@@ -161,10 +161,18 @@ export function 規範化(碼: string): string | null {
   return 結果
 }
 
+/** LM 查表缓存的打包基数：码点上限 0x10FFFF，三次方仍在 2^53 内 */
+const 三元基數 = 0x110000
+
 export class 整句解碼器 {
   private 模型: 整句語言模型
   private 圖: 整句詞圖
   private 狀態: 狀態[] = []
+  /** 同一輪解碼内，同一組 (前二, 前一, 目標) 的 logp 只查一次模型。
+      beam 裏大量狀態共享歷史前綴，這是逐鍵延遲熱路徑上最貴的重複工作。 */
+  private 對數緩存 = new Map<number, number>()
+  /** 完成項評估同理：末桶與未完成碼尾會重複評估同一狀態 */
+  private 評估緩存 = new Map<number, 完成項>()
 
   constructor(模型: 整句語言模型, 詞圖: 整句詞圖) {
     this.模型 = 模型
@@ -202,6 +210,8 @@ export class 整句解碼器 {
     const 長 = 原文.length
 
     this.狀態 = []
+    this.對數緩存.clear()
+    this.評估緩存.clear()
     const 桶組 = this.建桶(原文, 允許單字重碼, 上下文)
     const { 完成, 池已截斷 } = this.輸出(原文, 桶組, 長, 允許單字重碼)
     const 證據 = 需要證據
@@ -227,6 +237,16 @@ export class 整句解碼器 {
   }
 
   // ---- 内部 ----
+
+  /** 带缓存的三元 logp；数值与 模型.logp 逐位一致 */
+  private 取logp(前二: number, 前一: number, 目標: number): number {
+    const 鍵 = (前二 * 三元基數 + 前一) * 三元基數 + 目標
+    const 舊 = this.對數緩存.get(鍵)
+    if (舊 !== undefined) return 舊
+    const 值 = this.模型.logp(前二, 前一, 目標)
+    this.對數緩存.set(鍵, 值)
+    return 值
+  }
 
   private 取狀態(序: number): 狀態 {
     return this.狀態[序] as 狀態
@@ -445,9 +465,16 @@ export class 整句解碼器 {
     let 前一 = 父.前一
     let 字數 = 0
 
-    for (const 字 of 邊.文本) {
-      const 目標 = 字.codePointAt(0) ?? 0
-      分數 += this.模型.logp(前二, 前一, 目標)
+    /* 手動按碼點遍歷：for...of 每條邊都新建迭代器，而這段在 beam 裏執行數萬次。
+       BMP 直接 charCodeAt，遇到代理對才用 codePointAt 並跳一個碼元，與 for...of 等價。 */
+    const 文本 = 邊.文本
+    for (let i = 0; i < 文本.length; i++) {
+      let 目標 = 文本.charCodeAt(i) as number
+      if (目標 >= 0xd800 && 目標 <= 0xdbff && i + 1 < 文本.length) {
+        目標 = 文本.codePointAt(i) ?? 目標
+        i += 1
+      }
+      分數 += this.取logp(前二, 前一, 目標)
       分數 += 發射奬勵
       前二 = 前一
       前一 = 目標
@@ -463,7 +490,7 @@ export class 整句解碼器 {
     return this.新狀態(
       分數,
       父.質量 + 質量增量,
-      `${父.文本}${邊.文本}`,
+      父.文本 === '' ? 邊.文本 : `${父.文本}${邊.文本}`,
       前二,
       前一,
       Math.max(父.最大名次, 邊.名次),
@@ -474,10 +501,12 @@ export class 整句解碼器 {
   }
 
   private 評估(序: number): 完成項 {
+    const 舊 = this.評估緩存.get(序)
+    if (舊 !== undefined) return 舊
     const 項 = this.取狀態(序)
-    const 結束 = this.模型.logp(項.前二, 項.前一, CP_EOS)
+    const 結束 = this.取logp(項.前二, 項.前一, CP_EOS)
     const 父 = 項.父 >= 0 ? this.取狀態(項.父) : null
-    return {
+    const 結果: 完成項 = {
       分數: 項.分數 + 結束,
       置信: 項.質量 + 結束,
       文本: 項.文本,
@@ -487,6 +516,8 @@ export class 整句解碼器 {
       分段路徑: 父 !== null && 父.原始長度 > 0,
       狀態: 序,
     }
+    this.評估緩存.set(序, 結果)
+    return 結果
   }
 
   private 輸出(
@@ -501,7 +532,8 @@ export class 整句解碼器 {
 
     const 全部: 完成項[] = []
     for (const 序 of 凍結.項) {
-      const 項 = this.評估(序)
+      /* 評估結果按狀態緩存，這裏要寫分段就先複製，别把緩存里的對象改掉 */
+      const 項 = { ...(this.評估(序) as 完成項) }
       項.分段 = this.取分段(序, 原文)
       全部.push(項)
     }

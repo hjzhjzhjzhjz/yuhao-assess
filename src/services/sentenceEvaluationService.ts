@@ -24,7 +24,14 @@ import type { 處理後的碼表結果介面 } from '../types'
 import type { 選重鍵表型别 } from '../types/scheme'
 import { 默認選重鍵表 } from '../types/scheme'
 import { 取鍵對當量 } from '../utils/equivKey'
-import { 取鍵位信息 } from '../utils/keyboardLayout'
+import {
+  取鍵位信息,
+  手指顯示順序,
+  type 按排型别,
+  type 鍵位信息介面,
+  鍵位手指映射,
+  鍵位排映射,
+} from '../utils/keyboardLayout'
 
 /** 最長詞長：詞語編碼規則裏四字以上只取首二三末，再長没有額外收益 */
 const 最大詞長 = 8
@@ -45,6 +52,44 @@ export interface 選重分佈 {
   每句: 選重次數分佈項[]
   /** 每句選重次數的分位數，從直方圖反推，不存逐句陣列 */
   每句分位: { p50: number; p90: number; p99: number }
+}
+
+/** 手指分佈的一行：鍵數與佔比都按「可判定鍵」算，上屏空格不進分母 */
+export interface 手指分佈項 {
+  手指: string
+  手别: 鍵位信息介面['手别']
+  排: 鍵位信息介面['排']
+  鍵數: number
+  比例: number
+}
+
+/** 左右手均衡：100 − |左−右| / (左+右) × 100，拇指另計不進分子分母 */
+export interface 手别分佈 {
+  左鍵: number
+  右鍵: number
+  拇指鍵: number
+  左手比例: number
+  右手比例: number
+  均衡度: number
+}
+
+/** 不可編碼：Hime 口徑——分母永遠是全語料，單字有次選碼不算不可編碼 */
+export interface 不可編碼項 {
+  字: string
+  次數: number
+}
+
+export interface 不可編碼統計 {
+  /** 不同漢字數 */
+  種類: number
+  /** 字次（同一字出現多次分别計） */
+  次數: number
+  /** 至少含一個不可編碼字的句子數 */
+  句數: number
+  /** 語料總字數（分母） */
+  字總數: number
+  /** 出現最多的 30 個字 */
+  明細: 不可編碼項[]
 }
 
 /** 單套碼表（全碼或簡碼）的整句指標 */
@@ -77,6 +122,10 @@ export interface 整句指標介面 {
   同指率: number
   /** 參與當量計算的鍵對數 */
   當量鍵對數: number
+  /** 手指分佈（按 手指顯示順序，零次數的也列出） */
+  手指分佈: 手指分佈項[]
+  /** 左右手均衡度 */
+  手别: 手别分佈
 }
 
 export interface 整句測評結果介面 {
@@ -89,6 +138,8 @@ export interface 整句測評結果介面 {
   缺字句數: number
   /** 缺字例（最多 20 條） */
   缺字例: string[]
+  /** 不可編碼字單列：與缺字句分開，分母仍是全語料 */
+  不可編碼: 不可編碼統計
   /** 本輪語料總字數（含缺字句，用於説明規模） */
   語料字數: number
 }
@@ -141,6 +192,42 @@ const 空選重分佈 = (): 選重分佈 => ({
   每句分位: { p50: 0, p90: 0, p99: 0 },
 })
 
+/** 鍵位映射很貴（兩張表查 + 手别字符串運算），同一個鍵在整份語料裏會查上萬次 */
+const 鍵位緩存 = new Map<string, 鍵位信息介面 | null>()
+function 取鍵位(鍵: string): 鍵位信息介面 | null {
+  if (鍵位緩存.has(鍵)) return 鍵位緩存.get(鍵) ?? null
+  const 值 = 取鍵位信息(鍵)
+  鍵位緩存.set(鍵, 值)
+  return 值
+}
+
+/** 手指 → 代表按排（同一根手指跨多排，取映射裏第一個鍵所在排作标签） */
+const 手指代表排: Record<string, 按排型别> = (() => {
+  const 結果: Record<string, 按排型别> = {}
+  for (const [鍵, 手指] of Object.entries(鍵位手指映射)) {
+    const 排 = 鍵位排映射[鍵]
+    if (排 && 結果[手指] === undefined) 結果[手指] = 排
+  }
+  return 結果
+})()
+
+function 手指分佈從計數(計數: Map<string, number>): 手指分佈項[] {
+  let 總 = 0
+  for (const 值 of 計數.values()) 總 += 值
+  return 手指顯示順序.map(手指 => {
+    const 鍵數 = 計數.get(手指) ?? 0
+    return {
+      手指,
+      手别: 手指 === '双拇指' ? '拇指' : 手指.startsWith('左') ? '左' : '右',
+      排: 手指代表排[手指] ?? '上排',
+      鍵數,
+      比例: 總 > 0 ? (鍵數 / 總) * 100 : 0,
+    }
+  })
+}
+
+const 空手指分佈 = (): 手指分佈項[] => 手指分佈從計數(new Map())
+
 const 空指標 = (): 整句指標介面 => ({
   句數: 0,
   總字數: 0,
@@ -156,6 +243,8 @@ const 空指標 = (): 整句指標介面 => ({
   鍵均當量: 0,
   同指率: 0,
   當量鍵對數: 0,
+  手指分佈: 空手指分佈(),
+  手别: { 左鍵: 0, 右鍵: 0, 拇指鍵: 0, 左手比例: 0, 右手比例: 0, 均衡度: 0 },
 })
 
 /** 拆分一個帶選重鍵的編碼：編碼鍵 / 選重鍵 / 是否要按上屏 */
@@ -230,6 +319,11 @@ class 整句累加器 {
   private 選重直方 = new Array<number>(選重桶數).fill(0)
   /** 每句選重次數合計的直方 */
   private 每句選重直方 = new Array<number>(選重桶數).fill(0)
+  /** 手指 / 手别鍵數：與當量同一條鍵串，上屏空格不計 */
+  private 手指鍵數 = new Map<string, number>()
+  private 左鍵 = 0
+  private 右鍵 = 0
+  private 拇指鍵 = 0
 
   記録一句(
     單元: 編碼單元[],
@@ -266,10 +360,18 @@ class 整句累加器 {
 
     if (本句字數 === 0) return null
 
-    // 句内相鄰鍵對：當量與同指
-    for (let i = 0; i < 鍵串.length - 1; i++) {
+    // 句内相鄰鍵對：當量與同指；同時按單鍵累計手指分佈
+    for (let i = 0; i < 鍵串.length; i++) {
       const 甲 = 鍵串[i] ?? ''
+      const 甲指 = 取鍵位(甲)
+      if (甲指) {
+        this.手指鍵數.set(甲指.手指, (this.手指鍵數.get(甲指.手指) ?? 0) + 1)
+        if (甲指.手别 === '左') this.左鍵++
+        else if (甲指.手别 === '右') this.右鍵++
+        else this.拇指鍵++
+      }
       const 乙 = 鍵串[i + 1] ?? ''
+      if (i + 1 >= 鍵串.length) continue
       if (當量表) {
         const 當量 = 取鍵對當量(當量表, 甲, 乙)
         if (當量 !== undefined) {
@@ -277,8 +379,7 @@ class 整句累加器 {
           this.指標.當量鍵對數++
         }
       }
-      const 甲指 = 取鍵位信息(甲)
-      const 乙指 = 取鍵位信息(乙)
+      const 乙指 = 取鍵位(乙)
       if (甲指 && 乙指) {
         this.可判定對數++
         if (甲指.手指 === 乙指.手指 && 甲 !== 乙) this.同指對數++
@@ -320,6 +421,18 @@ class 整句累加器 {
       },
       鍵均當量: 指標.當量鍵對數 > 0 ? this.當量合計 / 指標.當量鍵對數 : 0,
       同指率: this.可判定對數 > 0 ? (this.同指對數 / this.可判定對數) * 100 : 0,
+      手指分佈: 手指分佈從計數(this.手指鍵數),
+      手别: {
+        左鍵: this.左鍵,
+        右鍵: this.右鍵,
+        拇指鍵: this.拇指鍵,
+        左手比例: this.左鍵 + this.右鍵 > 0 ? (this.左鍵 / (this.左鍵 + this.右鍵)) * 100 : 0,
+        右手比例: this.左鍵 + this.右鍵 > 0 ? (this.右鍵 / (this.左鍵 + this.右鍵)) * 100 : 0,
+        均衡度:
+          this.左鍵 + this.右鍵 > 0
+            ? 100 - (Math.abs(this.左鍵 - this.右鍵) / (this.左鍵 + this.右鍵)) * 100
+            : 0,
+      },
     }
   }
 }
@@ -347,11 +460,30 @@ export function 計算整句測評(
   const 缺字例: string[] = []
   let 缺字句數 = 0
   let 語料字數 = 0
+  /* 不可編碼單列：按「單字在兩套碼表裏都拼得出」判定。詞碼缺失不算——
+     用户還能逐字打；只有單字碼都没有才是真不可編碼（Hime 同一口徑）。 */
+  const 不可編碼計數 = new Map<string, number>()
+  let 不可編碼字次 = 0
+  let 不可編碼句數 = 0
 
   for (const 原句 of 句子列表) {
     const 句子 = 原句.trim()
     if (!句子) continue
     語料字數 += 句子.length
+
+    const 本句不可編碼 = new Set<string>()
+    for (const 字 of 句子) {
+      /* 舊測試的精簡碼表只有「加選重鍵表」，没有原始全碼/簡碼表：那種場景
+         不做不可編碼統計，避免把測試夾具誤判成整份語料都不可編碼。 */
+      const 缺全碼 = 碼表.全碼表 ? !碼表.全碼表.has(字) : false
+      const 缺簡碼 = 碼表.簡碼表 ? !碼表.簡碼表.has(字) : false
+      if (缺全碼 || 缺簡碼) {
+        本句不可編碼.add(字)
+        不可編碼計數.set(字, (不可編碼計數.get(字) ?? 0) + 1)
+        不可編碼字次 += 1
+      }
+    }
+    if (本句不可編碼.size > 0) 不可編碼句數 += 1
 
     const 單元 = 分詞(句子, 詞表)
     const 缺字: string[] = []
@@ -386,6 +518,16 @@ export function 計算整句測評(
     句數: 句子列表.filter(句 => 句.trim()).length,
     缺字句數,
     缺字例,
+    不可編碼: {
+      種類: 不可編碼計數.size,
+      次數: 不可編碼字次,
+      句數: 不可編碼句數,
+      字總數: 語料字數,
+      明細: [...不可編碼計數.entries()]
+        .map(([字, 次數]) => ({ 字, 次數 }))
+        .sort((甲, 乙) => 乙.次數 - 甲.次數 || 甲.字.localeCompare(乙.字, 'zh-Hans-CN'))
+        .slice(0, 30),
+    },
     語料字數,
   }
 }

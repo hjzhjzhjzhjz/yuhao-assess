@@ -10,8 +10,9 @@
 
 import { 生成編碼預覽, 碼表處理服務實例 } from '@/services/codeTableService'
 import { 計算所有分析, 載入分析所需數據 } from '@/services/inPlaceRecomputeService'
-import type { 逐鍵延遲結果 } from '@/services/sentenceEngine'
+import type { 四元Delta表, 逐鍵延遲結果 } from '@/services/sentenceEngine'
 import {
+  加載4gramDelta表,
   加載内置整句模型,
   建立整句引擎,
   type 整句引擎,
@@ -31,6 +32,7 @@ const 發出 = (消息: Worker回應): void => {
 /** 碼表只從主線程克隆一次；之後同一方案的反覆測評都按 id 複用 */
 const 碼表緩存 = new Map<number, 處理後的碼表結果介面>()
 const 引擎緩存 = new Map<number, 整句引擎>()
+const Delta表緩存 = new Map<number, 四元Delta表 | null>()
 let 已中止 = false
 
 async function 計算哈希(原始表: 原始碼表型别): Promise<string> {
@@ -130,7 +132,7 @@ async function 整句(請求: 請求包 & { 類型: 'sentence' }): Promise<void>
 
   let 引擎 = 引擎緩存.get(請求.會話)
   if (!引擎) {
-    const [模型, 字頻, 詞頻] = await Promise.all([
+    const [模型, 字頻, 詞頻, delta表] = await Promise.all([
       加載内置整句模型(),
       dataLoaders
         .charAbsoluteFrequencyZhihu()
@@ -140,9 +142,11 @@ async function 整句(請求: 請求包 & { 類型: 'sentence' }): Promise<void>
         .wordAbsoluteFrequencySC()
         .then(數據 => 數據 as Record<string, number>)
         .catch(() => undefined),
+      加載4gramDelta表(),
     ])
     引擎 = 建立整句引擎(模型, 碼表, 字頻, 詞頻)
     引擎緩存.set(請求.會話, 引擎)
+    Delta表緩存.set(請求.會話, delta表)
   }
 
   let 上次報告 = 0
@@ -165,6 +169,7 @@ async function 整句(請求: 請求包 & { 類型: 'sentence' }): Promise<void>
     詞圖: 引擎.詞圖,
     保留逐句: 請求.保留逐句,
     領域: 請求.領域,
+    delta表: Delta表緩存.get(請求.會話) ?? null,
     應中止: () => 已中止,
     回調: (完成, 總) => 報告(完成, 總, '整句解碼'),
   })
@@ -178,7 +183,11 @@ async function 整句(請求: 請求包 & { 類型: 'sentence' }): Promise<void>
       回調: (完成, 總) => 報告(完成, 總, '按鍵延遲'),
     })
   }
-  發出({ 類型: 'done', id: 請求.id, 結果: { 句準, 逐鍵延遲 } })
+  發出({
+    類型: 'done',
+    id: 請求.id,
+    結果: { 句準, 逐鍵延遲, delta表命中: (Delta表緩存.get(請求.會話) ?? null) !== null },
+  })
 }
 
 const 工作者 = self as unknown as {

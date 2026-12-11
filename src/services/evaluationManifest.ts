@@ -60,6 +60,9 @@ export interface 測評清單 {
     逐鍵延遲句數: number
     候選上限: number
     當量表命中: boolean
+    /** 4-gram delta 表是否載入（缺失時重排對比爲 null） */
+    delta表命中: boolean
+    delta重排候選數: number | null
   }
   結果摘要: {
     解碼句數: number
@@ -89,6 +92,7 @@ export interface 建立清單輸入 {
   提前上屏門檻: number
   逐鍵延遲句數: number
   當量表命中: boolean
+  delta表命中: boolean
   句準: 句準結果
   逐鍵延遲: 逐鍵延遲結果 | null
 }
@@ -203,6 +207,8 @@ export async function 建立測評清單(輸入: 建立清單輸入): Promise<�
       逐鍵延遲句數: 輸入.逐鍵延遲句數,
       候選上限: 20,
       當量表命中: 輸入.當量表命中,
+      delta表命中: 輸入.delta表命中,
+      delta重排候選數: 輸入.句準.delta重排?.候選數 ?? null,
     },
     結果摘要: {
       解碼句數: 輸入.句準.句數,
