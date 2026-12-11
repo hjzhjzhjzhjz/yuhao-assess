@@ -1,14 +1,23 @@
-import { Alert, Input, Space, Table, Typography } from 'antd'
+import { Alert, Input, Select, Space, Table, Typography } from 'antd'
 import type { ColumnsType } from 'antd/es/table'
 import { useAtom } from 'jotai'
 import React, { useEffect, useMemo, useState } from 'react'
+import type { 字頻表類型 } from '@/atoms/charFrequency'
 import { 當前字頻表類型原子狀態 } from '@/atoms/charFrequency'
 import { 編碼預覽數據原子狀態 } from '@/atoms/codeTable'
 import { 字頻表服務類别 } from '@/services/charFrequencyService'
 import { 加載全息字根表 } from '@/services/holoRootService'
-import type { 頻率數據型别 } from '@/types'
+import type { 頻數數據型别 } from '@/types'
 
 const { Text } = Typography
+
+const 字頻選項: { value: 字頻表類型; label: string }[] = [
+  { value: '北語簡體字頻', label: '北語簡體' },
+  { value: '知乎簡體字頻', label: '知乎簡體' },
+  { value: '臺標繁體字頻', label: '臺標繁體' },
+  { value: '古籍繁體字頻', label: '古籍繁體' },
+  { value: '繁簡聯合字頻', label: '繁簡聯合' },
+]
 
 interface 合併行 {
   字符: string
@@ -24,9 +33,9 @@ interface 合併行 {
 /** 碼表解析裏的單字編碼與宇浩全息字根合一表：按字頻降序，没有字頻的排在後面。 */
 export const 全息字根表组件: React.FC = () => {
   const [編碼預覽數據] = useAtom(編碼預覽數據原子狀態)
-  const [字頻類型] = useAtom(當前字頻表類型原子狀態)
+  const [字頻類型, 設置字頻類型] = useAtom(當前字頻表類型原子狀態)
   const [全息字根表, 設置全息字根表] = useState<Map<string, string> | null>(null)
-  const [字頻數據, 設置字頻數據] = useState<頻率數據型别 | null>(null)
+  const [字頻頻數, 設置字頻頻數] = useState<頻數數據型别 | null>(null)
   const [錯誤信息, 設置錯誤信息] = useState<string | null>(null)
   const [加載中, 設置加載中] = useState(true)
   const [搜索關鍵詞, 設置搜索關鍵詞] = useState('')
@@ -35,11 +44,11 @@ export const 全息字根表组件: React.FC = () => {
     let 已卸載 = false
     設置加載中(true)
     設置錯誤信息(null)
-    Promise.all([加載全息字根表(), 字頻表服務類别.加載字頻表(字頻類型)])
-      .then(([字根表, 字頻]) => {
+    Promise.all([加載全息字根表(), 字頻表服務類别.加載字頻頻數(字頻類型)])
+      .then(([字根表, 頻數]) => {
         if (已卸載) return
         設置全息字根表(字根表)
-        設置字頻數據(字頻)
+        設置字頻頻數(頻數)
       })
       .catch(錯誤 => {
         if (!已卸載) 設置錯誤信息(錯誤 instanceof Error ? 錯誤.message : '全息字根數據加載失敗')
@@ -53,7 +62,7 @@ export const 全息字根表组件: React.FC = () => {
   }, [字頻類型])
 
   const 全部行 = useMemo<合併行[]>(() => {
-    if (!全息字根表 || !字頻數據) return []
+    if (!全息字根表 || !字頻頻數) return []
 
     const 列序 = new Map<string, number>()
     const 列 = new Map<string, 合併行>()
@@ -68,7 +77,7 @@ export const 全息字根表组件: React.FC = () => {
     // 已解析碼表：保留全部編碼行；全息字根按字符補上，不另起一套行
     for (const 項 of 編碼預覽數據) {
       const 拆解 = 全息字根表.get(項.char) ?? ''
-      const 頻率 = 字頻數據[項.char] ?? null
+      const 頻率 = 字頻頻數[項.char] ?? null
       加入({
         字符: 項.char,
         全碼: 項.fullCode,
@@ -83,7 +92,7 @@ export const 全息字根表组件: React.FC = () => {
 
     // 未解析碼表時也要有内容：取字頻最高的 20 字，編碼留空
     if (編碼預覽數據.length === 0) {
-      Object.entries(字頻數據)
+      Object.entries(字頻頻數)
         .sort((甲, 乙) => 乙[1] - 甲[1])
         .filter(([字符]) => 全息字根表.has(字符))
         .slice(0, 20)
@@ -111,7 +120,12 @@ export const 全息字根表组件: React.FC = () => {
       if (乙.頻率 === null) return -1
       return 乙.頻率 - 甲.頻率
     })
-  }, [編碼預覽數據, 全息字根表, 字頻數據])
+  }, [編碼預覽數據, 全息字根表, 字頻頻數])
+
+  const 總頻數 = useMemo(
+    () => (字頻頻數 ? Object.values(字頻頻數).reduce((總和, 次數) => 總和 + 次數, 0) : 0),
+    [字頻頻數]
+  )
 
   const 顯示行 = useMemo(() => {
     const 關鍵詞 = 搜索關鍵詞.trim().toLowerCase()
@@ -166,20 +180,29 @@ export const 全息字根表组件: React.FC = () => {
         render: (值: string) => <Text code>{值}</Text>,
       },
       {
-        title: '字頻',
+        title: '字頻（次數 / 佔比）',
         dataIndex: '頻率',
-        width: 108,
+        width: 168,
         align: 'right',
-        render: (值: number | null) => (值 === null ? '—' : 值.toLocaleString()),
+        render: (值: number | null) =>
+          值 === null ? '—' : `${值.toLocaleString()}（${((值 / 總頻數) * 100).toFixed(2)}%）`,
       },
     ],
-    []
+    [總頻數]
   )
 
   return (
     <div>
       <Space wrap style={{ marginBottom: 10 }}>
         <Text strong>單字編碼與全息字根（按字頻排序）</Text>
+        <Text type="secondary">字頻來源</Text>
+        <Select
+          size="small"
+          value={字頻類型}
+          onChange={值 => 設置字頻類型(值)}
+          options={字頻選項}
+          style={{ width: 120 }}
+        />
         <Text type="secondary">
           宇浩全息码表.duckdb 154,017 字 · PUA 字根自動加載字體 · 無字頻者排在最後
         </Text>

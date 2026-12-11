@@ -1,4 +1,5 @@
 import { getDefaultStore } from 'jotai'
+import type { 字頻表類型 } from '@/atoms/charFrequency'
 import type { 頻數數據型别, 頻率數據型别 } from '@/types'
 import { 字頻表緩存原子狀態 } from '../atoms/charFrequency'
 import { 加載JSON數據文件 } from '../utils/data-loader'
@@ -17,12 +18,47 @@ function 歸一化頻數(頻數數據: 頻數數據型别): 頻率數據型别 {
   return 頻率數據
 }
 
+/** 原始頻數（未歸一化）的數據文件 */
+const 原始頻數文件: Record<字頻表類型, string> = {
+  北語簡體字頻: 'charAbsoluteFrequencySC.json',
+  臺標繁體字頻: 'charAbsoluteFrequencyTC.json',
+  知乎簡體字頻: 'charAbsoluteFrequencyZhihu.json',
+  古籍繁體字頻: 'charAbsoluteFrequencyGuji.json',
+  繁簡聯合字頻: 'charAbsoluteFrequencySC.json',
+}
+
+/** 原始頻數單獨緩存：分析用歸一化值，展示用這份，避免互相污染 */
+const 原始頻數緩存 = new Map<字頻表類型, 頻數數據型别>()
+
 /**
  * 字頻表服務
  * 使用 Jotai atom 進行全局緩存，避免重複加載
  * 所有返回的字頻數據都是歸一化後的相對頻率
  */
 export class 字頻表服務類别 {
+  /** 取原始頻數（次數），供表格展示「字頻」時用 */
+  static async 加載字頻頻數(類型: 字頻表類型): Promise<頻數數據型别> {
+    const 緩存 = 原始頻數緩存.get(類型)
+    if (緩存) return 緩存
+
+    if (類型 === '繁簡聯合字頻') {
+      const [簡體, 繁體] = await Promise.all([
+        this.加載字頻頻數('北語簡體字頻'),
+        this.加載字頻頻數('臺標繁體字頻'),
+      ])
+      const 合併: 頻數數據型别 = { ...簡體 }
+      for (const [字符, 次數] of Object.entries(繁體)) {
+        if (!合併[字符] || 合併[字符] < 次數) 合併[字符] = 次數
+      }
+      原始頻數緩存.set(類型, 合併)
+      return 合併
+    }
+
+    const 頻數 = await 加載JSON數據文件<頻數數據型别>(原始頻數文件[類型])
+    原始頻數緩存.set(類型, 頻數)
+    return 頻數
+  }
+
   /**
    * 加載簡體漢字頻率表
    */
