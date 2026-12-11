@@ -28,6 +28,7 @@ import {
   編碼預覽數據原子狀態,
 } from '@/atoms'
 import { 當前方案原子狀態 } from '@/atoms/scheme'
+import { 全息字根表组件 } from '@/components/HoloRootTable'
 import { 生成編碼預覽 } from '@/services/codeTableService'
 import { 保存碼表 } from '@/services/codeTableStore'
 import { 原地重算所有分析 } from '@/services/inPlaceRecomputeService'
@@ -457,6 +458,9 @@ const 碼表解析内容: React.FC = () => {
             />
           )}
         </div>
+
+        {/* 全息字根拆解：来自宇浩全息码表.duckdb，与是否解析码表无关，常驻可见 */}
+        <全息字根表组件 />
 
         {/* 碼表下載鏈接 */}
         {當前方案?.元數據.碼表下載鏈接 && (

@@ -33,8 +33,7 @@ import {
   差手感類别列表,
   診斷碼表手感,
 } from '@/services/fingeringDiagnosisService'
-import { 加載全息字根表 } from '@/services/holoRootService'
-import type { 處理後的碼表結果介面, 頻率數據型别 } from '@/types'
+import type { 處理後的碼表結果介面 } from '@/types'
 import { 默認選重鍵表 } from '@/types/scheme'
 
 const { Paragraph, Text } = Typography
@@ -44,14 +43,6 @@ const 類别顔色: Record<差手感類别, string> = {
   小跨: 'gold',
   干擾: 'purple',
   錯手: 'magenta',
-}
-
-interface 全息字根行 {
-  字符: string
-  全碼: string
-  字根拆解: string
-  字根數: number
-  頻率: number
 }
 
 const 字頻選項: { value: 字頻表類型; label: string }[] = [
@@ -80,9 +71,6 @@ export const 字根手感面板: React.FC = () => {
   const [錯誤信息, 設置錯誤信息] = useState<string | null>(null)
   const [激活頁籤, 設置激活頁籤] = useState<'全碼' | '簡碼'>('全碼')
   const [詳情鍵對, 設置詳情鍵對] = useState<手感鍵對明細 | null>(null)
-  const [全息字根表, 設置全息字根表] = useState<Map<string, string> | null>(null)
-  const [全息字根錯誤, 設置全息字根錯誤] = useState<string | null>(null)
-  const [字頻數據, 設置字頻數據] = useState<頻率數據型别 | null>(null)
 
   const 處理後碼表 = 碼表數據 as 處理後的碼表結果介面 | null
   const 選重鍵表 = 當前方案?.方案參數?.選重鍵表 ?? 默認選重鍵表
@@ -105,8 +93,6 @@ export const 字根手感面板: React.FC = () => {
         設置錯誤信息(`字頻表「${字頻類型}」尚未加載成功，請稍後重試或換一個來源`)
         return
       }
-      設置字頻數據(字頻)
-
       const 新結果: 手感診斷結果介面 = {
         字頻來源: 字頻類型,
         全碼: 診斷碼表手感(處理後碼表.全碼加選重鍵表, 字頻, 選重鍵表),
@@ -132,79 +118,12 @@ export const 字根手感面板: React.FC = () => {
     void 重新計算()
   }, [處理後碼表, 字頻類型, 重新計算])
 
-  // 全息字根表只讀一次：字根拆解来自宇浩全息码表.duckdb 的静态导出
-  useEffect(() => {
-    let 已卸載 = false
-    加載全息字根表()
-      .then(表 => {
-        if (!已卸載) 設置全息字根表(表)
-      })
-      .catch(錯誤 => {
-        if (!已卸載) 設置全息字根錯誤(錯誤 instanceof Error ? 錯誤.message : '全息字根數據加載失敗')
-      })
-    return () => {
-      已卸載 = true
-    }
-  }, [])
-
   const 當前分項 = 診斷結果 ? (激活頁籤 === '全碼' ? 診斷結果.全碼 : 診斷結果.簡碼) : null
 
   /** 所有問題鍵對的影響分數之和，用於把影響分數換算成百分比。 */
   const 總影響分數 = useMemo(
     () => (當前分項 ? 當前分項.鍵對明細.reduce((總和, 記録) => 總和 + 記録.影響分數, 0) : 0),
     [當前分項]
-  )
-
-  /** 数据库字根拆解：取当前字频最高的 20 个有拆解的字，与全码并排看 */
-  const 全息字根行 = useMemo<全息字根行[]>(() => {
-    if (!全息字根表 || !字頻數據) return []
-    return Object.entries(字頻數據)
-      .sort((甲, 乙) => 乙[1] - 甲[1])
-      .filter(([字符]) => 全息字根表.has(字符))
-      .slice(0, 20)
-      .map(([字符, 頻率]) => {
-        const 拆解 = 全息字根表.get(字符) ?? ''
-        return {
-          字符,
-          全碼: 處理後碼表?.全碼表.get(字符)?.[0] ?? '—',
-          字根拆解: 拆解,
-          字根數: Array.from(拆解).length,
-          頻率,
-        }
-      })
-  }, [全息字根表, 字頻數據, 處理後碼表])
-
-  const 全息字根列 = useMemo<ColumnsType<全息字根行>>(
-    () => [
-      {
-        title: '字符',
-        dataIndex: '字符',
-        width: 72,
-        render: (值: string) => <Text strong>{值}</Text>,
-      },
-      {
-        title: '全碼',
-        dataIndex: '全碼',
-        width: 96,
-        render: (值: string) => <Text code>{值}</Text>,
-      },
-      {
-        title: '字根拆解（全息码表）',
-        dataIndex: '字根拆解',
-        render: (值: string) => (
-          <Text style={{ fontFamily: 'Yuniversus, var(--font-sans)' }}>{值}</Text>
-        ),
-      },
-      { title: '字根數', dataIndex: '字根數', width: 88, align: 'right' },
-      {
-        title: '字頻',
-        dataIndex: '頻率',
-        width: 108,
-        align: 'right',
-        render: (值: number) => 值.toLocaleString(),
-      },
-    ],
-    []
   )
 
   const 明細列 = useMemo<ColumnsType<手感鍵對明細>>(
@@ -387,31 +306,6 @@ export const 字根手感面板: React.FC = () => {
 
       {!計算中 && !當前分項 && !錯誤信息 && (
         <Alert title="碼表就緒後會自動診斷一次" type="info" showIcon style={{ marginTop: 12 }} />
-      )}
-
-      {(全息字根表 || 全息字根錯誤) && (
-        <div style={{ marginTop: 16 }}>
-          <Space wrap style={{ marginBottom: 10 }}>
-            <Text strong>全息字根拆解（宇浩全息码表.duckdb）</Text>
-            <Text type="secondary">
-              数据库 154,017 字 · 当前字频前 20 字 · PUA 字根自动加载字体
-            </Text>
-          </Space>
-          {全息字根錯誤 ? (
-            <Alert title={全息字根錯誤} type="error" showIcon />
-          ) : (
-            <Table
-              columns={全息字根列}
-              dataSource={全息字根行}
-              rowKey="字符"
-              size="small"
-              bordered
-              scroll={{ x: 640 }}
-              pagination={false}
-              locale={{ emptyText: '字頻就緒後顯示高頻字的字根拆解' }}
-            />
-          )}
-        </div>
       )}
 
       <Collapse
