@@ -18,7 +18,8 @@ function 加載字根字體(): Promise<void> {
   if (字體緩存) return 字體緩存
   字體緩存 = (async () => {
     if (typeof document === 'undefined' || !document.fonts) return
-    if (document.fonts.check('14px Yuniversus')) return
+    // 不能用 document.fonts.check('14px Yuniversus')：FontFace 未註册時 check 會回 true，
+    // 導致字體永遠不加載、PUA 字根落到系統後備字形。這裏由 字體緩存 保證只加載一次。
     const 字體 = new FontFace(
       'Yuniversus',
       `url(${公開路徑('/fonts/Yuniversus.woff')}) format('woff')`,
