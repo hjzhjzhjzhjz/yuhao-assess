@@ -10,6 +10,7 @@ import { CopyOutlined, DownloadOutlined, LinkOutlined, ReloadOutlined } from '@a
 import { Alert, Button, Input, message, Select, Space, Spin, Typography } from 'antd'
 import { useAtomValue } from 'jotai'
 import React, { useMemo, useState } from 'react'
+
 import { 當前方案原子狀態 } from '@/atoms/scheme'
 import { 取得示例YAML, 生成最小方案YAML, 示例清單 } from '@/services/hanziChaiYamlService'
 
@@ -21,7 +22,15 @@ const 骨架選項值 = '__skeleton__'
 export const 漢字拆方案YAML面板: React.FC = () => {
   const 當前方案 = useAtomValue(當前方案原子狀態)
   const [模板, 設模板] = useState<string>(骨架選項值)
-  const [文本, 設文本] = useState('')
+  const [文本, 設文本] = useState(() =>
+    生成最小方案YAML({
+      方案名: 當前方案?.元數據.方案名 ?? '新方案',
+      作者: 當前方案?.元數據.作者,
+      版本: 當前方案?.元數據.版本,
+      描述: 當前方案?.元數據.描述,
+      最大碼長: 當前方案?.方案參數.最大碼長,
+    })
+  )
   const [載入中, 設載入中] = useState(false)
   const [錯誤, 設錯誤] = useState<string | null>(null)
   const [來源, 設來源] = useState<string | null>(null)
