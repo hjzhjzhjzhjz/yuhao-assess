@@ -30,6 +30,7 @@ import {
   解析統計原子狀態,
 } from '@/atoms'
 import { 當前方案原子狀態 } from '@/atoms/scheme'
+import { 漢字拆方案YAML面板 } from '@/components/HanziChaiYamlPanel'
 import { 全息字根表组件 } from '@/components/HoloRootTable'
 import { 解析統計面板 } from '@/components/ParseStatsPanel'
 import { 生成編碼預覽 } from '@/services/codeTableService'
@@ -752,6 +753,9 @@ const 碼表解析内容: React.FC = () => {
 
         {/* 解析統計：有效/跳過各類行數 + 可展開的跳過行樣本 */}
         <解析統計面板 />
+
+        {/* hanzi-chai 方案 YAML：examples 模板 + 最小骨架，常駐可見 */}
+        <漢字拆方案YAML面板 />
       </Space>
     </div>
   )
