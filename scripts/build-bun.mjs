@@ -106,6 +106,26 @@ export async function 構建({ 基座 = '/', minify = true, quiet = false } = {}
   await Bun.write(path.join(輸出目錄, 'index.html'), html)
   記錄('index.html 已組裝（%BASE_URL% 替換 + script/link 注入）')
 
+  // ─── 3.5. 複製指標包的 wasm ───────────────────────────────────────────────
+  // `@forfudan/yuhao-metrics` 的 web glue 用 `new URL('yuhao_metrics_bg.wasm', import.meta.url)`
+  // 取二進制；打包後 import.meta.url 指向 assets/ 裏的 chunk，所以文件必須落在 dist/assets/。
+  // Bun.build 不會把 `new URL(..., import.meta.url)` 當資源產物吐出來，漏了就是線上 404
+  // （靜態重碼、鍵位熱力、原地重算全都會報「WASM 加載失敗」）。
+  const wasm源 = path.join(
+    根目錄,
+    'node_modules',
+    '@forfudan',
+    'yuhao-metrics',
+    'wasm',
+    'yuhao_metrics_bg.wasm'
+  )
+  if (await Bun.file(wasm源).exists()) {
+    await Bun.write(path.join(輸出目錄, 'assets', 'yuhao_metrics_bg.wasm'), Bun.file(wasm源))
+    記錄('已複製 yuhao_metrics_bg.wasm 到 assets/')
+  } else {
+    記錄('⚠️ 找不到 @forfudan/yuhao-metrics 的 wasm：先 bun install，否則線上會 404')
+  }
+
   // ─── 4. 複製 public/ 靜態資源 ─────────────────────────────────────────────
   let 複製數 = 0
   const glob = new Bun.Glob('**/*')
