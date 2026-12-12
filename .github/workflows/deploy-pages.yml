@@ -31,14 +31,18 @@ jobs:
       - name: 安裝 Playwright Chromium（CI 回退用）
         run: bunx playwright install --with-deps chromium
 
+      - name: 建置（e2e 用根路徑）
+        # e2e 的自建服務掛在 /；Pages 產物稍後另-build 一次子路徑版本
+        run: bun run build
+
+      - name: 端到端檢查
+        # 自建靜態服務 + 本機瀏覽器；CI 再回退 Playwright Chromium，失敗即阻斷部署
+        run: bun test:e2e
+
       - name: 建置（ Pages 子路徑 ）
         env:
           BASE_PATH: /yuhao-assess/
         run: bun run build
-
-      - name: 端到端檢查
-        # 自建靜態服務 + 本機瀏覽器，Chrome 缺失時退回 Edge；失敗即阻斷部署
-        run: bun test:e2e
 
       - name: SPA 路由回退
         # GitHub Pages 對未知路徑返回 404.html；內容用 index.html 讓 React Router 接管
