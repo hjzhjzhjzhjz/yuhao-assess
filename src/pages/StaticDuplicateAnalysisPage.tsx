@@ -12,7 +12,7 @@ import type { 處理後的碼表結果介面 } from '../types'
 
 /**
  * 靜態重碼分析頁面
- * 展示各字符集的靜態重碼數據、字集覆蓋率
+ * 展示各字符集的靜態重碼數據（重碼組數、重碼字數、選重個數）
  */
 const StaticDuplicateAnalysisPage: React.FC = () => {
   const [碼表數據] = useAtom(碼表原子狀態)
@@ -278,9 +278,6 @@ const StaticDuplicateAnalysisPage: React.FC = () => {
       簡碼重碼字數: string
       全碼選重個數: string
       簡碼選重個數: string
-      實際字符數: string
-      理論字符數: string
-      字集覆蓋率: string
     }
 
     // 字集顯示順序（與 分析結果 的鍵名一一對應）
@@ -315,9 +312,6 @@ const StaticDuplicateAnalysisPage: React.FC = () => {
         簡碼重碼字數: 字集數據.簡碼重碼字數.toLocaleString(),
         全碼選重個數: 全碼選重個數.toLocaleString(),
         簡碼選重個數: 簡碼選重個數.toLocaleString(),
-        實際字符數: 字集數據.實際字符數.toLocaleString(),
-        理論字符數: 字集數據.理論字符數.toLocaleString(),
-        字集覆蓋率: (字集數據.字集覆蓋率 * 100).toFixed(2) + '%',
       }
     })
 
@@ -354,20 +348,6 @@ const StaticDuplicateAnalysisPage: React.FC = () => {
         title: '簡碼選重個數',
         dataIndex: '簡碼選重個數',
         key: '簡碼選重個數',
-        align: 'right',
-        width: 120,
-      },
-      {
-        title: '實際字符數',
-        dataIndex: '實際字符數',
-        key: '實際字符數',
-        align: 'right',
-        width: 120,
-      },
-      {
-        title: '字集覆蓋率',
-        dataIndex: '字集覆蓋率',
-        key: '字集覆蓋率',
         align: 'right',
         width: 120,
       },
