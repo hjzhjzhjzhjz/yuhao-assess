@@ -29,6 +29,12 @@ export interface 碼表處理選項介面 {
  * 靈明官方表 124,082 行只出 101,984 字（兩萬多行是韓文音節、〇、康熙部首），
  * 用户只會覺得「解析少了」。把每類跳過原因數出來，界面才能説清楚。
  */
+export interface 跳過行樣本 {
+  行號: number
+  内容: string
+  原因: '無法分列' | '非單字' | '非漢字'
+}
+
 export interface 解析統計 {
   總行數: number
   /** 空行、`#`／`//` 註釋 */
@@ -41,6 +47,8 @@ export interface 解析統計 {
   非漢字: number
   /** 真正收進碼表的條目數（含同字多碼） */
   有效條目: number
+  /** 被跳過行的前若干條樣本（每類有上限，供界面展開定位） */
+  跳過樣本: 跳過行樣本[]
 }
 
 export interface 解析結果介面 {
@@ -118,12 +126,20 @@ export class 碼表處理服務 {
       非單字: 0,
       非漢字: 0,
       有效條目: 0,
+      跳過樣本: [],
+    }
+    // 每類最多留 12 條：够看出「跳過的是什麽」，又不至于把十幾萬行都存下來
+    const 樣本上限 = 12
+    const 收樣本 = (行號: number, 内容: string, 原因: 跳過行樣本['原因']) => {
+      if (統計.跳過樣本.filter(項 => 項.原因 === 原因).length >= 樣本上限) return
+      統計.跳過樣本.push({ 行號, 内容: 内容.slice(0, 120), 原因 })
     }
 
     // 編碼 -> 字符 -> 位置的映射，邊解析邊建，不必先收臨時條目再跑兩遍
     const 編碼位置映射 = new Map<string, Map<string, number>>()
 
-    for (const 行 of 行數組) {
+    for (let 行號 = 0; 行號 < 行數組.length; 行號++) {
+      const 行 = 行數組[行號] ?? ''
       const 修剪後的行 = 行.trim()
       if (!修剪後的行 || 修剪後的行.startsWith('#') || 修剪後的行.startsWith('//')) {
         統計.空行或註釋 += 1
@@ -133,6 +149,7 @@ export class 碼表處理服務 {
       const 部分 = 修剪後的行.split(分隔符正則)
       if (部分.length < 2) {
         統計.無法分列 += 1
+        收樣本(行號 + 1, 修剪後的行, '無法分列')
         continue
       }
 
@@ -144,6 +161,7 @@ export class 碼表處理服務 {
         const code = 部分[1]
         if (!char || !code) {
           統計.無法分列 += 1
+          收樣本(行號 + 1, 修剪後的行, '無法分列')
           continue
         }
         字符 = char
@@ -153,6 +171,7 @@ export class 碼表處理服務 {
         const char = 部分[1]
         if (!code || !char) {
           統計.無法分列 += 1
+          收樣本(行號 + 1, 修剪後的行, '無法分列')
           continue
         }
         編碼 = code
@@ -161,11 +180,13 @@ export class 碼表處理服務 {
 
       if (Array.from(字符).length !== 1) {
         統計.非單字 += 1
+        收樣本(行號 + 1, 修剪後的行, '非單字')
         continue
       }
       // 只處理 CJK 漢字（含擴展 A–J）；其他字符不參與形碼測評
       if (!isInCJKToJ(字符)) {
         統計.非漢字 += 1
+        收樣本(行號 + 1, 修剪後的行, '非漢字')
         continue
       }
 

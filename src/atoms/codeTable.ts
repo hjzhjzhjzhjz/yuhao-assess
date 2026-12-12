@@ -1,5 +1,6 @@
 import { atom } from 'jotai'
 import { atomWithStorage } from 'jotai/utils'
+import type { 解析統計 } from '@/services/codeTableService'
 import type { 處理後的碼表結果介面 } from '@/types'
 
 // 原始碼表數據（原子狀態）
@@ -39,3 +40,6 @@ export interface 編碼預覽項 {
 
 // 編碼預覽數據（原子狀態）
 export const 編碼預覽數據原子狀態 = atom<編碼預覽項[]>([])
+
+// 最近一次解析的逐行統計（供碼表解析頁展示跳過原因，内存态）
+export const 解析統計原子狀態 = atom<解析統計 | null>(null)

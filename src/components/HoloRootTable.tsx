@@ -1,4 +1,15 @@
-import { Alert, Input, Select, Space, Table, Typography } from 'antd'
+import {
+  Alert,
+  Button,
+  Checkbox,
+  Dropdown,
+  Input,
+  Segmented,
+  Select,
+  Space,
+  Table,
+  Typography,
+} from 'antd'
 import type { ColumnsType } from 'antd/es/table'
 import { useAtom } from 'jotai'
 import React, { useEffect, useMemo, useState } from 'react'
@@ -20,6 +31,7 @@ const 字頻選項: { value: 字頻表類型; label: string }[] = [
 ]
 
 interface 合併行 {
+  key: string
   字符: string
   全碼: string
   簡碼: string
@@ -27,10 +39,25 @@ interface 合併行 {
   簡碼加選重: string
   字根拆解: string
   字根數: number
+  碼長: number
   頻率: number | null
 }
 
-/** 碼表解析裏的單字編碼與宇浩全息字根合一表：按字頻降序，没有字頻的排在後面。 */
+/** 全部可切換的列（key 與列定義一致） */
+const 可選列: { key: keyof 合併行; label: string }[] = [
+  { key: '字符', label: '字符' },
+  { key: '全碼', label: '全碼' },
+  { key: '簡碼', label: '簡碼' },
+  { key: '字根拆解', label: '字根拆解' },
+  { key: '字根數', label: '字根數' },
+  { key: '碼長', label: '碼長' },
+  { key: '全碼加選重', label: '全碼(帶選重)' },
+  { key: '簡碼加選重', label: '簡碼(帶選重)' },
+  { key: '頻率', label: '字頻' },
+]
+const 默認隱藏列 = new Set<keyof 合併行>(['簡碼加選重'])
+
+/** 碼表解析裏的單字編碼與宇浩全息字根合一表：支持排序、列顯隱、密度切換。 */
 export const 全息字根表组件: React.FC = () => {
   const [編碼預覽數據] = useAtom(編碼預覽數據原子狀態)
   const [字頻類型, 設置字頻類型] = useAtom(當前字頻表類型原子狀態)
@@ -39,6 +66,8 @@ export const 全息字根表组件: React.FC = () => {
   const [錯誤信息, 設置錯誤信息] = useState<string | null>(null)
   const [加載中, 設置加載中] = useState(true)
   const [搜索關鍵詞, 設置搜索關鍵詞] = useState('')
+  const [隱藏列, 設置隱藏列] = useState<Set<keyof 合併行>>(new Set(默認隱藏列))
+  const [密度, 設置密度] = useState<'small' | 'middle'>('small')
 
   useEffect(() => {
     let 已卸載 = false
@@ -79,6 +108,7 @@ export const 全息字根表组件: React.FC = () => {
       const 拆解 = 全息字根表.get(項.char) ?? ''
       const 頻率 = 字頻頻數[項.char] ?? null
       加入({
+        key: 項.char,
         字符: 項.char,
         全碼: 項.fullCode,
         簡碼: 項.shortCode,
@@ -86,6 +116,7 @@ export const 全息字根表组件: React.FC = () => {
         簡碼加選重: 項.簡碼加選重鍵表,
         字根拆解: 拆解,
         字根數: Array.from(拆解).length,
+        碼長: Array.from(項.fullCode).length,
         頻率,
       })
     }
@@ -99,6 +130,7 @@ export const 全息字根表组件: React.FC = () => {
         .forEach(([字符, 頻率]) => {
           const 拆解 = 全息字根表.get(字符) ?? ''
           加入({
+            key: 字符,
             字符,
             全碼: '—',
             簡碼: '—',
@@ -106,6 +138,7 @@ export const 全息字根表组件: React.FC = () => {
             簡碼加選重: '—',
             字根拆解: 拆解,
             字根數: Array.from(拆解).length,
+            碼長: 0,
             頻率,
           })
         })
@@ -139,51 +172,77 @@ export const 全息字根表组件: React.FC = () => {
     )
   }, [全部行, 搜索關鍵詞])
 
-  const 列 = useMemo<ColumnsType<合併行>>(
+  const 所有列 = useMemo<ColumnsType<合併行>>(
     () => [
       {
         title: '字符',
         dataIndex: '字符',
+        key: '字符',
         width: 72,
+        sorter: (甲, 乙) => 甲.字符.localeCompare(乙.字符, 'zh'),
         render: (值: string) => <Text strong>{值}</Text>,
       },
       {
         title: '全碼',
         dataIndex: '全碼',
+        key: '全碼',
         width: 96,
         render: (值: string) => <Text code>{值}</Text>,
       },
       {
         title: '簡碼',
         dataIndex: '簡碼',
+        key: '簡碼',
         width: 96,
         render: (值: string) => <Text code>{值}</Text>,
       },
       {
         title: '字根拆解（全息码表）',
         dataIndex: '字根拆解',
+        key: '字根拆解',
         render: (值: string) => (
           <Text style={{ fontFamily: 'Yuniversus, var(--font-sans)' }}>{值}</Text>
         ),
       },
-      { title: '字根數', dataIndex: '字根數', width: 88, align: 'right' },
+      {
+        title: '字根數',
+        dataIndex: '字根數',
+        key: '字根數',
+        width: 88,
+        align: 'right',
+        sorter: (甲, 乙) => 甲.字根數 - 乙.字根數,
+      },
+      {
+        title: '碼長',
+        dataIndex: '碼長',
+        key: '碼長',
+        width: 76,
+        align: 'right',
+        sorter: (甲, 乙) => 甲.碼長 - 乙.碼長,
+        render: (值: number) => (值 === 0 ? '—' : 值),
+      },
       {
         title: '全碼（帶選重）',
         dataIndex: '全碼加選重',
+        key: '全碼加選重',
         width: 150,
         render: (值: string) => <Text code>{值}</Text>,
       },
       {
         title: '簡碼（帶選重）',
         dataIndex: '簡碼加選重',
+        key: '簡碼加選重',
         width: 150,
         render: (值: string) => <Text code>{值}</Text>,
       },
       {
         title: '字頻（次數 / 佔比）',
         dataIndex: '頻率',
+        key: '頻率',
         width: 168,
         align: 'right',
+        defaultSortOrder: 'descend',
+        sorter: (甲, 乙) => (乙.頻率 ?? -1) - (甲.頻率 ?? -1),
         render: (值: number | null) =>
           值 === null ? '—' : `${值.toLocaleString()}（${((值 / 總頻數) * 100).toFixed(2)}%）`,
       },
@@ -191,10 +250,39 @@ export const 全息字根表组件: React.FC = () => {
     [總頻數]
   )
 
+  const 可見列 = useMemo(
+    () => 所有列.filter(列 => !隱藏列.has(列.key as keyof 合併行)),
+    [所有列, 隱藏列]
+  )
+
+  const 列菜單 = (
+    <div style={{ padding: 8, minWidth: 160 }}>
+      <Checkbox
+        checked={隱藏列.size === 0}
+        indeterminate={隱藏列.size > 0 && 隱藏列.size < 可選列.length}
+        onChange={事件 =>
+          設置隱藏列(事件.target.checked ? new Set() : new Set(可選列.map(列 => 列.key)))
+        }
+      >
+        全部列
+      </Checkbox>
+      <div style={{ borderTop: '1px solid #eee', margin: '8px 0' }} />
+      <Checkbox.Group
+        value={可選列.filter(列 => !隱藏列.has(列.key)).map(列 => 列.key)}
+        onChange={值 => {
+          const 顯示 = new Set(值 as (keyof 合併行)[])
+          設置隱藏列(new Set(可選列.map(列 => 列.key).filter(列 => !顯示.has(列))))
+        }}
+        options={可選列.map(列 => ({ value: 列.key, label: 列.label }))}
+        style={{ display: 'flex', flexDirection: 'column', gap: 6 }}
+      />
+    </div>
+  )
+
   return (
     <div>
       <Space wrap style={{ marginBottom: 10 }}>
-        <Text strong>單字編碼與全息字根（按字頻排序）</Text>
+        <Text strong>單字編碼與全息字根</Text>
         <Text type="secondary">字頻來源</Text>
         <Select
           size="small"
@@ -203,9 +291,21 @@ export const 全息字根表组件: React.FC = () => {
           options={字頻選項}
           style={{ width: 120 }}
         />
-        <Text type="secondary">
-          宇浩全息码表.duckdb 154,017 字 · PUA 字根自動加載字體 · 無字頻者排在最後
-        </Text>
+        <Dropdown popupRender={() => 列菜單} trigger={['click']} placement="bottomLeft">
+          <Button size="small">
+            列顯示 ({可見列.length}/{可選列.length})
+          </Button>
+        </Dropdown>
+        <Segmented
+          size="small"
+          value={密度}
+          onChange={值 => 設置密度(值 as 'small' | 'middle')}
+          options={[
+            { value: 'small', label: '緊湊' },
+            { value: 'middle', label: '舒適' },
+          ]}
+        />
+        <Text type="secondary">點表頭排序 · 154,017 字 · 無字頻者排在最後</Text>
       </Space>
       {錯誤信息 ? (
         <Alert title={錯誤信息} type="error" showIcon />
@@ -219,13 +319,19 @@ export const 全息字根表组件: React.FC = () => {
             style={{ width: 320, marginBottom: 12 }}
           />
           <Table
-            columns={列}
+            columns={可見列}
             dataSource={顯示行}
-            rowKey="字符"
-            size="small"
+            rowKey="key"
+            size={密度}
             bordered
             loading={加載中}
-            scroll={{ x: 960, y: 360 }}
+            scroll={{
+              x: Math.max(
+                560,
+                可見列.reduce((和, 列) => 和 + ((列.width as number) ?? 140), 0)
+              ),
+              y: 密度 === 'small' ? 360 : 480,
+            }}
             pagination={{
               defaultPageSize: 10,
               pageSizeOptions: ['10', '20', '50', '100', '200'],

@@ -26,14 +26,17 @@ import {
   碼表原子狀態,
   碼表恢復信息原子狀態,
   編碼預覽數據原子狀態,
+  解析統計原子狀態,
 } from '@/atoms'
 import { 當前方案原子狀態 } from '@/atoms/scheme'
 import { 全息字根表组件 } from '@/components/HoloRootTable'
+import { 解析統計面板 } from '@/components/ParseStatsPanel'
 import { 生成編碼預覽 } from '@/services/codeTableService'
 import { 保存碼表 } from '@/services/codeTableStore'
 import { 原地重算所有分析 } from '@/services/inPlaceRecomputeService'
 import { worker可用, 請求Worker } from '@/services/workerClient'
 import type { 解析回傳 } from '@/services/workerTypes'
+import { 偵測碼表配置, type 碼表配置偵測結果 } from '@/utils/codeTableDetect'
 import { type 文本編碼, 解碼文本 } from '@/utils/decodeText'
 
 /** antd 6 主入口未直接導出 RcFile，從 UploadProps 推導等價類型 */
@@ -55,9 +58,14 @@ const 碼表解析内容: React.FC = () => {
 
   // 原子狀態
   const [編碼預覽數據, 設置編碼預覽數據] = useAtom(編碼預覽數據原子狀態)
+  const 設置解析統計 = useSetAtom(解析統計原子狀態)
 
   // 本地狀態
   const [選中的文件, 設置選中的文件] = useState<RcFile | null>(null)
+  /* 上傳/抓取後對文本抽樣偵測出的配置；使用者可在下方下拉框手動覆蓋 */
+  const [偵測結果, 設置偵測結果] = useState<碼表配置偵測結果 | null>(null)
+  /* 使用者是否有手動改過配置——改過就不再用偵測值覆蓋下拉框 */
+  const 手動改過配置 = useRef(false)
   /* 選中文件是上傳來的還是從方案鏈接抓來的——決定存檔時記哪個來源 */
   const 選中文件來源 = useRef<'upload' | 'fetch'>('upload')
   const [文件預覽數據, 設置文件預覽數據] = useState<string[]>([])
@@ -82,6 +90,24 @@ const 碼表解析内容: React.FC = () => {
     return 解碼文本(緩衝)
   }
 
+  /**
+   * 抽樣偵測分隔符與列序並回填方案配置。使用者手動改過配置後就不再覆蓋，
+   * 避免把使用者的選擇沖掉。兩條入口（上傳、抓取）讀到文本後都調這裏。
+   */
+  const 偵測並套用配置 = (文本: string) => {
+    const 偵測 = 偵測碼表配置(文本)
+    設置偵測結果(偵測)
+    if (!偵測 || !當前方案 || 手動改過配置.current) return
+    設置當前方案({
+      ...當前方案,
+      元數據: { ...當前方案.元數據, 更新時間: new Date().toISOString() },
+      碼表元數據: {
+        分隔符: 偵測.分隔符,
+        第一列類型: 偵測.第一列類型,
+      },
+    })
+  }
+
   // 把 Worker 解析結果寫回全局狀態（共用邏輯）
   const 處理碼表 = async (
     解析結果: 解析回傳,
@@ -92,6 +118,9 @@ const 碼表解析内容: React.FC = () => {
   ) => {
     const { 處理結果, 統計, 哈希值, 分隔符, 第一列類型, 附註 } = 解析結果
     const 總字符數 = 處理結果.全碼表.size
+
+    // 統計落盤到 atom，供解析統計面板展示（跳過原因與樣本）
+    設置解析統計(統計)
 
     // 設置全局狀態
     設置原始碼表('')
@@ -301,6 +330,8 @@ const 碼表解析内容: React.FC = () => {
         位移 += 一塊.length
       }
       const { 文本, 編碼 } = 解碼文本(合併.buffer)
+      手動改過配置.current = false
+      偵測並套用配置(文本)
 
       // 源文件預覽（所有行）。只點「抓取」時才需要；「抓取+解析」馬上就把它清空，
       // 白白 split 出十幾萬行再把整張表渲染一遍。
@@ -377,6 +408,8 @@ const 碼表解析内容: React.FC = () => {
       const { 文本, 編碼 } = await 讀取文件(file)
       const 行數組 = 文本.split('\n')
       設置文件預覽數據(行數組)
+      手動改過配置.current = false
+      偵測並套用配置(文本)
       設置成功信息(
         `文件已選擇: ${file.name}${編碼 !== 'utf-8' ? `（按 ${編碼.toUpperCase()} 解碼）` : ''}，請點擊「開始解析」`
       )
@@ -414,6 +447,9 @@ const 碼表解析内容: React.FC = () => {
   // 移除文件
   const 移除文件 = () => {
     設置選中的文件(null)
+    設置解析統計(null)
+    設置偵測結果(null)
+    手動改過配置.current = false
     設置文件預覽數據([])
     設置編碼預覽數據([])
     設置錯誤信息(null)
@@ -505,6 +541,19 @@ const 碼表解析内容: React.FC = () => {
         {/* 碼表解析配置 */}
         {當前方案 && 選中的文件 && (
           <div style={{ marginBottom: '16px' }}>
+            {偵測結果 && (
+              <Alert
+                type={手動改過配置.current ? 'warning' : 'success'}
+                showIcon
+                style={{ marginBottom: 12 }}
+                title={`已抽樣偵測配置：分隔符「${偵測結果.分隔符}」、第一列「${偵測結果.第一列類型}」`}
+                description={`抽樣 ${偵測結果.採樣行數} 行（字符在前 ${偵測結果.字符在前票數} / 編碼在前 ${偵測結果.編碼在前票數}）。${
+                  手動改過配置.current
+                    ? '你已手動修改，解析將以手動設定爲準。'
+                    : '已自動回填到下方設定，可手動覆蓋。'
+                }`}
+              />
+            )}
             <Space size="large">
               <div>
                 <Text type="secondary">分隔符：</Text>
@@ -512,6 +561,7 @@ const 碼表解析内容: React.FC = () => {
                   value={當前方案.碼表元數據?.分隔符 || '製表符'}
                   style={{ width: '120px' }}
                   onChange={值 => {
+                    手動改過配置.current = true
                     設置當前方案({
                       ...當前方案,
                       元數據: { ...當前方案.元數據, 更新時間: new Date().toISOString() },
@@ -534,6 +584,7 @@ const 碼表解析内容: React.FC = () => {
                   value={當前方案.碼表元數據?.第一列類型 || '字符'}
                   style={{ width: '120px' }}
                   onChange={值 => {
+                    手動改過配置.current = true
                     設置當前方案({
                       ...當前方案,
                       元數據: { ...當前方案.元數據, 更新時間: new Date().toISOString() },
@@ -642,6 +693,9 @@ const 碼表解析内容: React.FC = () => {
             onClose={() => 設置成功信息(null)}
           />
         )}
+
+        {/* 解析統計：有效/跳過各類行數 + 可展開的跳過行樣本 */}
+        <解析統計面板 />
       </Space>
     </div>
   )
