@@ -62,7 +62,17 @@ async function 開瀏覽器() {
       失敗原因.push(`${牌子}: ${String(e).split('\n')[0]}`)
     }
   }
-  console.error('本機找不到 Chrome 或 Edge：\n  ' + 失敗原因.join('\n  '))
+  // CI 上 ubuntu runner 未必有 Chrome/Edge；這裏才用預先裝好的 Playwright Chromium。
+  if (process.env.CI) {
+    try {
+      const b = await chromium.launch()
+      console.log('瀏覽器：playwright chromium\n')
+      return b
+    } catch (e) {
+      失敗原因.push(`playwright chromium: ${String(e).split('\n')[0]}`)
+    }
+  }
+  console.error('找不到可用瀏覽器：\n  ' + 失敗原因.join('\n  '))
   process.exit(1)
 }
 

@@ -28,6 +28,9 @@ jobs:
       - name: 安裝依賴
         run: bun install --frozen-lockfile
 
+      - name: 安裝 Playwright Chromium（CI 回退用）
+        run: bunx playwright install --with-deps chromium
+
       - name: 建置（ Pages 子路徑 ）
         env:
           BASE_PATH: /yuhao-assess/
