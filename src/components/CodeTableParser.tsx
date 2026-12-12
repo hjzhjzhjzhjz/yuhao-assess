@@ -37,6 +37,7 @@ import { 解析統計面板 } from '@/components/ParseStatsPanel'
 import { 生成編碼預覽 } from '@/services/codeTableService'
 import { 保存碼表 } from '@/services/codeTableStore'
 import { 原地重算所有分析 } from '@/services/inPlaceRecomputeService'
+import { 取得碼表來源候選, 表格倉庫頁面鏈接, 表格鏈接 } from '@/services/tableSourceService'
 import { worker可用, 請求Worker } from '@/services/workerClient'
 import type { 解析回傳 } from '@/services/workerTypes'
 import { 偵測碼表配置, type 碼表配置偵測結果 } from '@/utils/codeTableDetect'
@@ -288,8 +289,8 @@ const 碼表解析内容: React.FC = () => {
   const 下載碼表文件 = async (
     選項: { 預覽?: boolean } = {}
   ): Promise<{ 文件: RcFile; 文本: string; 編碼: 文本編碼 } | null> => {
-    if (!當前方案?.元數據.碼表下載鏈接) {
-      設置錯誤信息('没有碼表下載鏈接')
+    if (!當前方案) {
+      設置錯誤信息('未選擇方案')
       return null
     }
 
@@ -301,12 +302,43 @@ const 碼表解析内容: React.FC = () => {
 
     const 控制器 = new AbortController()
     const 計時器 = setTimeout(() => 控制器.abort(), 180_000)
-    設置進度({ 標題: '正在下載碼表', 説明: '正在連接…' })
+    設置進度({ 標題: '正在讀取碼表', 説明: '正在連接…' })
 
     try {
-      const response = await fetch(當前方案.元數據.碼表下載鏈接, { signal: 控制器.signal })
-      if (!response.ok) {
-        throw new Error(`下載失敗: ${response.status} ${response.statusText}`)
+      /* 先讀數據倉庫 tables/<標識符>.txt（三個 CDN 入口），倉庫裏没有這個方案才回退到
+         方案自帶的下載鏈接。任一個能連上就停，不必把三個都試完。 */
+      const 候選 = 取得碼表來源候選(當前方案.元數據.標識符, 當前方案.元數據.碼表下載鏈接)
+      let response: Response | null = null
+      let 來源 = ''
+      let 最後錯誤: unknown = null
+      for (let 序 = 0; 序 < 候選.length; 序++) {
+        const 項 = 候選[序]
+        if (!項) continue
+        try {
+          const 回應 = await fetch(項.鏈接, { signal: 控制器.signal })
+          if (回應.ok) {
+            response = 回應
+            來源 = 項.來源
+            break
+          }
+          最後錯誤 = new Error(`讀取失敗: ${回應.status} ${回應.statusText}`)
+          /* 404 説明倉庫裏根本没有這張表，换鏡像也還是 404——直接跳到回退鏈接，
+             别讓用户多等兩個 CDN 的往返 */
+          if (回應.status === 404 && 項.來源 === 'tables') {
+            const 回退序 = 候選.findIndex(候 => 候.來源 !== 'tables')
+            if (回退序 === -1) break
+            序 = 回退序 - 1
+          }
+        } catch (錯誤) {
+          if (錯誤 instanceof Error && 錯誤.name === 'AbortError') throw 錯誤
+          最後錯誤 = 錯誤
+        }
+      }
+      if (!response) {
+        /* 倉庫 404 而方案也没帶鏈接時，最後錯誤寫的是「404」，换成一句人話 */
+        const 回退存在 = 候選.some(項 => 項.來源 !== 'tables')
+        if (!回退存在) 最後錯誤 = new Error('數據倉庫 tables 裏没有這個方案，且方案未提供下載鏈接')
+        throw 最後錯誤 instanceof Error ? 最後錯誤 : new Error('抓取失敗')
       }
 
       const 總長 = Number(response.headers.get('content-length') ?? 0)
@@ -330,7 +362,7 @@ const 碼表解析内容: React.FC = () => {
                  這時就别再顯示總量與百分比，免得「0.99 MB / 0.59 MB」這種數字 */
               const 有總量 = 總長 > 0 && 已收 <= 總長
               設置進度({
-                標題: '正在下載碼表',
+                標題: '正在讀取碼表',
                 説明: `已收到 ${(已收 / 1024 / 1024).toFixed(2)} MB${
                   有總量 ? ` / ${(總長 / 1024 / 1024).toFixed(2)} MB` : ''
                 }`,
@@ -367,16 +399,18 @@ const 碼表解析内容: React.FC = () => {
       設置選中的文件(虚拟文件)
 
       if (編碼 !== 'utf-8') {
-        設置成功信息(`碼表已抓取（按 ${編碼.toUpperCase()} 解碼），請點擊「開始解析」`)
+        設置成功信息(
+          `碼表已抓取（來源：${來源}，按 ${編碼.toUpperCase()} 解碼），請點擊「開始解析」`
+        )
       } else {
-        設置成功信息('碼表已抓取，請點擊「開始解析」')
+        設置成功信息(`碼表已抓取（來源：${來源}），請點擊「開始解析」`)
       }
 
       return { 文件: 虚拟文件, 文本, 編碼 }
     } catch (error) {
       if (error instanceof Error && error.name === 'AbortError') {
         設置錯誤信息(
-          '下載超時（180 秒）。官方站點可能很慢或暫時不通，建議先在流覽器裏打開下載鏈接、' +
+          '讀取超時（180 秒）。數據倉庫或官方站點可能很慢或暫時不通，建議先在流覽器裏打開鏈接、' +
             '存成本地文件再用「上傳」解析。'
         )
       } else {
@@ -426,7 +460,7 @@ const 碼表解析内容: React.FC = () => {
   // biome-ignore lint/correctness/useExhaustiveDependencies: 抓取並解析每次渲染都重建，加進去會讓下面的 600ms 定時器被反覆重置
   useEffect(() => {
     if (!自動抓取 || 已調度自動抓取.current) return
-    if (!當前方案?.元數據.碼表下載鏈接) return
+    if (!當前方案) return
     if (store.get(碼表原子狀態)) {
       已調度自動抓取.current = true
       return
@@ -533,11 +567,11 @@ const 碼表解析内容: React.FC = () => {
         {/* 全息字根拆解：来自宇浩全息码表.duckdb，与是否解析码表无关，常驻可见 */}
         <全息字根表组件 />
 
-        {/* 碼表下載鏈接 */}
-        {當前方案?.元數據.碼表下載鏈接 && (
+        {/* 碼表來源：直接讀數據倉庫 tables 目録；倉庫裏没有才回退到方案自帶鏈接 */}
+        {當前方案 && (
           <div>
             <Space style={{ marginBottom: 8 }}>
-              <Text type="secondary">碼表下載鏈接：</Text>
+              <Text type="secondary">碼表來源：</Text>
               <Switch
                 size="small"
                 checked={自動抓取}
@@ -548,8 +582,8 @@ const 碼表解析内容: React.FC = () => {
             </Space>
             <div>
               <Space>
-                <Link href={當前方案.元數據.碼表下載鏈接} target="_blank">
-                  {當前方案.元數據.碼表下載鏈接}
+                <Link href={表格倉庫頁面鏈接} target="_blank">
+                  forfudan/yuhao-assess-data · tables/{當前方案.元數據.標識符}.txt
                 </Link>
                 <Button
                   icon={<DownloadOutlined />}
@@ -571,6 +605,15 @@ const 碼表解析内容: React.FC = () => {
                   抓取+解析
                 </Button>
               </Space>
+              <div style={{ marginTop: 4 }}>
+                <Text type="secondary">
+                  運行時直接讀{' '}
+                  <Link href={表格鏈接(當前方案.元數據.標識符)} target="_blank">
+                    {表格鏈接(當前方案.元數據.標識符)}
+                  </Link>
+                  {當前方案.元數據.碼表下載鏈接 && '（倉庫裏没有時回退到方案自帶鏈接）'}
+                </Text>
+              </div>
             </div>
           </div>
         )}
