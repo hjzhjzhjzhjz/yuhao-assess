@@ -13,12 +13,13 @@ import {
   Select,
   Space,
   Spin,
+  Switch,
   Table,
   Typography,
   Upload,
 } from 'antd'
 import { useAtom, useSetAtom, useStore } from 'jotai'
-import React, { useMemo, useRef, useState } from 'react'
+import React, { useEffect, useMemo, useRef, useState } from 'react'
 import {
   原始碼表原子狀態,
   碼表元數據原子狀態,
@@ -83,6 +84,25 @@ const 碼表解析内容: React.FC = () => {
   /* 解析這幾秒到底在幹什麽：下載、讀文件、切列、整理碼表、重算分析各有各的慢法，
      一句「解析中...」看不出卡在哪一步。統一放一條帶階段文字的進度條。 */
   const [進度, 設置進度] = useState<{ 標題: string; 説明: string; 百分?: number } | null>(null)
+
+  /* 載入彈窗時自動抓取＋解析：本機没有緩存、也没有正在進行的進站恢復時才跑。
+     默認開，用户可在下方開關關掉（記到本機，下次沿用）。 */
+  const [自動抓取, 設置自動抓取] = useState(() => {
+    try {
+      return localStorage.getItem('yuhao-assess-auto-fetch') !== '0'
+    } catch {
+      return true
+    }
+  })
+  const 已調度自動抓取 = useRef(false)
+  const 切換自動抓取 = (值: boolean) => {
+    設置自動抓取(值)
+    try {
+      localStorage.setItem('yuhao-assess-auto-fetch', 值 ? '1' : '0')
+    } catch {
+      /* 隱私模式存不下也衹影響下次的默認值 */
+    }
+  }
 
   // 讀取文件：按 BOM／UTF-8／GBK 順序解碼，順帶回報實際編碼
   const 讀取文件 = async (file: RcFile): Promise<{ 文本: string; 編碼: 文本編碼 }> => {
@@ -369,6 +389,7 @@ const 碼表解析内容: React.FC = () => {
 
   // 抓取碼表（仅下載不解析）
   const 抓取碼表 = async () => {
+    已調度自動抓取.current = true // 用户手動介入後就不再觸發載入自動抓取
     設置加載中(true)
     設置錯誤信息(null)
     設置成功信息(null)
@@ -382,6 +403,7 @@ const 碼表解析内容: React.FC = () => {
 
   // 抓取＋解析（快捷路徑：等同於先點「抓取」再點「開始解析」）
   const 抓取並解析 = async () => {
+    已調度自動抓取.current = true
     設置加載中(true)
     設置錯誤信息(null)
     設置成功信息(null)
@@ -396,8 +418,33 @@ const 碼表解析内容: React.FC = () => {
     }
   }
 
+  /* 載入即抓：方案帶下載鏈接、本機没有恢復出碼表、烟草也正在進站恢復時，
+     自動跑一次「抓取＋解析」。延遲幾百毫秒是爲了等 MainLayout 的進站恢復先設好加載標誌，
+     不然兩邊會同時下載同一份表。衹調度一次；手動選了文件/已有碼表就不再摻和。 */
+  // biome-ignore lint/correctness/useExhaustiveDependencies: 抓取並解析每次渲染都重建，加進去會讓下面的 600ms 定時器被反覆重置
+  useEffect(() => {
+    if (!自動抓取 || 已調度自動抓取.current) return
+    if (!當前方案?.元數據.碼表下載鏈接) return
+    if (store.get(碼表原子狀態)) {
+      已調度自動抓取.current = true
+      return
+    }
+    if (加載中 || 選中的文件 || 編碼預覽數據.length > 0) return
+
+    const 定時器 = window.setTimeout(() => {
+      if (已調度自動抓取.current) return
+      if (store.get(碼表原子狀態) || store.get(碼表加載中原子狀態)) return
+      if (store.get(碼表原子狀態)) return
+      已調度自動抓取.current = true
+      設置成功信息('未找到本機緩存的碼表，已自動抓取並解析')
+      void 抓取並解析()
+    }, 600)
+    return () => window.clearTimeout(定時器)
+  }, [當前方案, 加載中, 選中的文件, 編碼預覽數據.length, 自動抓取, store])
+
   // 處理文件上傳
   const 處理文件變化 = async (file: RcFile) => {
+    已調度自動抓取.current = true
     選中文件來源.current = 'upload'
     設置選中的文件(file)
     設置錯誤信息(null)
@@ -487,8 +534,17 @@ const 碼表解析内容: React.FC = () => {
         {/* 碼表下載鏈接 */}
         {當前方案?.元數據.碼表下載鏈接 && (
           <div>
-            <Text type="secondary">碼表下載鏈接：</Text>
-            <div style={{ marginTop: '8px' }}>
+            <Space style={{ marginBottom: 8 }}>
+              <Text type="secondary">碼表下載鏈接：</Text>
+              <Switch
+                size="small"
+                checked={自動抓取}
+                onChange={切換自動抓取}
+                aria-label="載入時自動抓取並解析"
+              />
+              <Text type="secondary">載入時自動抓取並解析</Text>
+            </Space>
+            <div>
               <Space>
                 <Link href={當前方案.元數據.碼表下載鏈接} target="_blank">
                   {當前方案.元數據.碼表下載鏈接}
