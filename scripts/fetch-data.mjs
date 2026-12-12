@@ -44,7 +44,10 @@ async function 下載一項(session, 任務) {
   // Bun.write 會自動建立上級目録，寫入 .part 再覆蓋目標，避免半截文件
   await Bun.write(暫存, await 回應.arrayBuffer())
   await Bun.write(目標, Bun.file(暫存))
-  await Bun.file(暫存).unlink().catch(() => {})
+  await Bun.file(暫存)
+    .unlink()
+    // 暫存文件已寫入目標，刪不掉也不影響結果
+    .catch(() => undefined)
   const 大小 = ((await Bun.file(目標).size) / 1024).toFixed(2)
   console.log(`✅ ${任務.文件} (${大小} KB)`)
 }

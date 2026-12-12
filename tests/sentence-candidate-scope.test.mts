@@ -5,8 +5,8 @@
  * 頁面以前只看名次 ≥6，會把前者誤標成候選外；現在以引擎的布爾標記爲準。
  */
 import { describe, expect, test } from 'bun:test'
-import { 候選上限, 評估句準率 } from '../src/services/sentenceEngine'
 import type { 整句解碼器 } from '../src/services/sentenceEngine'
+import { 候選上限, 評估句準率 } from '../src/services/sentenceEngine'
 import type { 處理後的碼表結果介面 } from '../src/types'
 
 const 全碼表 = new Map([

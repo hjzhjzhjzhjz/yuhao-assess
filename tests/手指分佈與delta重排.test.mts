@@ -5,15 +5,16 @@
  * - 4-gram delta 只重排 top5，不影響主指標
  * - 逐鍵熱路徑（LM 查表快取）不改變解碼結果
  */
+
+import { describe, expect, test } from 'bun:test'
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { describe, expect, test } from 'bun:test'
 import {
   建立4gramDelta表,
   整句解碼器,
-  整句語言模型,
-  整句詞圖,
   type 整句解碼器 as 整句解碼器型别,
+  整句詞圖,
+  整句語言模型,
   評估句準率,
 } from '../src/services/sentenceEngine'
 import { 計算整句測評 } from '../src/services/sentenceEvaluationService'
@@ -100,8 +101,14 @@ describe('逐鍵熱路徑', () => {
       new Uint8Array(readFileSync(join(import.meta.dir, '../public/data/sentence-ngram-small.hng')))
     )
     const 小碼表 = new Map<string, string[]>([
-      ['中', ['ab']], ['文', ['cd']], ['測', ['ef']], ['試', ['gh']], ['界', ['op']],
-      ['中文', ['abr']], ['测试', ['efs']], ['世界', ['mnu']],
+      ['中', ['ab']],
+      ['文', ['cd']],
+      ['測', ['ef']],
+      ['試', ['gh']],
+      ['界', ['op']],
+      ['中文', ['abr']],
+      ['测试', ['efs']],
+      ['世界', ['mnu']],
     ])
     const 詞圖 = 整句詞圖.由碼表(小碼表)
     const 解碼器 = new 整句解碼器(模型, 詞圖)
@@ -134,7 +141,12 @@ describe('4-gram delta 重排', () => {
           { 文本: '甲乙丙戊', 分段: '', 分數: 11, 置信: 0, 最大名次: 1, 邊數: 1, 邊界: [] },
           { 文本: '甲乙丙丁', 分段: '', 分數: 10, 置信: 0, 最大名次: 1, 邊數: 1, 邊界: [] },
         ],
-        證據: { prefixes: [], mergedIncompleteTail: false, neutralLowConfidence: false, confidenceTruncated: false },
+        證據: {
+          prefixes: [],
+          mergedIncompleteTail: false,
+          neutralLowConfidence: false,
+          confidenceTruncated: false,
+        },
       }),
       解碼: () => [],
     } as unknown as 整句解碼器

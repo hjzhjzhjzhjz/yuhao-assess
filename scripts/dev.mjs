@@ -28,7 +28,7 @@ const 監控後綴 = new Set(['.ts', '.tsx', '.css', '.json', '.html'])
 
 async function 收集簽名() {
   const 簽名 = new Map()
-  const 掃描 = async (目錄) => {
+  const 掃描 = async 目錄 => {
     const glob = new Bun.Glob('**/*')
     for await (const 相對 of glob.scan({ cwd: 目錄, dot: false, onlyFiles: true })) {
       if (!監控後綴.has(path.extname(相對))) continue
@@ -83,7 +83,7 @@ const 刷新腳本 = `<script>
 const 服務 = Bun.serve({
   port: 端口,
   routes: {
-    '/__dev_reload': (req) =>
+    '/__dev_reload': req =>
       new Response(
         new ReadableStream({
           start(控制) {
@@ -94,7 +94,13 @@ const 服務 = Bun.serve({
             客戶端.delete(控制)
           },
         }),
-        { headers: { 'Content-Type': 'text/event-stream', 'Cache-Control': 'no-cache', Connection: 'keep-alive' } }
+        {
+          headers: {
+            'Content-Type': 'text/event-stream',
+            'Cache-Control': 'no-cache',
+            Connection: 'keep-alive',
+          },
+        }
       ),
   },
   async fetch(req) {
@@ -118,7 +124,9 @@ const 服務 = Bun.serve({
       if (文件.type?.includes('text/html')) {
         let html = await 文件.text()
         html = html.replace('</body>', `  ${刷新腳本}\n  </body>`)
-        return new Response(html, { headers: { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-cache' } })
+        return new Response(html, {
+          headers: { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-cache' },
+        })
       }
       return new Response(文件, { headers: { 'Cache-Control': 'no-cache' } })
     }
@@ -128,7 +136,9 @@ const 服務 = Bun.serve({
       const 首頁 = Bun.file(path.join(產物目錄, 'index.html'))
       if (await 首頁.exists()) {
         let html = (await 首頁.text()).replace('</body>', `  ${刷新腳本}\n  </body>`)
-        return new Response(html, { headers: { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-cache' } })
+        return new Response(html, {
+          headers: { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-cache' },
+        })
       }
     }
     return new Response('Not Found', { status: 404 })
@@ -150,7 +160,9 @@ const 定時器 = setInterval(async () => {
     const t = Bun.nanoseconds()
     try {
       await 構建({ 基座, minify: false, quiet: true })
-      console.log(`[dev] 重建完成 (${((Bun.nanoseconds() - t) / 1e6).toFixed(0)}ms)，通知瀏覽器刷新`)
+      console.log(
+        `[dev] 重建完成 (${((Bun.nanoseconds() - t) / 1e6).toFixed(0)}ms)，通知瀏覽器刷新`
+      )
       通知刷新()
     } catch (錯誤) {
       console.error('[dev] 重建失敗：', 錯誤 instanceof Error ? 錯誤.message : 錯誤)

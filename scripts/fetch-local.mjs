@@ -17,9 +17,7 @@ async function getEnabledSchemes() {
   }
   try {
     const 設定 = await Bun.file(設定路徑).json()
-    return 設定.schemes
-      .filter(方案 => 方案.enabled)
-      .map(方案 => `${方案.key}.json`)
+    return 設定.schemes.filter(方案 => 方案.enabled).map(方案 => `${方案.key}.json`)
   } catch (錯誤) {
     console.error('❌ 解析 builtin-schemes.json 失敗:', 錯誤.message)
     return []

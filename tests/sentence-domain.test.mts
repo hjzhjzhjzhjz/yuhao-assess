@@ -5,11 +5,7 @@
  * 宏平均只有 50%。領域數不足兩個時不出表（那和整體數字一模一樣）。
  */
 import { describe, expect, test } from 'bun:test'
-import {
-  取領域中文名,
-  領域中文名表,
-  領域許可表,
-} from '../src/services/novaEvalCorpus'
+import { 取領域中文名, 領域中文名表, 領域許可表 } from '../src/services/novaEvalCorpus'
 import type { 整句解碼器 } from '../src/services/sentenceEngine'
 import { 評估句準率 } from '../src/services/sentenceEngine'
 import type { 處理後的碼表結果介面 } from '../src/types'

@@ -81,8 +81,12 @@ const 頁 = await 瀏覽器.newPage({ viewport: { width: 1500, height: 950 } })
 const 頁面報錯 = []
 頁.on('pageerror', e => 頁面報錯.push(String(e)))
 
-const 標題 = () => 頁.locator('h1').first().innerText().then(s => s.trim())
-const 可見選項 = () => 頁.locator('.ant-select-item-option:visible')
+const 標題 = () =>
+  頁
+    .locator('h1')
+    .first()
+    .innerText()
+    .then(s => s.trim())
 const 本地存檔 = () =>
   頁.evaluate(() => {
     const 列表 = JSON.parse(localStorage.getItem('yuhao-assess:local-schemes') || '[]')
@@ -114,15 +118,21 @@ await 頁.locator('button[aria-pressed]').first().waitFor({ timeout: 30000 })
 const 方案卡 = 頁.locator('button[aria-pressed]').first()
 const 方案名 = (await 方案卡.innerText()).split('\n')[0].trim()
 await 方案卡.click()
-await 頁.waitForFunction(name => document.querySelector('h1')?.textContent?.trim() === name, 方案名, {
-  timeout: 20000,
-})
+await 頁.waitForFunction(
+  name => document.querySelector('h1')?.textContent?.trim() === name,
+  方案名,
+  {
+    timeout: 20000,
+  }
+)
 檢查((await 標題()) === 方案名, `首頁卡片切到內建方案「${方案名}」`)
 
 // ── 克隆 ─────────────────────────────────────────────────────────────────────
 const 當前卡 = 頁.locator('button[aria-pressed="true"]').first()
 await 當前卡.locator('button:has(.anticon-copy)').click()
-await 頁.waitForFunction(() => JSON.parse(localStorage.getItem('yuhao-assess:local-schemes') || '[]').length === 2)
+await 頁.waitForFunction(
+  () => JSON.parse(localStorage.getItem('yuhao-assess:local-schemes') || '[]').length === 2
+)
 
 const 存檔 = await 本地存檔()
 檢查(存檔.列表.length === 2, '本地列表兩份：原方案快照 ＋ 克隆', JSON.stringify(存檔.列表))
@@ -166,8 +176,15 @@ await 頁.waitForTimeout(500)
 // ── 對比頁 ───────────────────────────────────────────────────────────────────
 await 打開導航()
 await 頁.getByRole('menuitem', { name: '方案對比' }).click()
-await 頁.getByRole('button', { name: /選\s*擇\s*對\s*比\s*方\s*案/ }).first().click()
-await 頁.locator('.ant-modal, [role="dialog"]').filter({ hasText: '選擇對比方案' }).first().waitFor()
+await 頁
+  .getByRole('button', { name: /選\s*擇\s*對\s*比\s*方\s*案/ })
+  .first()
+  .click()
+await 頁
+  .locator('.ant-modal, [role="dialog"]')
+  .filter({ hasText: '選擇對比方案' })
+  .first()
+  .waitFor()
 const 彈窗 = await 頁
   .locator('.ant-modal, [role="dialog"]')
   .filter({ hasText: '選擇對比方案' })

@@ -104,6 +104,7 @@
     "includes": ["**", "!dist/**", "!node_modules/**", "!*.config.ts", "!*.config.js"]
   },
   "javascript": {
+    "globals": ["Bun"],
     "formatter": {
       "jsxQuoteStyle": "double",
       "quoteProperties": "asNeeded",
@@ -263,7 +264,7 @@
     {
       "includes": ["tests/**/*.mjs"],
       "javascript": {
-        "globals": ["setTimeout", "console", "localStorage", "process", "fetch"]
+        "globals": ["Bun", "setTimeout", "console", "localStorage", "process", "fetch"]
       }
     }
   ],

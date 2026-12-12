@@ -6,8 +6,8 @@
  * 分位數從每句直方圖反推，不保留逐句陣列。
  */
 import { describe, expect, test } from 'bun:test'
-import { 計算整句測評 } from '../src/services/sentenceEvaluationService'
 import type { 選重次數分佈項 } from '../src/services/sentenceEvaluationService'
+import { 計算整句測評 } from '../src/services/sentenceEvaluationService'
 import type { 處理後的碼表結果介面 } from '../src/types'
 
 /**

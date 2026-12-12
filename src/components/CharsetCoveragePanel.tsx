@@ -161,7 +161,7 @@ export const 字集覆蓋面板: React.FC = () => {
     return () => {
       已卸載 = true
     }
-  }, [碼表, 區塊數據])
+  }, [碼表])
 
   return (
     <Card

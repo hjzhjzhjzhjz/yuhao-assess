@@ -28,9 +28,7 @@ const 最小_delta = 0.5
 const 上限 = 300_000
 /** 文件大小上限内按「顯著性 × 次數」排序，留最值得重排的條目 */
 
-const 模型 = 整句語言模型.讀取(
-  new Uint8Array(readFileSync(模型路徑))
-)
+const 模型 = 整句語言模型.讀取(new Uint8Array(readFileSync(模型路徑)))
 const 訓練集 = readFileSync(語料路徑, 'utf8')
   .split(/\r?\n/)
   .map(行 => 行.trim())
@@ -54,7 +52,11 @@ for (const 句 of 訓練集) {
   }
 }
 
-interface 條目 { 字: string; delta: number; 顯著: number }
+interface 條目 {
+  字: string
+  delta: number
+  顯著: number
+}
 const 候選: 條目[] = []
 for (const [四, 四次] of 四元計數) {
   const 三次 = 三元計數.get(四.slice(1)) ?? 0
