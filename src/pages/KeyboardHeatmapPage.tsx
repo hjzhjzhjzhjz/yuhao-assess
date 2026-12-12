@@ -1,5 +1,5 @@
 import { ReloadOutlined } from '@ant-design/icons'
-import { Alert, Button, Card, Checkbox, message, Space, Spin, Tabs } from 'antd'
+import { Alert, Button, Card, Checkbox, message, Space, Spin, Statistic, Tabs } from 'antd'
 import { useAtom } from 'jotai'
 import React, { useEffect, useMemo, useRef, useState } from 'react'
 import styled from 'styled-components'
@@ -8,6 +8,7 @@ import { 碼表原子狀態 } from '@/atoms/codeTable'
 import type { 鍵位熱力分析結果介面 } from '@/atoms/keyboardHeatmap'
 import { 鍵位熱力分析原子狀態 } from '@/atoms/keyboardHeatmap'
 import { 當前方案原子狀態 } from '@/atoms/scheme'
+import { type 人體工學指標, 計算人體工學指標 } from '@/services/ergonomicsMetricsService'
 import { 計算按鍵計數 } from '@/services/keyboardHeatmapService'
 import type { 處理後的碼表結果介面 } from '@/types'
 import { 默認選重鍵表 } from '@/types/scheme'
@@ -424,6 +425,7 @@ export default function KeyboardHeatmapPage() {
   const [keyboardScale] = useState(1.0)
   const [計算中, 設置計算中] = useState(false)
   const [錯誤信息, 設置錯誤信息] = useState<string | null>(null)
+  const [人體工學, 設人體工學] = useState<人體工學指標 | null>(null)
   const keyboardWrapperRef = useRef(null)
   const 已初始化計算 = useRef(false)
 
@@ -434,6 +436,25 @@ export default function KeyboardHeatmapPage() {
   const 當前字頻 = useMemo(() => {
     return 字頻表緩存.get('北語簡體字頻') || {}
   }, [字頻表緩存])
+
+  // 人體工學評分直接調指標包；只做展示，不寫入方案存檔，避免影響既有金色數值
+  useEffect(() => {
+    let 已卸載 = false
+    設人體工學(null)
+    if (!處理後碼表 || Object.keys(當前字頻).length === 0) return
+
+    計算人體工學指標(處理後碼表, 當前字頻)
+      .then(指標 => {
+        if (!已卸載) 設人體工學(指標)
+      })
+      .catch(() => {
+        if (!已卸載) 設人體工學(null)
+      })
+
+    return () => {
+      已卸載 = true
+    }
+  }, [處理後碼表, 當前字頻])
 
   // 重新計算：從碼表計算全碼和簡碼的按鍵計數並寫入 atom
   const 重新計算 = async () => {
@@ -632,6 +653,37 @@ export default function KeyboardHeatmapPage() {
             onClose={() => 設置錯誤信息(null)}
             style={{ marginBottom: 16 }}
           />
+        )}
+
+        {人體工學 && !計算中 && (
+          <div
+            style={{
+              display: 'flex',
+              flexWrap: 'wrap',
+              gap: 32,
+              padding: '12px 16px',
+              marginBottom: 16,
+            }}
+          >
+            <Statistic
+              title="全碼手感評分"
+              value={人體工學.全碼評分}
+              precision={3}
+              suffix="（低爲佳）"
+            />
+            <Statistic
+              title="簡碼手感評分"
+              value={人體工學.簡碼評分}
+              precision={3}
+              suffix="（低爲佳）"
+            />
+            <Statistic
+              title="單手長碼佔比"
+              value={人體工學.單手率 * 100}
+              precision={2}
+              suffix="%"
+            />
+          </div>
         )}
 
         {計算中 && (
