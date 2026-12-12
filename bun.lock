@@ -6,6 +6,7 @@
       "name": "yuhao-assess",
       "dependencies": {
         "@ant-design/icons": "^6.3.4",
+        "@forfudan/yuhao-metrics": "^0.3.0",
         "antd": "^6.7.2",
         "jotai": "^3.0.2",
         "react": "^19.3.1",
@@ -74,6 +75,8 @@
     "@emotion/memoize": ["@emotion/memoize@0.9.0", "https://mirrors.tencent.com/npm/@emotion/memoize/-/memoize-0.9.0.tgz", {}, "sha512-30FAj7/EoJ5mwVPOWhAyCX+FPfMDrVecJAM+Iw9NRoSl4BBAQeqj4cApHHUXOVvIPgLVDsCFoz/hGD+5QQD1GQ=="],
 
     "@emotion/unitless": ["@emotion/unitless@0.7.5", "https://mirrors.tencent.com/npm/@emotion/unitless/-/unitless-0.7.5.tgz", {}, "sha512-OWORNpfjMsSSUBVrRBVGECkhWcULOAJz9ZW8uK9qgxD+87M7jHRcvh/A96XXNhXTLmKcoYSQtBEX7lHMO7YRwg=="],
+
+    "@forfudan/yuhao-metrics": ["@forfudan/yuhao-metrics@0.3.0", "", {}, "sha512-Kac4lwY8Ic/UWNLDGB/zGF6LATHMYwGCEk3YQ/sYi9e/7Uxpoxj+DRfbaeAyfJTAXCez0mI0qnb2Efz1YXskgQ=="],
 
     "@nodelib/fs.scandir": ["@nodelib/fs.scandir@2.1.5", "https://mirrors.tencent.com/npm/@nodelib/fs.scandir/-/fs.scandir-2.1.5.tgz", { "dependencies": { "@nodelib/fs.stat": "2.0.5", "run-parallel": "1.2.0" } }, "sha512-vq24Bq3ym5HEQm2NKCr3yXDwjc7vTsEThRDnkp2DK9p1uqLR+DHurm/NOTo0KG7HYHU7eppKZj3MyqYuMBf62g=="],
 
