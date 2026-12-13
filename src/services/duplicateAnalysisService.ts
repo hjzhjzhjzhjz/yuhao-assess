@@ -3,8 +3,6 @@
  * 處理重碼率計算、重碼統計和重碼報告生成
  */
 
-import { calculateStaticDuplicates } from '@forfudan/yuhao-metrics'
-
 import type { 碼表型别, 頻率數據型别 } from '../types/index'
 import {
   charsetInfo,
@@ -15,6 +13,7 @@ import {
   type 累積漢字集名稱型别,
   過濾自定義字符集,
 } from './charsetService'
+import { 計算靜態重碼 } from './metricsWasmService'
 
 /**
  * 同一張碼表的 14 個字符集成員集合只算一次。
@@ -393,7 +392,7 @@ export async function 計算某字符集的重碼數據(
   // **字集過濾仍歸 `charsetService`**：哪些字算在集内是這個倉自己的定義
   // （`public/settings/charsets.json` ＋ 使用者的自定義字集），不是指標公式；
   // 理論字集大小同理，庫裏没有也不該有。過濾好的集合交給庫，庫只管數。
-  const 統計 = await calculateStaticDuplicates(全碼表, charset)
+  const 統計 = await 計算靜態重碼(全碼表, charset)
 
   const theoreticalSize = await getTheoreticalCharsetSize(字符集)
   const info = charsetInfo[字符集]

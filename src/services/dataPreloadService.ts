@@ -1,4 +1,5 @@
 /* eslint-disable no-undef */
+import { getWasmModule } from '@forfudan/yuhao-metrics'
 import { getDefaultStore } from 'jotai'
 import type { 字符集數據型别 } from '../atoms/charset'
 import { 字符集數據原子狀態 } from '../atoms/charset'
@@ -148,6 +149,21 @@ export class 數據預加載服務類别 {
   }
 
   /**
+   * 空閒時預加載指標包的 WASM（278 KB / gzip 119 KB）。
+   * 首次重算/靜態重碼要等這份二進制下載完才能算；提前在空閒時取好，
+   * 用户點「重新計算」時就不必再等網絡。失敗不影響任何功能——
+   * 真正的計算入口仍會再次呼叫 getWasmModule() 並抛出可見錯誤。
+   */
+  static async 預加載WASM(): Promise<void> {
+    try {
+      await getWasmModule()
+      調試日誌('✅ 指標包 WASM 已預加載')
+    } catch (error) {
+      console.warn('⚠️ 指標包 WASM 預加載失敗（不影響功能）:', error)
+    }
+  }
+
+  /**
    * 啓動智能預加載
    * 核心數據立即加載，擴展數據空閒時加載
    */
@@ -166,6 +182,7 @@ export class 數據預加載服務類别 {
           this.預加載擴展數據().then(() => {
             調試日誌('✅ 擴展數據加載完成')
           })
+          this.預加載WASM()
         },
         { timeout: 3000 } // 最多等待3秒
       )
@@ -174,6 +191,7 @@ export class 數據預加載服務類别 {
       setTimeout(() => {
         調試日誌('⏰ 延遲加載擴展數據...')
         this.預加載擴展數據()
+        this.預加載WASM()
       }, 2000)
     }
   }

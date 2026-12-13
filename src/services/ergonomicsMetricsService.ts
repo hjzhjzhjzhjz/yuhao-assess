@@ -4,8 +4,8 @@
  * 複用 `@forfudan/yuhao-metrics` 的 Rust/wasm 實現，避免頁面再寫一份手指評分公式。
  * 傳入的碼表必須已經折算過選重鍵——包裏的 ergo 函數不喫 selectionKeys。
  */
-import { calculateErgoScore, calculateSingleHandMass } from '@forfudan/yuhao-metrics'
 import type { 處理後的碼表結果介面 } from '../types'
+import { 計算單手長碼, 計算手感評分 } from './metricsWasmService'
 
 export interface 人體工學指標 {
   /** 全碼按字根手感剖面評分 */
@@ -21,9 +21,9 @@ export async function 計算人體工學指標(
   字頻: Record<string, number>
 ): Promise<人體工學指標> {
   const [全碼評分, 簡碼評分, 單手率] = await Promise.all([
-    calculateErgoScore(碼表.全碼加選重鍵表, 字頻, 'zigen'),
-    calculateErgoScore(碼表.簡碼加選重鍵表, 字頻, 'shortCode'),
-    calculateSingleHandMass(碼表.全碼加選重鍵表, 字頻),
+    計算手感評分(碼表.全碼加選重鍵表, 字頻, 'zigen'),
+    計算手感評分(碼表.簡碼加選重鍵表, 字頻, 'shortCode'),
+    計算單手長碼(碼表.全碼加選重鍵表, 字頻),
   ])
 
   return { 全碼評分, 簡碼評分, 單手率 }

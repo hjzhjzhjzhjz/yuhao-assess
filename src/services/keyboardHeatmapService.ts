@@ -5,11 +5,10 @@
  * （scripts/recompute-schemes.mjs）能複用與頁面完全相同的邏輯。
  */
 
-import { calculateKeyCounts } from '@forfudan/yuhao-metrics'
-
 import type { 碼表型别 } from '../types'
 import type { 選重鍵表型别 } from '../types/scheme'
 import { 默認選重鍵表 } from '../types/scheme'
+import { 計算按鍵計數 as 計算按鍵計數原始 } from './metricsWasmService'
 
 /**
  * 從碼表和字頻計算某模式的按鍵加權使用計數
@@ -31,5 +30,5 @@ export async function 計算按鍵計數(
   字頻: Record<string, number>,
   選重鍵表: 選重鍵表型别 = 默認選重鍵表
 ): Promise<Record<string, number>> {
-  return calculateKeyCounts(碼表, 字頻, 選重鍵表)
+  return 計算按鍵計數原始(碼表, 字頻, 選重鍵表)
 }

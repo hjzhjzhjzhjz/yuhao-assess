@@ -26,6 +26,14 @@ const 源碼目錄 = path.join(根目錄, 'src')
 const 公眾目錄 = path.join(根目錄, 'public')
 const 輸出目錄 = path.join(根目錄, 'dist')
 
+/** 取文件的 gzip 後字節數，用來判斷 wasm-opt 是否真的變小 */
+async function gzip大小(檔案) {
+  const 位元組 = await 檔案.arrayBuffer()
+  return new Response(new Blob([位元組]).stream().pipeThrough(new CompressionStream('gzip')))
+    .arrayBuffer()
+    .then(b => b.byteLength)
+}
+
 /**
  * 執行一次構建。
  * @param {{ 基座?: string, minify?: boolean, quiet?: boolean }} 選項
@@ -120,7 +128,49 @@ export async function 構建({ 基座 = '/', minify = true, quiet = false } = {}
     'yuhao_metrics_bg.wasm'
   )
   if (await Bun.file(wasm源).exists()) {
-    await Bun.write(path.join(輸出目錄, 'assets', 'yuhao_metrics_bg.wasm'), Bun.file(wasm源))
+    const 暫存 = path.join(輸出目錄, 'assets', '.wasm-opt-tmp.wasm')
+    let 選用壓縮版 = false
+    try {
+      /* wasm-opt 收緊體積（O3 + strip debug/producers）。這份 wasm 本身已是 Rust release
+         產物，收益很小（gzip 約 119 KB → 118 KB）；所以加一道 gzip 比較守衛——只有真的
+         變小才用壓縮版，避免包升級後反而被 wasm-opt 撐大。binaryen 是 devDependency，
+         沒裝到就靜默跳過，不讓構建失敗。 */
+      const binaryen = path.join(根目錄, 'node_modules', 'binaryen', 'bin', 'wasm-opt')
+      if (await Bun.file(binaryen).exists()) {
+        const 進程 = Bun.spawn(
+          [
+            process.execPath,
+            binaryen,
+            wasm源,
+            '-O3',
+            '--strip-debug',
+            '--strip-producers',
+            '-o',
+            暫存,
+          ],
+          { stdout: 'ignore', stderr: 'pipe' }
+        )
+        if ((await 進程.exited) === 0) {
+          const [原大小, 壓縮大小] = await Promise.all([
+            gzip大小(Bun.file(wasm源)),
+            gzip大小(Bun.file(暫存)),
+          ])
+          選用壓縮版 = 壓縮大小 < 原大小
+          記錄(
+            選用壓縮版
+              ? `wasm-opt 生效：gzip ${原大小} → ${壓縮大小} B`
+              : `wasm-opt 無收益（gzip ${原大小} → ${壓縮大小} B），用原始 wasm`
+          )
+        } else {
+          記錄('⚠️ wasm-opt 失敗，用原始 wasm')
+        }
+      }
+    } catch (錯誤) {
+      記錄(`⚠️ wasm-opt 跳過：${錯誤 instanceof Error ? 錯誤.message : String(錯誤)}`)
+    }
+    const 最終源 = 選用壓縮版 ? 暫存 : wasm源
+    await Bun.write(path.join(輸出目錄, 'assets', 'yuhao_metrics_bg.wasm'), Bun.file(最終源))
+    if (await Bun.file(暫存).exists()) await Bun.$`rm -f ${暫存}`.quiet()
     記錄('已複製 yuhao_metrics_bg.wasm 到 assets/')
   } else {
     記錄('⚠️ 找不到 @forfudan/yuhao-metrics 的 wasm：先 bun install，否則線上會 404')
