@@ -77,7 +77,11 @@ async function 開瀏覽器() {
 }
 
 const 瀏覽器 = await 開瀏覽器()
-const 頁 = await 瀏覽器.newPage({ viewport: { width: 1500, height: 950 } })
+/* Playwright 1.66 新特性：locator 只匹配可見元素，避免 Table 隱藏測量行等節點干擾 */
+const 頁 = await 瀏覽器.newPage({
+  viewport: { width: 1500, height: 950 },
+  locateOnlyVisible: true,
+})
 const 頁面報錯 = []
 頁.on('pageerror', e => 頁面報錯.push(String(e)))
 

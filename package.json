@@ -32,8 +32,8 @@
   "dependencies": {
     "@ant-design/icons": "^6.3.4",
     "@forfudan/yuhao-metrics": "^0.3.0",
-    "antd": "^6.7.2",
-    "jotai": "^3.0.2",
+    "antd": "^6.7.3",
+    "jotai": "^3.1.0",
     "react": "^19.3.1",
     "react-dom": "^19.3.1",
     "react-router-dom": "^7.18.7",
@@ -41,16 +41,16 @@
     "zod": "^4.6.7"
   },
   "devDependencies": {
-    "@biomejs/biome": "2.6.9",
+    "@biomejs/biome": "2.6.11",
     "@types/bun": "^1.4.5",
-    "@types/node": "^26.6.10",
+    "@types/node": "^26.6.12",
     "@types/react": "^19.3.3",
     "@types/react-dom": "^19.3.0",
     "binaryen": "^132.0.0",
     "husky": "^9.1.7",
-    "lint-staged": "^17.6.2",
+    "lint-staged": "^17.7.0",
     "markdownlint-cli2": "^0.24.2",
-    "playwright": "^1.65.1",
+    "playwright": "^1.66.0",
     "typescript": "npm:@typescript/typescript6@^6.0.2"
   }
 }
