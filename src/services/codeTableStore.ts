@@ -10,7 +10,9 @@
  */
 
 const 庫名 = 'yuhao-assess'
-const 庫版本 = 1
+/** 與 codeTableDownloadService 共用同一版本；兩邊在 onupgradeneeded 各建各的倉，
+ *  避免一邊升級時另一邊被 onblocked 擋掉。 */
+const 庫版本 = 2
 const 倉名 = 'codeTables'
 const 記録鍵 = 'current'
 /** 超過這個字符數就不存（約 8MB 文本），避免把瀏覽器配額喫滿 */
@@ -48,36 +50,29 @@ function 打開庫(): Promise<IDBDatabase | null> {
       return
     }
 
-    /* 打開後必須確認倉在：同名庫可能是早期版本、或别的代碼建出來的（版本號一樣，
-      不會觸發 onupgradeneeded），那種情况下所有寫入都會靜默失敗。
-      遇到就提一版觸發升級，把倉補上。 */
-    const 開啓 = (版本?: number) => {
-      let 請求: IDBOpenDBRequest
-      try {
-        請求 = 版本 ? indexedDB.open(庫名, 版本) : indexedDB.open(庫名, 庫版本)
-      } catch {
-        解決(null)
-        return
-      }
+    /* 固定版本 v2：升級事務裏把兩個倉一起建好，避免 downloadService 與這邊
+       同時各自升級、其中一個被 blocked 而静默失敗。 */
+    try {
+      const 請求 = indexedDB.open(庫名, 庫版本)
       請求.onupgradeneeded = () => {
         const 庫 = 請求.result
         if (!庫.objectStoreNames.contains(倉名)) 庫.createObjectStore(倉名)
+        if (!庫.objectStoreNames.contains('codeTableDownloads'))
+          庫.createObjectStore('codeTableDownloads')
       }
       請求.onsuccess = () => {
         const 庫 = 請求.result
-        if (庫.objectStoreNames.contains(倉名)) {
-          解決(庫)
-          return
+        if (庫.objectStoreNames.contains(倉名)) 解決(庫)
+        else {
+          庫.close()
+          解決(null)
         }
-        // 没倉又没觸發升級：關掉後用更高版本重開一次
-        const 下一版 = 庫.version + 1
-        庫.close()
-        開啓(下一版)
       }
       請求.onerror = () => 解決(null)
       請求.onblocked = () => 解決(null)
+    } catch {
+      解決(null)
     }
-    開啓()
   })
 }
 

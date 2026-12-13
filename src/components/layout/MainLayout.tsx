@@ -12,6 +12,7 @@ import { 簡碼效率分析原子狀態 } from '@/atoms/shortCodeEfficiency'
 import { 速度當量分析原子狀態 } from '@/atoms/speedEquivalent'
 import { 靜態重碼分析原子狀態 } from '@/atoms/staticDuplicate'
 import { useLocalSchemeSyncMetrics } from '@/hooks/useLocalSchemeSyncMetrics'
+import { 預取碼表 } from '@/services/codeTableDownloadService'
 import { 恢復上次碼表 } from '@/services/codeTableRestoreService'
 import { 原地重算所有分析 } from '@/services/inPlaceRecomputeService'
 import { AppHeader } from './AppHeader'
@@ -248,6 +249,30 @@ function MainLayout() {
     已嘗試恢復碼表.current = true
     void 恢復上次碼表(store)
   }, [當前方案, store])
+
+  /* 碼表下載 optimisation：方案到位且浏览器空閒時先把碼表文本抓進本機缓存。
+     用户打开码表解析弹窗时直接命中缓存（零下载），慢源（shurufa.app 约 12 秒）
+     也不必等。用户关掉自动抓取就不预取；失败静默，不影响任何功能。 */
+  const 已調度預取 = useRef<string | null>(null)
+  useEffect(() => {
+    const url = 當前方案?.元數據.碼表下載鏈接
+    if (!url || 已調度預取.current === url) return
+    try {
+      if (localStorage.getItem('yuhao-assess-auto-fetch') === '0') return
+    } catch {
+      /* 隱私模式讀不到就按默認開 */
+    }
+    const 執行 = () => {
+      已調度預取.current = url
+      void 預取碼表(url)
+    }
+    if (typeof window.requestIdleCallback === 'function') {
+      const id = window.requestIdleCallback(執行, { timeout: 4000 })
+      return () => window.cancelIdleCallback(id)
+    }
+    const id = setTimeout(執行, 1500)
+    return () => clearTimeout(id)
+  }, [當前方案?.元數據.碼表下載鏈接])
 
   // 自動補齊：若有碼表但五類分析結果全缺（導入無結果方案、舊數據等），
   // 延遲一小段時間後原地重算一次。延遲是爲讓碼表解析彈窗自身的重算先完成，

@@ -34,6 +34,11 @@ import { 字集覆蓋面板 } from '@/components/CharsetCoveragePanel'
 import { 漢字拆方案YAML面板 } from '@/components/HanziChaiYamlPanel'
 import { 全息字根表组件 } from '@/components/HoloRootTable'
 import { 解析統計面板 } from '@/components/ParseStatsPanel'
+import {
+  下載碼表文本,
+  type 碼表下載結果,
+  讀取碼表下載緩存,
+} from '@/services/codeTableDownloadService'
 import { 生成編碼預覽 } from '@/services/codeTableService'
 import { 保存碼表 } from '@/services/codeTableStore'
 import { 原地重算所有分析 } from '@/services/inPlaceRecomputeService'
@@ -47,6 +52,10 @@ type RcFile = Parameters<NonNullable<UploadProps['beforeUpload']>>[0]
 
 const { Title, Paragraph, Text, Link } = Typography
 const { Option } = Select
+
+/** 源文件預覽最多渲染多少行：十幾萬行全放進 Table DataSource 會卡住主線程，
+   搜索仍只覆蓋已載入的這一段，界面上明確標出「前 N 行」，避免以爲是全部。 */
+const 預覽上限 = 2000
 
 const 碼表解析内容: React.FC = () => {
   const store = useStore()
@@ -65,6 +74,9 @@ const 碼表解析内容: React.FC = () => {
 
   // 本地狀態
   const [選中的文件, 設置選中的文件] = useState<RcFile | null>(null)
+  /* 下载缓存状态：命中时显示「本机缓存」，让优化可见 */
+  const [緩存提示, 設置緩存提示] = useState<string | null>(null)
+  const [有緩存, 設置有緩存] = useState(false)
   /* 上傳/抓取後對文本抽樣偵測出的配置；使用者可在下方下拉框手動覆蓋 */
   const [偵測結果, 設置偵測結果] = useState<碼表配置偵測結果 | null>(null)
   /* 使用者是否有手動改過配置——改過就不再用偵測值覆蓋下拉框 */
@@ -105,6 +117,24 @@ const 碼表解析内容: React.FC = () => {
       /* 隱私模式存不下也衹影響下次的默認值 */
     }
   }
+
+  // 方案切換時刷新「本机缓存」状态，决定「強制刷新」按钮是否可用
+  useEffect(() => {
+    const url = 當前方案?.元數據.碼表下載鏈接
+    if (!url) {
+      設置有緩存(false)
+      設置緩存提示(null)
+      return
+    }
+    void 讀取碼表下載緩存(url).then(記録 => {
+      設置有緩存(!!記録)
+      設置緩存提示(
+        記録
+          ? `本机缓存：${new Date(記録.時間戳).toLocaleString()}（${(記録.文本.length / 10000).toFixed(1)} 万字）`
+          : null
+      )
+    })
+  }, [當前方案?.元數據.碼表下載鏈接])
 
   // 讀取文件：按 BOM／UTF-8／GBK 順序解碼，順帶回報實際編碼
   const 讀取文件 = async (file: RcFile): Promise<{ 文本: string; 編碼: 文本編碼 }> => {
@@ -286,8 +316,14 @@ const 碼表解析内容: React.FC = () => {
   // 此時 設置選中的文件 引起的狀態更新還没生效，只能用返回值傳遞；
   // 順帶把文本帶回去，抓取路徑就不必再 arrayBuffer + 解碼一遍。
   const 下載碼表文件 = async (
-    選項: { 預覽?: boolean } = {}
-  ): Promise<{ 文件: RcFile; 文本: string; 編碼: 文本編碼 } | null> => {
+    選項: { 預覽?: boolean; 強制刷新?: boolean } = {}
+  ): Promise<{
+    文件: RcFile
+    文本: string
+    編碼: 文本編碼
+    來源: 'cache' | 'network'
+    耗時毫秒: number
+  } | null> => {
     if (!當前方案?.元數據.碼表下載鏈接) {
       設置錯誤信息('没有碼表下載鏈接')
       return null
@@ -299,65 +335,39 @@ const 碼表解析内容: React.FC = () => {
        既費渲染也讓人以爲已經解析完了 */
     設置編碼預覽數據([])
 
+    const 連結 = 當前方案.元數據.碼表下載鏈接
     const 控制器 = new AbortController()
     const 計時器 = setTimeout(() => 控制器.abort(), 180_000)
-    設置進度({ 標題: '正在下載碼表', 説明: '正在連接…' })
+    設置進度({ 標題: '正在下載碼表', 説明: '正在檢查本機缓存…' })
 
     try {
-      const response = await fetch(當前方案.元數據.碼表下載鏈接, { signal: 控制器.signal })
-      if (!response.ok) {
-        throw new Error(`下載失敗: ${response.status} ${response.statusText}`)
-      }
-
-      const 總長 = Number(response.headers.get('content-length') ?? 0)
-      const 塊: Uint8Array[] = []
-      let 已收 = 0
-      let 上次繪製 = 0
-
-      if (response.body) {
-        const 讀取器 = response.body.getReader()
-        for (;;) {
-          const { done, value } = await 讀取器.read()
-          if (done) break
-          if (value) {
-            塊.push(value)
-            已收 += value.length
-            /* 每 100ms 才刷一次：分塊很密，每塊都 setState 會把主線程占滿 */
-            const 現時 = performance.now()
-            if (現時 - 上次繪製 >= 100) {
-              上次繪製 = 現時
-              /* 服務器開 gzip 時 content-length 是壓縮後的大小，實際收到的字節會超過它，
-                 這時就别再顯示總量與百分比，免得「0.99 MB / 0.59 MB」這種數字 */
-              const 有總量 = 總長 > 0 && 已收 <= 總長
-              設置進度({
-                標題: '正在下載碼表',
-                説明: `已收到 ${(已收 / 1024 / 1024).toFixed(2)} MB${
-                  有總量 ? ` / ${(總長 / 1024 / 1024).toFixed(2)} MB` : ''
-                }`,
-                百分: 有總量 ? Math.min(99, Math.round((已收 / 總長) * 100)) : undefined,
-              })
-            }
-          }
-        }
-      } else {
-        const 全 = new Uint8Array(await response.arrayBuffer())
-        塊.push(全)
-        已收 = 全.length
-      }
-
-      const 合併 = new Uint8Array(已收)
-      let 位移 = 0
-      for (const 一塊 of 塊) {
-        合併.set(一塊, 位移)
-        位移 += 一塊.length
-      }
-      const { 文本, 編碼 } = 解碼文本(合併.buffer)
+      const 結果: 碼表下載結果 = await 下載碼表文本(連結, {
+        強制刷新: 選項.強制刷新,
+        信號: 控制器.signal,
+        進度: (已收, 總長) => {
+          /* 服務器開 gzip 時 content-length 是壓縮後的大小，收到字節會超過它；
+             這時不顯示總量與百分比，免得「0.99 MB / 0.59 MB」這種數字 */
+          const 有總量 = 總長 > 0 && 已收 <= 總長
+          設置進度({
+            標題: '正在下載碼表',
+            説明: `已收到 ${(已收 / 1024 / 1024).toFixed(2)} MB${
+              有總量 ? ` / ${(總長 / 1024 / 1024).toFixed(2)} MB` : ''
+            }`,
+            百分: 有總量 ? Math.min(99, Math.round((已收 / 總長) * 100)) : undefined,
+          })
+        },
+      })
+      const { 文本, 編碼, 來源, 耗時毫秒 } = 結果
+      設置有緩存(true)
+      設置緩存提示(`本机缓存：${new Date(結果.時間戳).toLocaleString()}`)
       手動改過配置.current = false
       偵測並套用配置(文本)
 
-      // 源文件預覽（所有行）。只點「抓取」時才需要；「抓取+解析」馬上就把它清空，
-      // 白白 split 出十幾萬行再把整張表渲染一遍。
-      if (選項.預覽 !== false) 設置文件預覽數據(文本.split('\n'))
+      // 源文件預覽：只取前若干行。十幾萬行全 split + 渲染會卡主線程，搜索也只覆蓋這一段。
+      if (選項.預覽 !== false) {
+        const 行 = 文本.split('\n')
+        設置文件預覽數據(行.slice(0, 預覽上限))
+      }
 
       // 创建一个虚拟文件对象（用于后续解析）
       const 虚拟文件 = new window.File([文本], 當前方案.元數據.標識符 + '.txt', {
@@ -366,13 +376,12 @@ const 碼表解析内容: React.FC = () => {
       選中文件來源.current = 'fetch'
       設置選中的文件(虚拟文件)
 
-      if (編碼 !== 'utf-8') {
-        設置成功信息(`碼表已抓取（按 ${編碼.toUpperCase()} 解碼），請點擊「開始解析」`)
-      } else {
-        設置成功信息('碼表已抓取，請點擊「開始解析」')
-      }
+      const 來源説明 =
+        來源 === 'cache' ? '（本機缓存，秒開）' : `（下載 ${(耗時毫秒 / 1000).toFixed(1)} 秒）`
+      const 編碼説明 = 編碼 !== 'utf-8' ? `，按 ${編碼.toUpperCase()} 解碼` : ''
+      設置成功信息(`碼表已抓取${來源説明}${編碼説明}，請點擊「開始解析」`)
 
-      return { 文件: 虚拟文件, 文本, 編碼 }
+      return { 文件: 虚拟文件, 文本, 編碼, 來源, 耗時毫秒 }
     } catch (error) {
       if (error instanceof Error && error.name === 'AbortError') {
         設置錯誤信息(
@@ -404,14 +413,14 @@ const 碼表解析内容: React.FC = () => {
   }
 
   // 抓取＋解析（快捷路徑：等同於先點「抓取」再點「開始解析」）
-  const 抓取並解析 = async () => {
+  const 抓取並解析 = async (強制刷新 = false) => {
     已調度自動抓取.current = true
     設置加載中(true)
     設置錯誤信息(null)
     設置成功信息(null)
 
     try {
-      const 結果 = await 下載碼表文件({ 預覽: false })
+      const 結果 = await 下載碼表文件({ 預覽: false, 強制刷新 })
       if (結果) {
         await 解析碼表文件(結果.文件, 'fetch', { 文本: 結果.文本, 編碼: 結果.編碼 })
       }
@@ -493,6 +502,8 @@ const 碼表解析内容: React.FC = () => {
     }
   }
 
+  const 強制刷新並解析 = () => void 抓取並解析(true)
+
   // 移除文件
   const 移除文件 = () => {
     設置選中的文件(null)
@@ -554,24 +565,34 @@ const 碼表解析内容: React.FC = () => {
                 <Button
                   icon={<DownloadOutlined />}
                   size="middle"
-                  onClick={抓取碼表}
+                  onClick={() => void 抓取碼表()}
                   loading={加載中}
                   disabled={!當前方案.碼表元數據}
                 >
                   抓取
                 </Button>
-                {/* 快捷路徑：抓取後直接接着解析，省掉中間那一次點擊 */}
+                {/* 快捷路徑：抓取後直接接着解析，省掉中間那一次點擊；命中本机缓存時秒開 */}
                 <Button
                   icon={<ThunderboltOutlined />}
                   size="middle"
-                  onClick={抓取並解析}
+                  onClick={() => void 抓取並解析()}
                   loading={加載中}
                   disabled={!當前方案.碼表元數據}
                 >
                   抓取+解析
                 </Button>
+                {有緩存 && (
+                  <Button size="middle" onClick={強制刷新並解析} disabled={加載中}>
+                    忽略缓存重新抓取
+                  </Button>
+                )}
               </Space>
             </div>
+            {緩存提示 && (
+              <Text type="secondary" style={{ display: 'block', marginTop: 6 }}>
+                {緩存提示} · 抓取時直接复用，不需重新下載
+              </Text>
+            )}
           </div>
         )}
 
@@ -681,7 +702,7 @@ const 碼表解析内容: React.FC = () => {
         {/* 文件預覽 */}
         {文件預覽數據.length > 0 && (
           <div>
-            <Title level={4}>文件預覽（共 {文件預覽數據.length} 行）</Title>
+            <Title level={4}>文件預覽（前 {文件預覽數據.length} 行）</Title>
             <div style={{ marginBottom: 16 }}>
               <Input.Search
                 placeholder="搜索行内容..."
