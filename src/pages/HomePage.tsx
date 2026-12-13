@@ -107,7 +107,7 @@ const SchemeCard = styled.button<{ $active: boolean }>`
     ${p => (p.$active ? 'var(--color-primary)' : 'var(--color-border-primary)')};
   border-radius: var(--radius-lg);
   background: ${p => (p.$active ? 'var(--color-primary-light)' : 'var(--color-bg-card)')};
-  box-shadow: ${p => (p.$active ? '0 4px 14px rgba(42,157,143,0.16)' : 'var(--shadow-sm)')};
+  box-shadow: ${p => (p.$active ? '0 4px 14px rgba(29, 117, 107,0.16)' : 'var(--shadow-sm)')};
   transition: all var(--transition-base);
 
   &:hover:not(:disabled) {

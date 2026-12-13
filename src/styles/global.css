@@ -9,14 +9,14 @@
 }
 
 :root {
-  /* 色彩系統 */
-  --color-primary: #2a9d8f;
-  --color-primary-hover: #237f74;
-  --color-primary-light: #e4f2ef;
-  --color-secondary: #6b7280;
-  --color-success: #22c55e;
-  --color-warning: #f59e0b;
-  --color-error: #ef4444;
+  /* 色彩系統（主色加深到 #1d756b：對米色底 5.4:1、白字按鈕 5.5:1，過 WCAG AA） */
+  --color-primary: #1d756b;
+  --color-primary-hover: #166057;
+  --color-primary-light: #dcefeb;
+  --color-secondary: #4c5d5a;
+  --color-success: #15803d;
+  --color-warning: #b45309;
+  --color-error: #c0392b;
 
   /* 背景顏色 - 淺色模式 */
   --color-bg-primary: #fffdf8;
@@ -25,16 +25,16 @@
   --color-bg-card: #fffdf8;
   --color-bg-overlay: rgba(28, 43, 45, 0.06);
 
-  /* 文本顏色 - 淺色模式 */
+  /* 文本顏色 - 淺色模式（次要/三級都 ≥4.5:1，原 #adb5bd 只有 2.0:1） */
   --color-text-primary: #1c2b2d;
-  --color-text-secondary: #5c6f6c;
-  --color-text-tertiary: #adb5bd;
+  --color-text-secondary: #4c5d5a;
+  --color-text-tertiary: #667370;
   --color-text-inverse: #ffffff;
 
-  /* 邊框顏色 - 淺色模式 */
-  --color-border-primary: #ded8c8;
-  --color-border-secondary: #ebe6d9;
-  --color-border-focus: #2a9d8f;
+  /* 邊框顏色 - 淺色模式（原 #ded8c8 對容器 1.4:1，輪廓幾乎看不見） */
+  --color-border-primary: #a69e88;
+  --color-border-secondary: #ccc5b2;
+  --color-border-focus: #1d756b;
 
   /* 陰影 */
   --shadow-sm: 0 1px 3px rgba(28, 43, 45, 0.1);
@@ -141,7 +141,7 @@ select:focus,
 textarea:focus {
   outline: none;
   border-color: var(--color-border-focus);
-  box-shadow: 0 0 0 3px rgba(42, 157, 143, 0.15);
+  box-shadow: 0 0 0 3px rgba(29, 117, 107, 0.22);
 }
 
 /* 強制顏色模式支持 */
@@ -222,7 +222,7 @@ textarea:focus {
 
 /* 消除觸摸點按的藍色高亮方塊，改用自定義反饋 */
 * {
-  -webkit-tap-highlight-color: rgba(42, 157, 143, 0.25);
+  -webkit-tap-highlight-color: rgba(29, 117, 107, 0.25);
 }
 
 /* 禁止頁面級橫向滾動——表格自己橫滾，不帶動整頁。

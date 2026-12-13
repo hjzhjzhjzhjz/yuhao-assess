@@ -59,7 +59,7 @@ const KeyboardLayout = styled.div<{ scale: number }>`
   max-width: 900px;
   max-height: none;
   min-width: 280px;
-  border: 1px solid var(--color-border-secondary, #ded8c8);
+  border: 1px solid var(--color-border-secondary, #ccc5b2);
   transition: transform 0.3s ease;
   margin: auto;
   display: grid;
@@ -106,7 +106,7 @@ const KeyButton = styled.button<{
   pointer-events: ${props => (props.$hidden ? 'none' : 'auto')};
 
   &:hover {
-    border-color: ${props => (props.$hidden ? 'transparent' : '#2a9d8f')};
+    border-color: ${props => (props.$hidden ? 'transparent' : '#1d756b')};
     transform: ${props => (props.$hidden ? 'none' : 'translateY(-2px)')};
     box-shadow: ${props => (props.$hidden ? 'none' : '0 4px 6px -1px rgba(28, 43, 45, 0.16)')};
     z-index: 10;
@@ -145,7 +145,7 @@ const KeyButton = styled.button<{
       }
       // 全碼模式：青瓷緑漸變
       return `linear-gradient(135deg, 
-        rgba(42, 157, 143, ${intensity * 0.9 + 0.1}), 
+        rgba(29, 117, 107, ${intensity * 0.9 + 0.1}), 
         rgba(26, 110, 100, ${intensity * 0.8 + 0.1})
       )`
     }};
@@ -189,7 +189,7 @@ const StatsTitle = styled.h4`
   color: #2f4a47;
   margin: 0 0 20px 0;
   padding-bottom: 8px;
-  border-bottom: 2px solid #2a9d8f;
+  border-bottom: 2px solid #1d756b;
 `
 
 const StatsSection = styled.div`
@@ -236,7 +236,7 @@ const LegendBar = styled.span<{ $mode?: string }>`
   background: ${props =>
     props.$mode === 'short'
       ? 'linear-gradient(90deg, rgba(217,140,63,0.15), rgba(185,104,42,0.95))'
-      : 'linear-gradient(90deg, rgba(42,157,143,0.15), rgba(26,110,100,0.95))'};
+      : 'linear-gradient(90deg, rgba(29, 117, 107,0.15), rgba(26,110,100,0.95))'};
 `
 
 const StatItem = styled.div`
@@ -264,7 +264,7 @@ const StatLabel = styled.span`
 const StatValue = styled.span`
   font-size: 14px;
   font-weight: 600;
-  color: #2a9d8f;
+  color: #1d756b;
 `
 
 const TabsContainer = styled.div`

@@ -191,7 +191,7 @@ export const 字根手感面板: React.FC = () => {
           名: `差手感占比（${診斷結果?.字頻來源 ?? ''}）`,
           值: 當前分項.差手感占比 * 100,
           注: '按字頻加權，越低越順手',
-          色: 當前分項.差手感占比 > 0.3 ? '#c0543f' : '#2a9d8f',
+          色: 當前分項.差手感占比 > 0.3 ? '#c0543f' : '#1d756b',
         },
         {
           名: `受影響字符（${當前分項.命中字符數}/${當前分項.參照字符數}）`,
@@ -378,7 +378,7 @@ export const 字根手感面板: React.FC = () => {
                     display: 'inline-block',
                     minWidth: 32,
                     textAlign: 'center',
-                    border: '1px solid var(--color-border-secondary, #ded8c8)',
+                    border: '1px solid var(--color-border-secondary, #ccc5b2)',
                     borderRadius: 4,
                     margin: 2,
                     padding: '0 6px',

@@ -112,7 +112,8 @@ const PageLoading = styled.div`
 const StyledFooter = styled(Footer)`
   text-align: center;
   background: #f5f2ea;
-  color: rgba(0, 0, 0, 0.45);
+  /* 原 rgba(0,0,0,0.45) 在米色底上約 4.4:1，換成實色確保過 AA */
+  color: #4c5d5a;
 `
 
 /* 「點空白出導航」没有任何可视入口，用一行小字把入口说出来 */
@@ -120,7 +121,8 @@ const FooterHint = styled.span`
   display: block;
   margin-top: 2px;
   font-size: 12px;
-  color: rgba(0, 0, 0, 0.3);
+  /* 原 rgba(0,0,0,0.3) 只有約 2.6:1，幾乎看不見 */
+  color: #667370;
 `
 
 const MainColumn = styled(Layout)`
