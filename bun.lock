@@ -77,7 +77,7 @@
 
     "@emotion/unitless": ["@emotion/unitless@0.7.5", "https://mirrors.tencent.com/npm/@emotion/unitless/-/unitless-0.7.5.tgz", {}, "sha512-OWORNpfjMsSSUBVrRBVGECkhWcULOAJz9ZW8uK9qgxD+87M7jHRcvh/A96XXNhXTLmKcoYSQtBEX7lHMO7YRwg=="],
 
-    "@forfudan/yuhao-metrics": ["@forfudan/yuhao-metrics@0.3.0", "https://registry.npmmirror.com/@forfudan/yuhao-metrics/-/yuhao-metrics-0.3.0.tgz", {}, "sha512-Kac4lwY8Ic/UWNLDGB/zGF6LATHMYwGCEk3YQ/sYi9e/7Uxpoxj+DRfbaeAyfJTAXCez0mI0qnb2Efz1YXskgQ=="],
+    "@forfudan/yuhao-metrics": ["@forfudan/yuhao-metrics@0.3.0", "https://registry.npmjs.org/@forfudan/yuhao-metrics/-/yuhao-metrics-0.3.0.tgz", {}, "sha512-Kac4lwY8Ic/UWNLDGB/zGF6LATHMYwGCEk3YQ/sYi9e/7Uxpoxj+DRfbaeAyfJTAXCez0mI0qnb2Efz1YXskgQ=="],
 
     "@nodelib/fs.scandir": ["@nodelib/fs.scandir@2.1.5", "https://mirrors.tencent.com/npm/@nodelib/fs.scandir/-/fs.scandir-2.1.5.tgz", { "dependencies": { "@nodelib/fs.stat": "2.0.5", "run-parallel": "1.2.0" } }, "sha512-vq24Bq3ym5HEQm2NKCr3yXDwjc7vTsEThRDnkp2DK9p1uqLR+DHurm/NOTo0KG7HYHU7eppKZj3MyqYuMBf62g=="],
 
@@ -199,7 +199,7 @@
 
     "argparse": ["argparse@3.0.4", "https://mirrors.tencent.com/npm/argparse/-/argparse-3.0.4.tgz", {}, "sha512-fwWK3Zq22l4XJJjx5mcBHGikIk+hJqO+32dPm0Jur7+rtG5x1scOjSfdT9ZKeWHPpsya/l0HHK4tDImBkTrtvA=="],
 
-    "binaryen": ["binaryen@132.0.0", "https://registry.npmmirror.com/binaryen/-/binaryen-132.0.0.tgz", { "bin": { "wasm-as": "bin/wasm-as", "wasm2js": "bin/wasm2js", "wasm-dis": "bin/wasm-dis", "wasm-opt": "bin/wasm-opt", "wasm-merge": "bin/wasm-merge", "wasm-shell": "bin/wasm-shell", "wasm-reduce": "bin/wasm-reduce", "wasm-metadce": "bin/wasm-metadce", "wasm-ctor-eval": "bin/wasm-ctor-eval" } }, "sha512-4Usg7yEvwO3FMso3Oov6qkOOHSod1IEv+boKkh77kTljM+eNBouqCTbqWswGzbG+vDNO/b/v2C4gfEh1WgB9Lg=="],
+    "binaryen": ["binaryen@132.0.0", "https://registry.npmjs.org/binaryen/-/binaryen-132.0.0.tgz", { "bin": { "wasm-as": "bin/wasm-as", "wasm2js": "bin/wasm2js", "wasm-dis": "bin/wasm-dis", "wasm-opt": "bin/wasm-opt", "wasm-merge": "bin/wasm-merge", "wasm-shell": "bin/wasm-shell", "wasm-reduce": "bin/wasm-reduce", "wasm-metadce": "bin/wasm-metadce", "wasm-ctor-eval": "bin/wasm-ctor-eval" } }, "sha512-4Usg7yEvwO3FMso3Oov6qkOOHSod1IEv+boKkh77kTljM+eNBouqCTbqWswGzbG+vDNO/b/v2C4gfEh1WgB9Lg=="],
 
     "braces": ["braces@3.0.3", "https://mirrors.tencent.com/npm/braces/-/braces-3.0.3.tgz", { "dependencies": { "fill-range": "7.1.1" } }, "sha512-yQbXgO/OSZVD2IsiLlro+7Hf6Q18EJrKSEsdoMzKePKXct3gvD8oLcOQdIzGupr5Fj+EDe8gO/lxc1BzfMpxvA=="],
 
