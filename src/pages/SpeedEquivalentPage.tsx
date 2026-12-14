@@ -5,7 +5,6 @@ import { useAtom } from 'jotai'
 import React, { useEffect, useRef, useState } from 'react'
 import { 字頻表緩存原子狀態 } from '../atoms/charFrequency'
 import { 碼表原子狀態 } from '../atoms/codeTable'
-import { 當量表原子狀態 } from '../atoms/equivTable'
 import { 當前方案原子狀態 } from '../atoms/scheme'
 import type { 當量例字信息介面, 速度當量分析結果介面 } from '../atoms/speedEquivalent'
 import { 當量詳情原子狀態, 速度當量分析原子狀態 } from '../atoms/speedEquivalent'
@@ -33,7 +32,6 @@ const SpeedEquivalentPage: React.FC = () => {
   const [分析結果, 設置分析結果] = useAtom(速度當量分析原子狀態)
   const [當量詳情, 設置當量詳情] = useAtom(當量詳情原子狀態)
   const [字頻表緩存] = useAtom(字頻表緩存原子狀態)
-  const [當量表] = useAtom(當量表原子狀態)
   const [當前方案] = useAtom(當前方案原子狀態)
 
   const [計算中, 設置計算中] = useState(false)
@@ -45,6 +43,9 @@ const SpeedEquivalentPage: React.FC = () => {
   const [當量分佈數據, 設置當量分佈數據] = useState<EquivDistributionItem[]>([])
   const [當量分佈標題, 設置當量分佈標題] = useState('')
   const [分佈計算中, 設置分佈計算中] = useState(false)
+  // 服務層寫入 Jotai 默認 store，而頁面在 <Provider> 的獨立 store 中，
+  // 不能直接讀 atom，改由頁面保存實際加載的當量表。
+  const [實際當量表, 設置實際當量表] = useState<Record<string, number>>({})
   const 已初始化計算 = useRef(false)
 
   // 類型斷言：碼表數據實際上是 處理後的碼表結果
@@ -56,8 +57,11 @@ const SpeedEquivalentPage: React.FC = () => {
   /**
    * 加載當量表（使用服务）
    */
-  const 加載當量表 = async (): Promise<Record<string, number>> => {
-    return await 當量表服務實例.加載當量表()
+  const 確保當量表 = async (): Promise<Record<string, number>> => {
+    if (Object.keys(實際當量表).length > 0) return 實際當量表
+    const 表 = await 當量表服務實例.加載當量表()
+    設置實際當量表(表)
+    return 表
   }
 
   /**
@@ -90,7 +94,7 @@ const SpeedEquivalentPage: React.FC = () => {
       }
 
       // 加載當量表
-      const 當量表數據 = Object.keys(當量表).length > 0 ? 當量表 : await 加載當量表()
+      const 當量表數據 = await 確保當量表()
 
       const 全碼加選重鍵表 = 處理後碼表.全碼加選重鍵表
       const 簡碼加選重鍵表 = 處理後碼表.簡碼加選重鍵表
@@ -311,7 +315,7 @@ const SpeedEquivalentPage: React.FC = () => {
       const 字頻 = 字頻表緩存.get(字頻類型 as 字頻來源型别) || {}
 
       // 加載當量表
-      const 當量表數據 = Object.keys(當量表).length > 0 ? 當量表 : await 加載當量表()
+      const 當量表數據 = await 確保當量表()
 
       // 計算碼對頻率
       const 碼對頻率 = 計算編碼對頻率(使用碼表, 字頻, 選重鍵表)
@@ -358,7 +362,7 @@ const SpeedEquivalentPage: React.FC = () => {
       const 字頻 = 字頻映射[字頻類型 as 字頻來源型别]
 
       // 計算碼對頻率（不使用，但保留以備將來使用）
-      const 當量表數據 = Object.keys(當量表).length > 0 ? 當量表 : await 加載當量表()
+      const 當量表數據 = await 確保當量表()
 
       // 計算每個字符的全碼和簡碼當量
       const 例字列表: 當量例字信息介面[] = []
@@ -465,12 +469,12 @@ const SpeedEquivalentPage: React.FC = () => {
       簡碼當量: number
     }
 
-    /* 速度指數 = 100/當量；等效空間利用率 = 當量表中當量 ≤ 方案當量的鍵對占比。
+    /* 速度指數 = 100/當量；等效空間利用率按官網口徑由升序鍵對的累計平均當量求得。
        兩項都由全碼當量派生，當量表未加載時利用率記 0。 */
     const 派生指標 = (全碼當量: number) => ({
       全碼當量,
       全碼速度指數: 計算速度指數(全碼當量),
-      等效空間利用率: 計算等效空間利用率(當量表, 全碼當量),
+      等效空間利用率: 計算等效空間利用率(實際當量表, 全碼當量),
     })
 
     const 表格數據: 表格數據項型别[] = [
@@ -702,8 +706,8 @@ const SpeedEquivalentPage: React.FC = () => {
             type="info"
             showIcon
             style={{ marginTop: 16 }}
-            message="速度指數 = 100 ÷ 全碼當量，越高越快（100 爲理論上限）。等效空間利用率 = 當量表中不高於該方案全碼當量的鍵對占比，越高表示在這一擊鍵成本下可用的編碼空間越大。"
-            description="本站當量表含數字、標點共 2116 個鍵對，口徑與官網的 676 鍵對不同，數值不直接可比；同一口徑下方案間可橫向對比。"
+            message="速度指數 = 100 ÷ 全碼當量，越高越快（100 爲理論上限）。等效空間利用率 = 按鍵對當量升序累加，平均當量不高於該方案全碼當量時覆蓋的編碼空間占比，越高表示在這一擊鍵成本下可用的編碼空間越大。"
+            description="與官網口徑一致：只統計 26 個字母鍵的 676 個有序鍵對；完全隨機使用編碼空間時平均當量約 1.394。"
           />
         )}
 
