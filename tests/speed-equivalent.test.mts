@@ -2,7 +2,9 @@ import { describe, expect, test } from 'bun:test'
 import {
   從碼表計算加權速度當量,
   從編碼對頻率計算加權速度當量,
+  計算等效空間利用率,
   計算編碼對頻率,
+  計算速度指數,
 } from '../src/services/speedEquivalentService'
 import type { 碼表型别 } from '../src/types'
 
@@ -88,3 +90,37 @@ describe('從碼表計算加權速度當量（扁平快速路徑）', () => {
     expect(從碼表計算加權速度當量(碼表, 字頻, 當量3, { '2': '2' })).toBeCloseTo((1.2 + 1.8) / 2, 12)
   })
 })
+
+describe('速度指數與等效空間利用率', () => {
+  test('速度指數 = 100/當量，當量 1 得 100', () => {
+    expect(計算速度指數(1)).toBe(100)
+    expect(計算速度指數(1.25)).toBe(80)
+    expect(計算速度指數(0)).toBe(0)
+    expect(計算速度指數(-1)).toBe(0)
+  })
+
+  test('等效空間利用率 = 達標鍵對占比', () => {
+    // 當量表 10 項：當量 1.1,1.2,1.3,1.4,1.5,1.6,1.7,1.8,1.9,2.0
+    const 表: Record<string, number> = {
+      a: 1.1,
+      b: 1.2,
+      c: 1.3,
+      d: 1.4,
+      e: 1.5,
+      f: 1.6,
+      g: 1.7,
+      h: 1.8,
+      i: 1.9,
+      j: 2.0,
+    }
+    expect(計算等效空間利用率(表, 1.2)).toBeCloseTo(0.2, 10) // 2/10
+    expect(計算等效空間利用率(表, 1.5)).toBeCloseTo(0.5, 10) // 5/10
+    expect(計算等效空間利用率(表, 2.0)).toBe(1)
+    expect(計算等效空間利用率(表, 0)).toBe(0)
+    expect(計算等效_space_空表()).toBe(0)
+  })
+})
+
+function 計算等效_space_空表(): number {
+  return 計算等效空間利用率({}, 1.2)
+}

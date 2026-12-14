@@ -501,3 +501,36 @@ export function generateWordSecondShortCodeTable(
 
   return result
 }
+
+/**
+ * 速度指數：100 / 速度當量。
+ *
+ * 速度當量越低，平均擊鍵間隔越小，理論速度上限越高。爲了直觀對比，官網
+ * （statistics.md）定義速度指數 = 100 / 當量，100 是理論最高值（當量 1）。
+ * 當量爲 0 或負數時無意義，返回 0。
+ */
+export function 計算速度指數(速度當量: number): number {
+  return 速度當量 > 0 ? 100 / 速度當量 : 0
+}
+
+/**
+ * 等效編碼空間利用率：當量表中「當量 ≤ 目標當量」的鍵對占比。
+ *
+ * 意義：若把方案的目標擊鍵成本定在某個當量，當量表裏達標的鍵對比例 —— 比例
+ * 越高，説明在該成本下可用的編碼空間越大。26 鍵完全隨機使用編碼空間時，
+ * 等效當量約 1.39；本站當量表（equivTable.json）含數字、標點共 2116 個鍵對，
+ * 口徑與官網的 676 鍵對不同，數值不直接可比，但同一本站口徑内方案間可橫比。
+ *
+ * @param 當量表 鍵對 → 當量
+ * @param 目標當量 方案的加權速度當量
+ * @returns 0-1 的利用率；當量表爲空返回 0
+ */
+export function 計算等效空間利用率(當量表: Record<string, number>, 目標當量: number): number {
+  const 值 = Object.values(當量表)
+  if (值.length === 0 || 目標當量 <= 0) return 0
+  let 達標 = 0
+  for (const 當量 of 值) {
+    if (當量 <= 目標當量) 達標++
+  }
+  return 達標 / 值.length
+}

@@ -31,6 +31,30 @@
       "enabled": true
     },
     {
+      "key": "yuhao-xuma",
+      "name": "徐碼",
+      "description": "宇浩系列·26鍵",
+      "enabled": true
+    },
+    {
+      "key": "yuhao-tupa",
+      "name": "圖帕",
+      "description": "宇浩系列·不限長",
+      "enabled": true
+    },
+    {
+      "key": "yuhao-snow",
+      "name": "松煙",
+      "description": "宇浩系列·26鍵",
+      "enabled": true
+    },
+    {
+      "key": "yuhao-light",
+      "name": "光華",
+      "description": "宇浩系列·四碼限長",
+      "enabled": true
+    },
+    {
       "key": "cangjie-5",
       "name": "倉頡五代",
       "description": "",
