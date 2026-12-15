@@ -454,6 +454,26 @@ const SpeedEquivalentPage: React.FC = () => {
   }, [處理後碼表, 字頻表緩存])
 
   /**
+   * 等效空間利用率需要當量表。分析結果可能是從 localStorage 或方案 JSON
+   * 讀出來的（刷新、切方案），這時不會觸發重新計算，所以掛載時單獨把
+   * 當量表載進來，否則利用率會一直按空表顯示 0%。
+   */
+  useEffect(() => {
+    let 已取消 = false
+    當量表服務實例
+      .加載當量表()
+      .then(表 => {
+        if (!已取消) 設置實際當量表(表)
+      })
+      .catch(error => {
+        console.error('加載當量表失敗:', error)
+      })
+    return () => {
+      已取消 = true
+    }
+  }, [])
+
+  /**
    * 渲染表格
    */
   const 渲染表格 = () => {
@@ -464,18 +484,21 @@ const SpeedEquivalentPage: React.FC = () => {
       字頻來源: string
       全碼當量: number
       全碼速度指數: number
-      等效空間利用率: number
+      等效空間利用率: number | null
       一級簡碼當量: number
       二級簡碼當量: number
       簡碼當量: number
     }
 
     /* 速度指數 = 100/當量；等效空間利用率按官網口徑由升序鍵對的累計平均當量求得。
-       兩項都由全碼當量派生，當量表未加載時利用率記 0。 */
-    const 派生指標 = (全碼當量: number) => ({
+       當量表還没載入時顯示「-」，避免把空表算出的 0% 當成真實數值。 */
+    const 當量表已就緒 = Object.keys(實際當量表).length > 0
+    const 派生指標 = (
+      全碼當量: number
+    ): Pick<表格數據項型别, '全碼當量' | '全碼速度指數' | '等效空間利用率'> => ({
       全碼當量,
       全碼速度指數: 計算速度指數(全碼當量),
-      等效空間利用率: 計算等效空間利用率(實際當量表, 全碼當量),
+      等效空間利用率: 當量表已就緒 ? 計算等效空間利用率(實際當量表, 全碼當量) : null,
     })
 
     const 表格數據: 表格數據項型别[] = [
@@ -566,7 +589,7 @@ const SpeedEquivalentPage: React.FC = () => {
         key: '等效空間利用率',
         align: 'right',
         width: 110,
-        render: (value: number) => `${(value * 100).toFixed(1)}%`,
+        render: (value: number | null) => (value === null ? '-' : `${(value * 100).toFixed(1)}%`),
       },
       {
         title: '一級簡碼',
