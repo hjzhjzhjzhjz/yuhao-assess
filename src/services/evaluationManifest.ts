@@ -13,7 +13,7 @@ import type { 處理後的碼表結果介面 } from '@/types'
 import type { 選重鍵表型别 } from '@/types/scheme'
 import { 公開路徑 } from '@/utils/publicPath'
 import type { 語料元數據 } from './corpusMeta'
-import type { 句準結果, 逐鍵延遲結果 } from './sentenceEngine'
+import type { 句準結果 } from './sentenceEngine'
 import { 内置模型文件 } from './sentenceEngine'
 
 const 模型路徑 = 内置模型文件
@@ -57,7 +57,6 @@ export interface 測評清單 {
     測評範圍: string
     提前上屏上限: number
     提前上屏門檻: number
-    逐鍵延遲句數: number
     候選上限: number
     當量表命中: boolean
     /** 4-gram delta 表是否載入（缺失時重排對比爲 null） */
@@ -90,11 +89,9 @@ export interface 建立清單輸入 {
   選重鍵表: 選重鍵表型别
   提前上屏上限: number
   提前上屏門檻: number
-  逐鍵延遲句數: number
   當量表命中: boolean
   delta表命中: boolean
   句準: 句準結果
-  逐鍵延遲: 逐鍵延遲結果 | null
 }
 
 let 模型哈希請求: Promise<string | null> | null = null
@@ -204,7 +201,6 @@ export async function 建立測評清單(輸入: 建立清單輸入): Promise<�
       測評範圍: '整份語料（不分檔）',
       提前上屏上限: 輸入.提前上屏上限,
       提前上屏門檻: 輸入.提前上屏門檻,
-      逐鍵延遲句數: 輸入.逐鍵延遲句數,
       候選上限: 20,
       當量表命中: 輸入.當量表命中,
       delta表命中: 輸入.delta表命中,

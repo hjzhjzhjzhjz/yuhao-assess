@@ -2,7 +2,7 @@
  * 分析 Worker：把主線程上最重的三件事搬走
  *   ① 碼表解析（切列、判定漢字、建四張表、哈希、預覽）
  *   ② 五類分析重算（靜態重碼／動態選重／速度當量／簡碼效率／鍵位熱力）
- *   ③ 整句測評（詞圖 + beam 解碼 + 逐鍵延遲）
+ *   ③ 整句測評（詞圖 + beam 解碼）
  *
  * 與主線程只通過 workerTypes.ts 的消息協議通信；所有計算都複用服務層的同一份純函數，
  * 因此 Worker 化前後的數值逐位一致。
@@ -10,14 +10,13 @@
 
 import { 生成編碼預覽, 碼表處理服務實例 } from '@/services/codeTableService'
 import { 計算所有分析, 載入分析所需數據 } from '@/services/inPlaceRecomputeService'
-import type { 四元Delta表, 逐鍵延遲結果 } from '@/services/sentenceEngine'
+import type { 四元Delta表 } from '@/services/sentenceEngine'
 import {
   加載4gramDelta表,
   加載内置整句模型,
   建立整句引擎,
   type 整句引擎,
   評估句準率,
-  評估逐鍵延遲,
 } from '@/services/sentenceEngine'
 import type { Worker回應, Worker請求, 列序, 碼表分隔符 } from '@/services/workerTypes'
 import type { 原始碼表型别, 處理後的碼表結果介面 } from '@/types'
@@ -174,19 +173,10 @@ async function 整句(請求: 請求包 & { 類型: 'sentence' }): Promise<void>
     回調: (完成, 總) => 報告(完成, 總, '整句解碼'),
   })
 
-  let 逐鍵延遲: 逐鍵延遲結果 | null = null
-  if (!句準.已中止 && 請求.測按鍵延遲) {
-    上次報告 = 0
-    逐鍵延遲 = await 評估逐鍵延遲(引擎.解碼器, 碼表, 請求.句子列, {
-      句數上限: 100,
-      應中止: () => 已中止,
-      回調: (完成, 總) => 報告(完成, 總, '按鍵延遲'),
-    })
-  }
   發出({
     類型: 'done',
     id: 請求.id,
-    結果: { 句準, 逐鍵延遲, delta表命中: (Delta表緩存.get(請求.會話) ?? null) !== null },
+    結果: { 句準, delta表命中: (Delta表緩存.get(請求.會話) ?? null) !== null },
   })
 }
 

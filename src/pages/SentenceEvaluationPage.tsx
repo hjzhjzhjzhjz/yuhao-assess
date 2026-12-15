@@ -58,8 +58,6 @@ import {
   type 句準結果,
   提前上屏置信門檻,
   提前上屏默認上限,
-  type 逐鍵延遲結果,
-  逐鍵延遲默認句數,
 } from '@/services/sentenceEngine'
 import type {
   整句指標介面,
@@ -167,7 +165,6 @@ const 對比指標配置表: 對比指標配置[] = [
     可跳轉效率: true,
   },
   { 名稱: '選重率', 取值: 指標 => 指標.選重率, 格式: 值 => `${值.toFixed(2)}%` },
-  { 名稱: '零選重句', 取值: 指標 => 指標.零選重句佔比, 格式: 值 => `${值.toFixed(1)}%` },
   { 名稱: '鍵均當量', 取值: 指標 => 指標.鍵均當量, 格式: 值 => 值.toFixed(3) },
   { 名稱: '同指連擊', 取值: 指標 => 指標.同指率, 格式: 值 => `${值.toFixed(2)}%` },
 ]
@@ -460,7 +457,7 @@ const 解碼進度: React.FC<{ 設置器: React.RefObject<進度寫入 | null> }
 }
 
 type 視圖鍵 = '概覽' | '詳細' | '選重' | '連擊'
-/** 進度條的寫入口：百分 + 可選的階段名（整句解碼 / 按鍵延遲） */
+/** 進度條的寫入口：百分 + 可選的階段名（整句解碼） */
 type 進度寫入 = (百分: number, 階段?: string) => void
 
 const 整句測評頁: React.FC = () => {
@@ -483,7 +480,6 @@ const 整句測評頁: React.FC = () => {
   const [nova抓取中, 設置nova抓取中] = useState(false)
   const [結果, 設置結果] = useState<整句測評結果介面 | null>(null)
   const [句準, 設置句準] = useState<句準結果 | null>(null)
-  const [逐鍵延遲, 設置逐鍵延遲] = useState<逐鍵延遲結果 | null>(null)
   /* 碼表 / 模型 SHA-256、語料哈希、seed 與參數快照，隨結果一起導出 */
   const [測評清單, 設置測評清單] = useState<測評清單 | null>(null)
   const [緩存狀態, 設置緩存狀態] = useState<緩存狀態 | null>(null)
@@ -580,7 +576,6 @@ const 整句測評頁: React.FC = () => {
           if (緩存 && 序號 === 運行序號.current) {
             設置結果(緩存.結果)
             設置句準(緩存.句準)
-            設置逐鍵延遲(緩存.逐鍵延遲)
             設置測評清單(緩存.清單)
             設置上次測評參數({ 碼表: 處理後碼表, 語料: 當前語料 })
             設置緩存狀態({ 命中: true, 時間戳: 緩存.時間戳 })
@@ -592,7 +587,6 @@ const 整句測評頁: React.FC = () => {
         if (序號 !== 運行序號.current) return
         設置計算中(true)
         設置句準(null)
-        設置逐鍵延遲(null)
         設置測評清單(null)
         設置緩存狀態(null)
         設置缺字展開(false)
@@ -606,7 +600,7 @@ const 整句測評頁: React.FC = () => {
         設置結果(測評結果)
         設置上次測評參數({ 碼表: 處理後碼表, 語料: 當前語料 })
 
-        // 二、句準率 + 三、逐鍵延遲：全部交給 worker，主頁只收進度與最終結果
+        // 二、句準率：全部交給 worker，主頁只收進度與最終結果
         if (!worker可用()) throw new Error('分析 Worker 不可用，請刷新頁面重試')
         let 會話 = 碼表會話.current.get(處理後碼表)
         const 首次 = 會話 === undefined
@@ -623,7 +617,6 @@ const 整句測評頁: React.FC = () => {
             領域: 待測領域 ?? undefined,
             當量表: 可用當量表,
             保留逐句: true,
-            測按鍵延遲: true,
           },
           (完成, _總, 名稱) => {
             if (序號 !== 運行序號.current) return
@@ -638,7 +631,6 @@ const 整句測評頁: React.FC = () => {
           return
         }
         設置句準(解碼結果.句準)
-        設置逐鍵延遲(解碼結果.逐鍵延遲)
         /* 清單與結果同一輪：碼表 / 模型 SHA-256、語料哈希、seed 與全部參數都固化下来 */
         const 清單 = await 建立測評清單({
           碼表: 處理後碼表,
@@ -654,11 +646,9 @@ const 整句測評頁: React.FC = () => {
           選重鍵表,
           提前上屏上限: 提前上屏默認上限,
           提前上屏門檻: 提前上屏置信門檻,
-          逐鍵延遲句數: 逐鍵延遲默認句數,
           當量表命中,
           delta表命中: 解碼結果.delta表命中,
           句準: 解碼結果.句準,
-          逐鍵延遲: 解碼結果.逐鍵延遲,
         })
         if (序號 === 運行序號.current) {
           設置測評清單(清單)
@@ -671,7 +661,6 @@ const 整句測評頁: React.FC = () => {
                 時間戳,
                 結果: 測評結果,
                 句準: 解碼結果.句準,
-                逐鍵延遲: 解碼結果.逐鍵延遲,
                 清單,
               })
               設置緩存狀態({ 命中: false, 時間戳 })
@@ -761,7 +750,6 @@ const 整句測評頁: React.FC = () => {
       設置是nova語料(true)
       設置結果(null)
       設置句準(null)
-      設置逐鍵延遲(null)
       設置測評清單(null)
       設置緩存狀態(null)
       運行序號.current += 1
@@ -1342,46 +1330,6 @@ const 整句測評頁: React.FC = () => {
               dataSource={手指分佈數據}
             />
           </div>
-
-          {/* 不可編碼單列：分母是全語料，和上面「缺字句」（詞碼缺失也算）不是同一口徑 */}
-          <div style={{ marginTop: 18 }}>
-            <Text strong style={{ fontSize: 13 }}>
-              不可編碼字
-            </Text>
-            <Paragraph type="secondary" style={{ margin: '4px 0 8px', fontSize: 12 }}>
-              只按單字碼表判定：某字在兩套碼表裏都拼不出才算不可編碼；詞碼缺失不算（仍可逐字打）。
-              語料共 {結果.語料字數.toLocaleString()} 字，其中 {結果.不可編碼.次數.toLocaleString()}{' '}
-              字次不可編碼（{結果.不可編碼.種類.toLocaleString()} 種、分佈在{' '}
-              {結果.不可編碼.句數.toLocaleString()} 句）；覆蓋率{' '}
-              {結果.語料字數 > 0
-                ? (((結果.語料字數 - 結果.不可編碼.次數) / 結果.語料字數) * 100).toFixed(3)
-                : '0.000'}
-              %。
-            </Paragraph>
-            {結果.不可編碼.明細.length > 0 ? (
-              <Table
-                rowKey="字"
-                size="small"
-                bordered
-                pagination={false}
-                style={{ width: 手機 ? '100%' : 520 }}
-                columns={[
-                  { title: '字', dataIndex: '字', width: 手機 ? 100 : 160 },
-                  {
-                    title: '出現次數',
-                    dataIndex: '次數',
-                    align: 'right',
-                    render: (值: number) => 值.toLocaleString(),
-                  },
-                ]}
-                dataSource={結果.不可編碼.明細}
-              />
-            ) : (
-              <Text type="secondary" style={{ fontSize: 12 }}>
-                語料中的每個字都有全碼與簡碼，没有不可編碼字。
-              </Text>
-            )}
-          </div>
         </Card>
       </Space>
     ) : null
@@ -1491,14 +1439,9 @@ const 整句測評頁: React.FC = () => {
               />
               <數字條 名稱="解碼句" 值={句準.句數.toLocaleString()} />
               <數字條 名稱="解碼缺字" 值={句準.缺字句.toLocaleString()} />
-              <數字條
-                名稱="均耗時"
-                值={`${句準.耗時.均.toFixed(2)} ms`}
-                副={`p95 ${句準.耗時.p95.toFixed(1)} · p99 ${句準.耗時.p99.toFixed(1)}`}
-              />
             </div>
-            {/* 提前上屏與逐鍵延遲：首屏直接給關鍵指標，不再在「展開詳細分析」裏重複一份 */}
-            {(句準.提前上屏 || (逐鍵延遲 && 逐鍵延遲.鍵數 > 0)) && (
+            {/* 提前上屏：首屏直接給關鍵指標，不再在「展開詳細分析」裏重複一份 */}
+            {句準.提前上屏 && (
               <div
                 style={{
                   display: 手機 ? 'grid' : 'flex',
@@ -1556,21 +1499,6 @@ const 整句測評頁: React.FC = () => {
                     />
                   </>
                 )}
-                {逐鍵延遲 && 逐鍵延遲.鍵數 > 0 && (
-                  <數字條
-                    名稱="延遲·總體"
-                    值={`${逐鍵延遲.均.toFixed(2)} ms`}
-                    副={`p95 ${逐鍵延遲.p95.toFixed(1)} · 超100ms ${逐鍵延遲.超100.toLocaleString()} 鍵`}
-                  />
-                )}
-                {逐鍵延遲?.分段.map(段 => (
-                  <數字條
-                    key={段.名稱}
-                    名稱={`延遲·${段.名稱}`}
-                    值={`${段.均.toFixed(2)} ms`}
-                    副={`p95 ${段.p95.toFixed(1)} ms · ${段.鍵數.toLocaleString()} 鍵`}
-                  />
-                ))}
               </div>
             )}
             {/* Top-k 累計命中：平均名次 1.8 可能是「八成第一、少数掉到第 3」，

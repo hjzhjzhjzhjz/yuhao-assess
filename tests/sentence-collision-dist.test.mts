@@ -41,7 +41,6 @@ describe('選重次數分佈', () => {
 
     expect(指標.選重次數).toBe(2) // 舊口徑：兩個單元按了選重鍵
     expect(指標.選重率).toBe(50) // 2 / 4
-    expect(指標.零選重句佔比).toBe(0)
 
     const 單元 = 指標.選重分佈.單元
     expect(取(單元, 0)).toBe(2)

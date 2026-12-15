@@ -238,9 +238,8 @@ export const 名次分佈檔位 = [1, 3, 5, 10] as const
 
 /** 自動上屏的前綴份額門檻；清單要記録它，才能判斷兩輪結果是否同口徑 */
 export const 提前上屏置信門檻 = 0.995
-/** 提前上屏與逐鍵延遲的取樣上限：清單記録實際值，避免拿 1000 句和全量比覆盖率 */
+/** 提前上屏的取樣上限：清單記録實際值，避免拿 1000 句和全量比覆盖率 */
 export const 提前上屏默認上限 = 1000
-export const 逐鍵延遲默認句數 = 100
 
 /**
  * 提前上屏統計（對照虎符 hufu-ime-rust 萬句基準的三個數）
@@ -296,26 +295,6 @@ export interface 提前上屏統計 {
   未上屏鍵分佈: 未上屏鍵分佈項[]
   /** 整句没有任何自動提交的句子數 */
   零提交句數: number
-}
-
-/** 逐鍵延遲：按真人節奏一個鍵一個鍵地打，看每次組句要多久 */
-export interface 逐鍵延遲結果 {
-  /** 實際測到的句數 */
-  句數: number
-  /** 總鍵數 */
-  鍵數: number
-  均: number
-  p50: number
-  p95: number
-  p99: number
-  最大: number
-  /** 超過 30ms 的鍵數（肉眼看得出卡頓的量級） */
-  超30: number
-  /** 超過 100ms 的鍵數 */
-  超100: number
-  /** 按句内位置三等分：長句尾部是否更慢 */
-  分段: { 名稱: string; 鍵數: number; 均: number; p95: number }[]
-  已中止: boolean
 }
 
 /** 逐字首選基線（AutoRime 口徑）：每字全碼、直接上屏首選，不經模型 */
@@ -404,8 +383,6 @@ export interface 句準結果 {
   名次分布: 名次分布項[]
   /** 没排進前 20 候選的句子（候選上限見 候選上限） */
   候選外: { 句數: number; 比例: number }
-  /** 每句解碼耗時（毫秒） */
-  耗時: { 均: number; p50: number; p95: number; p99: number; 最大: number }
   /** 按原句字數分桶，空桶已剔除；提前上屏列只在該桶有提前樣本時有意義 */
   句長分桶: {
     名稱: string
@@ -511,7 +488,6 @@ export async function 評估句準率(
   let 候選内名次和 = 0
   let 候選内句數 = 0
   const 錯例: 句準結果['錯例'] = []
-  const 耗時樣本: number[] = []
   /* 逐字首選基線：同一條鍵流，改成「每字敲完就看首選」，與上面的整句解碼共用分段 */
   const 詞圖 = 選項.詞圖
   let 首選句計 = 0
@@ -618,7 +594,6 @@ export async function 評估句準率(
       }
     }
 
-    const 起 = performance.now()
     let 候選: 整句候選[]
     if (提前句 < 提前上屏上限) {
       /* 這批句子順帶算提前上屏：解碼器本來就會給每個碼長邊界的前綴證據，
@@ -719,11 +694,9 @@ export async function 評估句準率(
     } else {
       候選 = 解碼器.解碼(碼, '', true, false)
     }
-    const 耗時 = performance.now() - 起
     const 首選 = 候選[0]?.文本 ?? ''
     const 位 = 候選.findIndex(候 => 候.文本 === 句)
     句數 += 1
-    耗時樣本.push(耗時)
 
     // 字準率按「首選 vs 原句」的編輯距離算，長句錯一兩個字不至於和整句崩掉同罪
     const 錯字 = 編輯距離(首選, 句)
@@ -850,13 +823,6 @@ export async function 評估句準率(
       return { k, 句數: 累計, 比例: 句數 > 0 ? (累計 / 句數) * 100 : 0 }
     }),
     候選外: { 句數: 候選外句數, 比例: 句數 > 0 ? (候選外句數 / 句數) * 100 : 0 },
-    耗時: {
-      均: 句數 > 0 ? 耗時樣本.reduce((甲, 乙) => 甲 + 乙, 0) / 句數 : 0,
-      p50: 分位數(耗時樣本, 0.5),
-      p95: 分位數(耗時樣本, 0.95),
-      p99: 分位數(耗時樣本, 0.99),
-      最大: 耗時樣本.reduce((甲, 乙) => (乙 > 甲 ? 乙 : 甲), 0),
-    },
     句長分桶: 分桶
       .map((項, 索引) => ({ 項, 提前: 提前分桶[索引] }))
       .filter(({ 項 }) => 項.句數 > 0)
@@ -957,90 +923,4 @@ export interface Delta重排統計 {
   Delta命中數: number
   候選數: number
   變動例: { 句子: string; 原位次: number; 新位次: number }[]
-}
-
-/** 句内三等分的段名 */
-const 延遲段名 = ['句首 1/3', '句中 1/3', '句末 1/3'] as const
-
-/**
- * 逐鍵延遲：模擬真人一鍵一鍵地打，記録每按一鍵後組句的耗時。
- *
- * 虎符（hufu-ime-rust）的 latency-100 基準就是這個口徑：100 句、80ms/鍵，
- * 報每鍵延遲的 p50/p95/p99 與 >30ms、>100ms 的鍵數。
- * 本頁没有增量解碼，每個鍵位都從頭解一次全前綴，數值偏保守（句尾更明顯），
- * 頁面脚注要寫明這一點，不能和虎符的增量解碼數字直接比較。
- */
-export async function 評估逐鍵延遲(
-  解碼器: 整句解碼器,
-  碼表: 處理後的碼表結果介面,
-  句子列: string[],
-  選項: {
-    句數上限?: number
-    每片毫秒?: number
-    回調?: (完成: number, 總數: number) => void
-    應中止?: () => boolean
-  } = {}
-): Promise<逐鍵延遲結果> {
-  const 上限 = Math.min(選項.句數上限 ?? 逐鍵延遲默認句數, 句子列.length)
-  const 每片毫秒 = 選項.每片毫秒 ?? 40
-  const 樣本: number[] = []
-  const 分段樣本: number[][] = [[], [], []]
-  let 鍵數 = 0
-  let 句計 = 0
-  let 已中止 = false
-  let 片開始 = performance.now()
-
-  for (let i = 0; i < 上限; i++) {
-    const 句 = (句子列[i] ?? '').trim()
-    if (!句) continue
-    const 碼 = 取逐字全碼(句, 碼表)
-    if (!碼) continue
-    句計 += 1
-    const 總長 = 碼.length
-    for (let k = 1; k <= 總長; k++) {
-      const 起 = performance.now()
-      解碼器.解碼(碼.slice(0, k), '', true, false)
-      const 毫秒 = performance.now() - 起
-      樣本.push(毫秒)
-      鍵數 += 1
-      const 段 = k / 總長 <= 1 / 3 ? 0 : k / 總長 <= 2 / 3 ? 1 : 2
-      分段樣本[段]?.push(毫秒)
-      if (performance.now() - 片開始 >= 每片毫秒) {
-        選項.回調?.(i + 1, 上限)
-        await 讓出主線程()
-        if (選項.應中止?.()) {
-          已中止 = true
-          break
-        }
-        片開始 = performance.now()
-      }
-    }
-    if (已中止) break
-    選項.回調?.(i + 1, 上限)
-  }
-  if (!已中止) 選項.回調?.(上限, 上限)
-
-  return {
-    句數: 句計,
-    鍵數,
-    均: 樣本.length ? 樣本.reduce((甲, 乙) => 甲 + 乙, 0) / 樣本.length : 0,
-    p50: 分位數(樣本, 0.5),
-    p95: 分位數(樣本, 0.95),
-    p99: 分位數(樣本, 0.99),
-    最大: 樣本.reduce((甲, 乙) => (乙 > 甲 ? 乙 : 甲), 0),
-    超30: 樣本.filter(值 => 值 > 30).length,
-    超100: 樣本.filter(值 => 值 > 100).length,
-    分段: 延遲段名
-      .map((名稱, 段) => {
-        const 列 = 分段樣本[段] ?? []
-        return {
-          名稱,
-          鍵數: 列.length,
-          均: 列.length ? 列.reduce((甲, 乙) => 甲 + 乙, 0) / 列.length : 0,
-          p95: 分位數(列, 0.95),
-        }
-      })
-      .filter(項 => 項.鍵數 > 0),
-    已中止,
-  }
 }

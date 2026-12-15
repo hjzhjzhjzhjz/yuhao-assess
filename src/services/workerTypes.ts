@@ -3,7 +3,7 @@
 import type { 編碼預覽項 } from '@/atoms/codeTable'
 import type { 解析統計 } from '@/services/codeTableService'
 import type { 分析計算結果, 重算進度 } from '@/services/inPlaceRecomputeService'
-import type { 句準結果, 逐鍵延遲結果 } from '@/services/sentenceEngine'
+import type { 句準結果 } from '@/services/sentenceEngine'
 import type { 處理後的碼表結果介面 } from '@/types'
 import type { 選重鍵表型别 } from '@/types/scheme'
 
@@ -45,7 +45,6 @@ export interface 整句請求 {
   領域?: string[]
   當量表?: Record<string, number>
   保留逐句: boolean
-  測按鍵延遲: boolean
 }
 
 export interface 中止請求 {
@@ -79,7 +78,6 @@ export type Worker回應 = 進度消息 | 完成消息 | 錯誤消息
 
 export interface 整句回傳 {
   句準: 句準結果
-  逐鍵延遲: 逐鍵延遲結果 | null
   /** 4-gram delta 表是否成功載入，供 manifest 記録口徑 */
   delta表命中: boolean
 }
