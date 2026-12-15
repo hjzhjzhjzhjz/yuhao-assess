@@ -1,7 +1,7 @@
 import { MenuOutlined } from '@ant-design/icons'
 import { Layout, Spin } from 'antd'
 import { type Atom, useAtomValue, useStore } from 'jotai'
-import { lazy, Suspense, useEffect, useRef, useState } from 'react'
+import { Suspense, useEffect, useRef, useState } from 'react'
 import { Outlet, useLocation } from 'react-router-dom'
 import styled from 'styled-components'
 import { 測評結果原子表 } from '@/atoms/analysisResults'
@@ -12,10 +12,14 @@ import { 預取碼表 } from '@/services/codeTableDownloadService'
 import { 恢復上次碼表 } from '@/services/codeTableRestoreService'
 import { 數據預加載服務類别 } from '@/services/dataPreloadService'
 import { 原地重算所有分析 } from '@/services/inPlaceRecomputeService'
+import { 懶加載頁面 } from '@/utils/lazyWithReload'
 import { AppHeader } from './AppHeader'
+import type { SidebarProps } from './Sidebar'
 
 // 側欄抽屜（Drawer + Menu）首次點開時才下載，不進首屏 JS
-const 懶加載側欄 = lazy(() => import('./Sidebar').then(模塊 => ({ default: 模塊.Sidebar })))
+const 懶加載側欄 = 懶加載頁面<SidebarProps>(() =>
+  import('./Sidebar').then(模塊 => ({ default: 模塊.Sidebar }))
+)
 
 const { Header, Content, Footer } = Layout
 

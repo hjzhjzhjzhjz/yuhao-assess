@@ -7,9 +7,10 @@
  * 由 App.tsx 重定向到這裏。
  */
 import { Card, Spin, Tabs } from 'antd'
-import { lazy, Suspense } from 'react'
+import { Suspense } from 'react'
 import { useSearchParams } from 'react-router-dom'
 import { 字根手感面板 } from '@/components/FingeringDiagnosisPanel'
+import { 懶加載頁面 } from '@/utils/lazyWithReload'
 import DynamicDuplicateAnalysisPage from './DynamicDuplicateAnalysisPage'
 import KeyboardHeatmapPage from './KeyboardHeatmapPage'
 import ShortCodeEfficiencyPage from './ShortCodeEfficiencyPage'
@@ -17,7 +18,7 @@ import SpeedEquivalentPage from './SpeedEquivalentPage'
 import StaticDuplicateAnalysisPage from './StaticDuplicateAnalysisPage'
 
 // 整句測評帶 Worker 與句庫引擎，體積大，切到該 Tab 才下載
-const 整句測評頁 = lazy(() => import('./SentenceEvaluationPage'))
+const 整句測評頁 = 懶加載頁面(() => import('./SentenceEvaluationPage'))
 
 const TAB_KEYS = [
   'static',

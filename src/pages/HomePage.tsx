@@ -7,7 +7,7 @@ import {
 } from '@ant-design/icons'
 import { Modal, message, Spin, Typography } from 'antd'
 import { useAtom, useAtomValue, useSetAtom } from 'jotai'
-import { lazy, Suspense, useState } from 'react'
+import { Suspense, useState } from 'react'
 import styled from 'styled-components'
 import { 碼表原子狀態 } from '@/atoms/codeTable'
 import {
@@ -23,12 +23,13 @@ import { 應用方案數據, 清空所有Atom } from '@/services/atomResetServic
 import { 合併測評結果, 收集測評結果 } from '@/services/exportService'
 import { 創建空白方案, 加載方案, 查找方案鍵名 } from '@/services/schemeService'
 import type { 方案列表項介面, 方案配置介面 } from '@/types/scheme'
+import { 懶加載頁面 } from '@/utils/lazyWithReload'
 import { 等界面繪製 } from '@/utils/wait-for-paint'
 
 // 碼表解析面板與方案配置面板都只在彈窗打開時才需要：動態加載，不進首屏 JS。
 // （碼表解析帶着 Table / Select / Upload / 字根表等一整組重組件）
-const 懶加載碼表解析 = lazy(() => import('@/components/CodeTableParser'))
-const 懶加載配置面板 = lazy(() => import('@/components/SchemeConfigPanel'))
+const 懶加載碼表解析 = 懶加載頁面(() => import('@/components/CodeTableParser'))
+const 懶加載配置面板 = 懶加載頁面(() => import('@/components/SchemeConfigPanel'))
 
 const { Title } = Typography
 
@@ -160,8 +161,8 @@ function HomePage() {
   // 克隆當前方案：原方案快照 + 當前方案改爲克隆名，都帶上測評結果
   const 處理克隆方案 = async (方案: 方案配置介面): Promise<void> => {
     const 現在 = new Date().toISOString()
-    // 內置方案卡片由索引生成、不帶 測評結果；若克隆的正是當前方案，用已載入的
-    // 完整方案結果兜底，否則字根手感這類只存在方案 JSON／當前方案裏的塊會丟。
+    // 内置方案卡片由索引生成、不帶 測評結果；若克隆的正是當前方案，用已載入的
+    // 完整方案結果兜底，否則字根手感這類只存在方案 JSON／當前方案裏的塊會丢。
     const 來源結果 =
       方案.測評結果 ??
       (當前方案 && 當前方案.元數據.標識符 === 方案.元數據.標識符 ? 當前方案.測評結果 : undefined)

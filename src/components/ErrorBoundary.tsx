@@ -1,5 +1,6 @@
 import { Button, Result } from 'antd'
 import { Component, type ErrorInfo, type ReactNode } from 'react'
+import { 刷新頁面資源 } from '@/utils/lazyWithReload'
 
 interface 錯誤邊界属性 {
   children: ReactNode
@@ -42,7 +43,7 @@ export class ErrorBoundary extends Component<錯誤邊界属性, 錯誤邊界状
               : '發生了意外錯誤，請重新載入頁面後重試。'
           }
           extra={
-            <Button type="primary" onClick={() => window.location.reload()}>
+            <Button type="primary" onClick={() => 刷新頁面資源()}>
               重新載入
             </Button>
           }
