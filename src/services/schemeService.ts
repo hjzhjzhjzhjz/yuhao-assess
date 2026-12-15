@@ -258,29 +258,6 @@ export function 驗證方案(配置: 方案配置介面): void {
 }
 
 /**
- * 導出方案配置爲 JSON 字符串
- */
-export function 導出JSON(配置: 方案配置介面, 格式化 = true): string {
-  return JSON.stringify(配置, null, 格式化 ? 2 : 0)
-}
-
-/**
- * 從 JSON 字符串導入方案配置
- */
-export function 從JSON導入(json文本: string): 方案配置介面 {
-  try {
-    const 配置: 方案配置介面 = JSON.parse(json文本)
-    驗證方案(配置)
-    return 補全方案默認值(配置)
-  } catch (error) {
-    if (error instanceof SyntaxError) {
-      throw new Error('JSON 格式錯誤: ' + error.message, { cause: error })
-    }
-    throw error
-  }
-}
-
-/**
  * 創建空白方案配置模板
  */
 export function 創建空白方案(): 方案配置介面 {
@@ -302,42 +279,4 @@ export function 創建空白方案(): 方案配置介面 {
       出簡不出全: false,
     },
   }
-}
-
-/**
- * 更新方案的時間戳
- */
-export function 更新方案時間戳(配置: 方案配置介面): 方案配置介面 {
-  return {
-    ...配置,
-    元數據: {
-      ...配置.元數據,
-      更新時間: new Date().toISOString(),
-    },
-  }
-}
-
-/**
- * 檢查方案是否有測評結果
- */
-export function 有測評結果(配置: 方案配置介面): boolean {
-  return !!配置.測評結果 && Object.keys(配置.測評結果).length > 0
-}
-
-/**
- * 獲取方案的測評完成度（百分比）
- */
-export function 獲取完成度(配置: 方案配置介面): number {
-  if (!配置.測評結果) return 0
-
-  const 總指標數 = 7 // 總共 7 個測評指標
-  let 已完成數 = 0
-
-  // 動態選重包含在重碼分析中
-  // 碼長分布（暫時保留，未來實現）
-  if (配置.測評結果.速度當量分析) 已完成數++
-  if (配置.測評結果.簡碼效率分析) 已完成數++
-  if (配置.測評結果.鍵位熱力) 已完成數++
-
-  return Math.round((已完成數 / 總指標數) * 100)
 }

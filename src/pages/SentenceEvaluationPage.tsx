@@ -938,8 +938,8 @@ const 整句測評頁: React.FC = () => {
                 副={`p95 ${句準.耗時.p95.toFixed(1)} · p99 ${句準.耗時.p99.toFixed(1)}`}
               />
             </div>
-            {/* 提前上屏與逐鍵分段：原本只在「展開詳細分析」裏，這裏給首屏可見的紧凑版 */}
-            {(句準.提前上屏 || (逐鍵延遲 && 逐鍵延遲.分段.length > 0)) && (
+            {/* 提前上屏與逐鍵延遲：首屏直接給關鍵指標，不再在「展開詳細分析」裏重複一份 */}
+            {(句準.提前上屏 || (逐鍵延遲 && 逐鍵延遲.鍵數 > 0)) && (
               <div
                 style={{
                   display: 手機 ? 'grid' : 'flex',
@@ -955,6 +955,16 @@ const 整句測評頁: React.FC = () => {
               >
                 {句準.提前上屏 && (
                   <>
+                    <數字條
+                      名稱="覆蓋率"
+                      值={`${句準.提前上屏.覆蓋率.toFixed(1)}%`}
+                      副={`上屏 ${句準.提前上屏.上屏字數.toLocaleString()} / ${句準.提前上屏.字總數.toLocaleString()} 字`}
+                    />
+                    <數字條
+                      名稱="上屏準確"
+                      值={`${句準.提前上屏.上屏準確率.toFixed(3)}%`}
+                      副={`錯 ${句準.提前上屏.錯上屏字數.toLocaleString()} 字`}
+                    />
                     <數字條
                       名稱="上屏次數"
                       值={句準.提前上屏.次數均.toFixed(2)}
@@ -986,6 +996,13 @@ const 整句測評頁: React.FC = () => {
                       副={`p50 ${句準.提前上屏.未上屏鍵分位.p50} / p90 ${句準.提前上屏.未上屏鍵分位.p90} / p99 ${句準.提前上屏.未上屏鍵分位.p99} 鍵`}
                     />
                   </>
+                )}
+                {逐鍵延遲 && 逐鍵延遲.鍵數 > 0 && (
+                  <數字條
+                    名稱="延遲·總體"
+                    值={`${逐鍵延遲.均.toFixed(2)} ms`}
+                    副={`p95 ${逐鍵延遲.p95.toFixed(1)} · 超100ms ${逐鍵延遲.超100.toLocaleString()} 鍵`}
+                  />
                 )}
                 {逐鍵延遲?.分段.map(段 => (
                   <數字條
@@ -1289,194 +1306,6 @@ const 整句測評頁: React.FC = () => {
                     </div>
                   </div>
                 )}
-                {句準.提前上屏 && (
-                  <div style={{ marginBottom: 16 }}>
-                    <div
-                      style={{
-                        display: 'flex',
-                        alignItems: 'baseline',
-                        flexWrap: 'wrap',
-                        gap: '4px 10px',
-                        marginBottom: 10,
-                      }}
-                    >
-                      <Text strong style={{ fontSize: 13 }}>
-                        提前上屏
-                      </Text>
-                      <Text type="secondary" style={{ fontSize: 12 }}>
-                        按前 {句準.提前上屏.句數.toLocaleString()} 句統計 · 前綴置信够（≥
-                        99.5%）就當場提交，錯字會一路留到底
-                      </Text>
-                    </div>
-                    <div
-                      style={{
-                        display: 手機 ? 'grid' : 'flex',
-                        gridTemplateColumns: '1fr 1fr',
-                        flexWrap: 'wrap',
-                        gap: 手機 ? 18 : 32,
-                      }}
-                    >
-                      <數字條
-                        名稱="覆蓋率"
-                        值={`${句準.提前上屏.覆蓋率.toFixed(2)}%`}
-                        副={`提前上屏 ${句準.提前上屏.上屏字數.toLocaleString()} / ${句準.提前上屏.字總數.toLocaleString()} 字`}
-                      />
-                      <數字條 名稱="上屏次數" 值={句準.提前上屏.次數均.toFixed(2)} 副="次 / 句" />
-                      <數字條
-                        名稱="殘留碼長"
-                        值={`${句準.提前上屏.殘留均.toFixed(2)} 鍵`}
-                        副="句末留給空格上屏"
-                      />
-                      <數字條
-                        名稱="上屏準確"
-                        值={`${句準.提前上屏.上屏準確率.toFixed(3)}%`}
-                        副={`錯 ${句準.提前上屏.錯上屏字數.toLocaleString()} 字`}
-                      />
-                      <數字條
-                        名稱="錯提前上屏"
-                        值={`${句準.提前上屏.錯提前句數.toLocaleString()} 句`}
-                        副={`${句準.提前上屏.錯提前事件.toLocaleString()} 事件（含級聯）`}
-                      />
-                      <數字條
-                        名稱="正確前綴覆蓋"
-                        值={`${句準.提前上屏.正確前綴覆蓋率.toFixed(2)}%`}
-                        副={`${句準.提前上屏.正確前綴字數.toLocaleString()} 字 · 錯字之後不再計入`}
-                      />
-                      <數字條
-                        名稱="全程未上屏鍵"
-                        值={句準.提前上屏.全程未上屏鍵均.toFixed(2)}
-                        副="鍵 / 每次按鍵 · 存活 input 長度"
-                      />
-                      <數字條
-                        名稱="全程未上屏字"
-                        值={句準.提前上屏.全程未上屏字均.toFixed(2)}
-                        副="字 / 每次按鍵 · 已打完 − 已上屏"
-                      />
-                      <數字條
-                        名稱="句末未上屏字"
-                        值={句準.提前上屏.句末未上屏字均.toFixed(2)}
-                        副={`零提交 ${句準.提前上屏.零提交句數.toLocaleString()} 句`}
-                      />
-                    </div>
-                    <Paragraph
-                      type="secondary"
-                      style={{ marginTop: 10, marginBottom: 10, fontSize: 12 }}
-                    >
-                      按句計錯：任一筆自動提交不再是原句前綴就記一句；同一句裏的級聯錯誤另記事件。
-                      全程未上屏按每次按鍵加權，和句末殘留不是同一個數；分位數是句末未上屏鍵的
-                      P50/P90/P99。
-                    </Paragraph>
-                    <Table
-                      size="small"
-                      rowKey="標籤"
-                      dataSource={句準.提前上屏.未上屏鍵分佈}
-                      pagination={false}
-                      tableLayout="fixed"
-                      style={{ width: 手機 ? '100%' : 460 }}
-                      columns={[
-                        { title: '句末未上屏鍵', dataIndex: '標籤', width: 手機 ? 120 : 170 },
-                        {
-                          title: '句數',
-                          dataIndex: '句數',
-                          width: 手機 ? 90 : 120,
-                          align: 'right',
-                          render: (值: number) => 值.toLocaleString(),
-                        },
-                        {
-                          title: '比例',
-                          dataIndex: '比例',
-                          align: 'right',
-                          render: (值: number) => `${值.toFixed(2)}%`,
-                        },
-                      ]}
-                    />
-                  </div>
-                )}
-                {逐鍵延遲 && 逐鍵延遲.鍵數 > 0 && (
-                  <div style={{ marginBottom: 16 }}>
-                    <div
-                      style={{
-                        display: 'flex',
-                        alignItems: 'baseline',
-                        flexWrap: 'wrap',
-                        gap: '4px 10px',
-                        marginBottom: 10,
-                      }}
-                    >
-                      <Text strong style={{ fontSize: 13 }}>
-                        按鍵延遲
-                      </Text>
-                      <Text type="secondary" style={{ fontSize: 12 }}>
-                        前 {逐鍵延遲.句數} 句 · {逐鍵延遲.鍵數.toLocaleString()}{' '}
-                        鍵，每鍵都從頭解全前綴（非增量解碼，數值偏保守）
-                        {逐鍵延遲.已中止 && '；已中止，只含已測部分'}
-                      </Text>
-                    </div>
-                    <div
-                      style={{
-                        display: 手機 ? 'grid' : 'flex',
-                        gridTemplateColumns: '1fr 1fr',
-                        flexWrap: 'wrap',
-                        gap: 手機 ? 18 : 32,
-                        marginBottom: 12,
-                      }}
-                    >
-                      <數字條
-                        名稱="每鍵均"
-                        值={`${逐鍵延遲.均.toFixed(2)} ms`}
-                        副={`p50 ${逐鍵延遲.p50.toFixed(2)} · p99 ${逐鍵延遲.p99.toFixed(1)}`}
-                      />
-                      <數字條
-                        名稱="p95"
-                        值={`${逐鍵延遲.p95.toFixed(1)} ms`}
-                        副={`最大 ${逐鍵延遲.最大.toFixed(0)} ms`}
-                      />
-                      <數字條
-                        名稱="超 30ms"
-                        值={`${逐鍵延遲.超30.toLocaleString()} 鍵`}
-                        副={`${((逐鍵延遲.超30 / Math.max(逐鍵延遲.鍵數, 1)) * 100).toFixed(2)}%`}
-                      />
-                      <數字條
-                        名稱="超 100ms"
-                        值={`${逐鍵延遲.超100.toLocaleString()} 鍵`}
-                        副={`${((逐鍵延遲.超100 / Math.max(逐鍵延遲.鍵數, 1)) * 100).toFixed(2)}%`}
-                      />
-                    </div>
-                    {逐鍵延遲.分段.length > 0 && (
-                      <Table
-                        size="small"
-                        rowKey="名稱"
-                        dataSource={逐鍵延遲.分段}
-                        pagination={false}
-                        tableLayout="fixed"
-                        style={{ width: 手機 ? '100%' : 460 }}
-                        columns={[
-                          { title: '句内位置', dataIndex: '名稱', width: 手機 ? 96 : 150 },
-                          {
-                            title: '鍵數',
-                            dataIndex: '鍵數',
-                            width: 手機 ? 72 : 100,
-                            align: 'right',
-                            render: (值: number) => 值.toLocaleString(),
-                          },
-                          {
-                            title: '均耗時',
-                            dataIndex: '均',
-                            align: 'right',
-                            render: (值: number) => `${值.toFixed(2)} ms`,
-                          },
-                          {
-                            title: 'p95',
-                            dataIndex: 'p95',
-                            width: 手機 ? 78 : 104,
-                            align: 'right',
-                            render: (值: number) => `${值.toFixed(1)} ms`,
-                          },
-                        ]}
-                      />
-                    )}
-                  </div>
-                )}
                 {!句準.delta表命中 && (
                   <Alert
                     type="warning"
@@ -1583,9 +1412,6 @@ const 整句測評頁: React.FC = () => {
                       <Text type="secondary" style={{ fontSize: 12 }}>
                         碼表 / 模型 SHA-256、語料哈希、seed 與參數固化在 JSON 裏
                       </Text>
-                      <Button size="small" icon={<DownloadOutlined />} onClick={導出清單}>
-                        導出 manifest.json
-                      </Button>
                     </div>
                     <Paragraph
                       type="secondary"

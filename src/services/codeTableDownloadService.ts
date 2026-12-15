@@ -144,30 +144,6 @@ export async function 讀取碼表下載緩存(url: string): Promise<下載緩�
   return 緩存有效(記録) ? 記録 : null
 }
 
-/** 清掉某個链接的缓存（或全部） */
-export async function 清除碼表下載緩存(url?: string): Promise<void> {
-  const 庫 = await 打開庫()
-  if (!庫) return
-  return new Promise(解決 => {
-    try {
-      const 交易 = 庫.transaction(倉名, 'readwrite')
-      if (url) 交易.objectStore(倉名).delete(url)
-      else 交易.objectStore(倉名).clear()
-      交易.oncomplete = () => {
-        庫.close()
-        解決()
-      }
-      交易.onerror = () => {
-        庫.close()
-        解決()
-      }
-    } catch {
-      庫.close()
-      解決()
-    }
-  })
-}
-
 /** 同一链接的在途请求，预取与手動抓取共用 */
 const 在途 = new Map<string, Promise<碼表下載結果>>()
 

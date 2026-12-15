@@ -3,6 +3,7 @@ import type { TableColumnsType } from 'antd'
 import { Alert, Button, Input, Modal, message, Space, Spin, Table } from 'antd'
 import { useAtom } from 'jotai'
 import React, { useEffect, useRef, useState } from 'react'
+import { 計算狀態區 } from '@/components/計算狀態區'
 import { 字頻表緩存原子狀態 } from '../atoms/charFrequency'
 import { 碼表原子狀態 } from '../atoms/codeTable'
 import { 當前方案原子狀態 } from '../atoms/scheme'
@@ -687,18 +688,14 @@ const SpeedEquivalentPage: React.FC = () => {
           </Button>
         </Space>
 
-        {/* 錯誤提示 */}
-        {錯誤信息 && (
-          <Alert title={錯誤信息} type="error" closable onClose={() => 設置錯誤信息(null)} />
-        )}
-
-        {/* 加載中 */}
-        {計算中 && (
-          <div style={{ textAlign: 'center', padding: '48px 0' }}>
-            <Spin size="large" />
-            <p style={{ marginTop: 16 }}>正在計算速度當量...</p>
-          </div>
-        )}
+        <計算狀態區
+          錯誤信息={錯誤信息}
+          清除錯誤={() => 設置錯誤信息(null)}
+          計算中={計算中}
+          計算中文字="正在計算速度當量..."
+          無數據提示="請點擊「重新計算」來查看分析結果"
+          區塊樣式={{ marginTop: 16 }}
+        />
 
         {/* 指標口徑 */}
         {!計算中 && 分析結果 && (
@@ -713,16 +710,6 @@ const SpeedEquivalentPage: React.FC = () => {
 
         {/* 數據表格 */}
         {!計算中 && 分析結果 && 渲染表格()}
-
-        {/* 無數據提示 */}
-        {!計算中 && !分析結果 && !錯誤信息 && (
-          <Alert
-            title="請點擊「重新計算」來查看分析結果"
-            type="info"
-            showIcon
-            style={{ marginTop: 16 }}
-          />
-        )}
       </Space>
 
       {/* 當量分佈 Modal */}

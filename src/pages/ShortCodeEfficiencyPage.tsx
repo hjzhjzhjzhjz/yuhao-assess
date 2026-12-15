@@ -4,6 +4,7 @@ import { Alert, Button, Input, Modal, message, Space, Spin, Table } from 'antd'
 import { useAtom } from 'jotai'
 import React, { useEffect, useMemo, useState } from 'react'
 import styled from 'styled-components'
+import { 計算狀態區 } from '@/components/計算狀態區'
 import { 字頻表緩存原子狀態 } from '../atoms/charFrequency'
 import { 碼表原子狀態 } from '../atoms/codeTable'
 import { 當前方案原子狀態 } from '../atoms/scheme'
@@ -140,6 +141,44 @@ interface 表格行數據 {
   古籍繁體字頻字符: string[]
   繁簡聯合字頻字符: string[]
 }
+
+// 五份字頻的列配置：表頭、碼長鍵、字符鍵、詳情都用同一份，避免五處手寫
+const 字頻欄位列表 = [
+  {
+    短名: '知乎',
+    標題: '知乎簡體字頻',
+    碼長鍵: '知乎簡體字頻加權碼長',
+    字符鍵: '知乎簡體字頻字符',
+  },
+  {
+    短名: '北語',
+    標題: '北語簡體字頻',
+    碼長鍵: '北語簡體字頻加權碼長',
+    字符鍵: '北語簡體字頻字符',
+  },
+  {
+    短名: '臺標',
+    標題: '臺標繁體字頻',
+    碼長鍵: '臺標繁體字頻加權碼長',
+    字符鍵: '臺標繁體字頻字符',
+  },
+  {
+    短名: '古籍',
+    標題: '古籍繁體字頻',
+    碼長鍵: '古籍繁體字頻加權碼長',
+    字符鍵: '古籍繁體字頻字符',
+  },
+  {
+    短名: '繁簡',
+    標題: '繁簡聯合字頻',
+    碼長鍵: '繁簡聯合字頻加權碼長',
+    字符鍵: '繁簡聯合字頻字符',
+  },
+] as const
+
+type 字頻短名 = (typeof 字頻欄位列表)[number]['短名']
+type 字頻碼長鍵 = (typeof 字頻欄位列表)[number]['碼長鍵']
+const 取欄位 = (短名: string) => 字頻欄位列表.find(欄位 => 欄位.短名 === 短名)
 
 // ===================
 // 輔助函數
@@ -452,17 +491,7 @@ const ShortCodeEfficiencyPage: React.FC = () => {
    * @param 列名 - 要檢查的列名
    * @returns true 表示應該隱藏，false 表示應該顯示
    */
-  const 應隱藏單元格 = (
-    行索引: number,
-    列名: keyof Pick<
-      表格行數據,
-      | '知乎簡體字頻加權碼長'
-      | '北語簡體字頻加權碼長'
-      | '臺標繁體字頻加權碼長'
-      | '古籍繁體字頻加權碼長'
-      | '繁簡聯合字頻加權碼長'
-    >
-  ): boolean => {
+  const 應隱藏單元格 = (行索引: number, 列名: 字頻碼長鍵): boolean => {
     if (行索引 === 0) return false
 
     const 當前行 = 表格數據[行索引]!
@@ -488,41 +517,22 @@ const ShortCodeEfficiencyPage: React.FC = () => {
    */
   const 獲取前一個N的字符 = (前N: number, 字頻類型: string): string[] => {
     const 前一行 = 表格數據.find(r => r.最有效率的簡碼個數 === 前N)
-    if (!前一行) return []
-
-    switch (字頻類型) {
-      case '知乎':
-        return 前一行.知乎簡體字頻字符
-      case '北語':
-        return 前一行.北語簡體字頻字符
-      case '臺標':
-        return 前一行.臺標繁體字頻字符
-      case '古籍':
-        return 前一行.古籍繁體字頻字符
-      case '繁簡':
-        return 前一行.繁簡聯合字頻字符
-      default:
-        return []
-    }
+    const 欄位 = 取欄位(字頻類型)
+    if (!前一行 || !欄位) return []
+    return 前一行[欄位.字符鍵]
   }
 
   /**
    * 顯示詳情模態框
    */
-  const 顯示詳情模態框 = (字符: string[], 當前N: number, 字頻類型: string) => {
-    const 字頻名稱: Record<string, string> = {
-      知乎: '知乎簡體字頻',
-      北語: '北語簡體字頻',
-      臺標: '臺標繁體字頻',
-      古籍: '古籍繁體字頻',
-      繁簡: '繁簡聯合字頻',
-    }
+  const 顯示詳情模態框 = (字符: string[], 當前N: number, 字頻類型: 字頻短名) => {
+    const 字頻名稱 = 取欄位(字頻類型)?.標題 ?? 字頻類型
 
     let 顯示字符: string[]
     const 前N = 獲取前一個N值(當前N)
 
     if (字符.length === 0) {
-      設置詳情標題(`${字頻名稱[字頻類型]} · 無簡碼字`)
+      設置詳情標題(`${字頻名稱} · 無簡碼字`)
       設置詳情字符列表([])
       設置詳情字頻類型(字頻類型)
       設置顯示詳情(true)
@@ -535,14 +545,14 @@ const ShortCodeEfficiencyPage: React.FC = () => {
 
       const 排名開始 = 前N + 1
       const 排名結束 = 當前N
-      設置詳情標題(`${字頻名稱[字頻類型]} · 效率排名 ${排名開始} 到 ${排名結束} 的簡碼字`)
+      設置詳情標題(`${字頻名稱} · 效率排名 ${排名開始} 到 ${排名結束} 的簡碼字`)
     } else {
       顯示字符 = 字符
       const 排名結束 = 當前N
       if (排名結束 === 0) {
-        設置詳情標題(`${字頻名稱[字頻類型]} · 無簡碼字`)
+        設置詳情標題(`${字頻名稱} · 無簡碼字`)
       } else {
-        設置詳情標題(`${字頻名稱[字頻類型]} · 簡碼效率排名 1 到 ${排名結束} 的簡碼字`)
+        設置詳情標題(`${字頻名稱} · 簡碼效率排名 1 到 ${排名結束} 的簡碼字`)
       }
     }
 
@@ -575,30 +585,11 @@ const ShortCodeEfficiencyPage: React.FC = () => {
    * 獲取加權節約碼長
    */
   const 獲取加權節約碼長 = (字符: string, 字頻類型: string): string => {
-    if (!字頻表緩存) return '-0.0000'
+    const 欄位 = 取欄位(字頻類型)
+    if (!字頻表緩存 || !欄位) return '-0.0000'
 
-    let 歸一化字頻: number
-
-    switch (字頻類型) {
-      case '知乎':
-        歸一化字頻 = (字頻表緩存.get('知乎簡體字頻') || {})[字符] || 0
-        break
-      case '北語':
-        歸一化字頻 = (字頻表緩存.get('北語簡體字頻') || {})[字符] || 0
-        break
-      case '臺標':
-        歸一化字頻 = (字頻表緩存.get('臺標繁體字頻') || {})[字符] || 0
-        break
-      case '古籍':
-        歸一化字頻 = (字頻表緩存.get('古籍繁體字頻') || {})[字符] || 0
-        break
-      case '繁簡':
-        歸一化字頻 = (字頻表緩存.get('繁簡聯合字頻') || {})[字符] || 0
-        break
-      default:
-        return '-0.0000'
-    }
-
+    const 歸一化字頻 =
+      (字頻表緩存.get(欄位.標題 as Parameters<typeof 字頻表緩存.get>[0]) || {})[字符] || 0
     const 簡碼 = 獲取簡碼(字符)
     const 全碼 = 獲取全碼(字符)
 
@@ -717,18 +708,12 @@ const ShortCodeEfficiencyPage: React.FC = () => {
           </Button>
         </Space>
 
-        {/* 錯誤提示 */}
-        {錯誤信息 && (
-          <Alert title={錯誤信息} type="error" closable onClose={() => 設置錯誤信息(null)} />
-        )}
-
-        {/* 加載中 */}
-        {計算中 && (
-          <div style={{ textAlign: 'center', padding: '48px 0' }}>
-            <Spin size="large" />
-            <p style={{ marginTop: 16 }}>正在計算簡碼效率...</p>
-          </div>
-        )}
+        <計算狀態區
+          錯誤信息={錯誤信息}
+          清除錯誤={() => 設置錯誤信息(null)}
+          計算中={計算中}
+          計算中文字="正在計算簡碼效率..."
+        />
 
         {/* 數據表格 */}
         {!計算中 && 表格數據.length > 0 && (
@@ -738,11 +723,9 @@ const ShortCodeEfficiencyPage: React.FC = () => {
                 <thead>
                   <tr>
                     <th>簡碼數量</th>
-                    <th>知乎簡體字頻</th>
-                    <th>北語簡體字頻</th>
-                    <th>臺標繁體字頻</th>
-                    <th>古籍繁體字頻</th>
-                    <th>繁簡聯合字頻</th>
+                    {字頻欄位列表.map(欄位 => (
+                      <th key={欄位.短名}>{欄位.標題}</th>
+                    ))}
                   </tr>
                 </thead>
                 <tbody>
@@ -750,75 +733,22 @@ const ShortCodeEfficiencyPage: React.FC = () => {
                     <tr key={行.最有效率的簡碼個數}>
                       <NValueCell>{行.最有效率的簡碼個數}</NValueCell>
 
-                      {應隱藏單元格(索引, '知乎簡體字頻加權碼長') ? (
-                        <HiddenCell />
-                      ) : (
-                        <MetricValueCell
-                          $clickable
-                          $colorClass={獲取顔色類别(行.知乎簡體字頻加權碼長)}
-                          onClick={() =>
-                            顯示詳情模態框(行.知乎簡體字頻字符, 行.最有效率的簡碼個數, '知乎')
-                          }
-                        >
-                          {行.知乎簡體字頻加權碼長.toFixed(3)}
-                        </MetricValueCell>
-                      )}
-
-                      {應隱藏單元格(索引, '北語簡體字頻加權碼長') ? (
-                        <HiddenCell />
-                      ) : (
-                        <MetricValueCell
-                          $clickable
-                          $colorClass={獲取顔色類别(行.北語簡體字頻加權碼長)}
-                          onClick={() =>
-                            顯示詳情模態框(行.北語簡體字頻字符, 行.最有效率的簡碼個數, '北語')
-                          }
-                        >
-                          {行.北語簡體字頻加權碼長.toFixed(3)}
-                        </MetricValueCell>
-                      )}
-
-                      {應隱藏單元格(索引, '臺標繁體字頻加權碼長') ? (
-                        <HiddenCell />
-                      ) : (
-                        <MetricValueCell
-                          $clickable
-                          $colorClass={獲取顔色類别(行.臺標繁體字頻加權碼長)}
-                          onClick={() =>
-                            顯示詳情模態框(行.臺標繁體字頻字符, 行.最有效率的簡碼個數, '臺標')
-                          }
-                        >
-                          {行.臺標繁體字頻加權碼長.toFixed(3)}
-                        </MetricValueCell>
-                      )}
-
-                      {應隱藏單元格(索引, '古籍繁體字頻加權碼長') ? (
-                        <HiddenCell />
-                      ) : (
-                        <MetricValueCell
-                          $clickable
-                          $colorClass={獲取顔色類别(行.古籍繁體字頻加權碼長)}
-                          onClick={() =>
-                            顯示詳情模態框(行.古籍繁體字頻字符, 行.最有效率的簡碼個數, '古籍')
-                          }
-                        >
-                          {行.古籍繁體字頻加權碼長.toFixed(3)}
-                        </MetricValueCell>
-                      )}
-
-                      {應隱藏單元格(索引, '繁簡聯合字頻加權碼長') ? (
-                        <HiddenCell />
-                      ) : (
-                        <MetricValueCell
-                          $clickable
-                          $colorClass={獲取顔色類别(行.繁簡聯合字頻加權碼長)}
-                          onClick={() =>
-                            顯示詳情模態框(行.繁簡聯合字頻字符, 行.最有效率的簡碼個數, '繁簡')
-                          }
-                        >
-                          {行.繁簡聯合字頻加權碼長.toFixed(3)}
-                        </MetricValueCell>
-                      )}
+                      {字頻欄位列表.map(欄位 => {
+                        const 碼長 = 行[欄位.碼長鍵]
+                        const 字符 = 行[欄位.字符鍵]
+                        return 應隱藏單元格(索引, 欄位.碼長鍵) ? (
+                          <HiddenCell key={欄位.短名} />
+                        ) : (
+                          <MetricValueCell
+                            key={欄位.短名}
+                            $clickable
+                            $colorClass={獲取顔色類别(碼長)}
+                            onClick={() => 顯示詳情模態框(字符, 行.最有效率的簡碼個數, 欄位.短名)}
+                          >
+                            {碼長.toFixed(3)}
+                          </MetricValueCell>
+                        )
+                      })}
                     </tr>
                   ))}
                 </tbody>

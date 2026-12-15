@@ -25,6 +25,7 @@ import { 碼表原子狀態 } from '@/atoms/codeTable'
 import type { 手感診斷結果介面 } from '@/atoms/fingeringDiagnosis'
 import { 手感診斷分析原子狀態 } from '@/atoms/fingeringDiagnosis'
 import { 當前方案原子狀態 } from '@/atoms/scheme'
+import { 計算狀態區 } from '@/components/計算狀態區'
 import { 字頻表服務類别 } from '@/services/charFrequencyService'
 import type { 差手感類别, 手感鍵對明細 } from '@/services/fingeringDiagnosisService'
 import {
@@ -233,23 +234,15 @@ export const 字根手感面板: React.FC = () => {
         </Text>
       </Space>
 
-      {錯誤信息 && (
-        <Alert
-          title={錯誤信息}
-          type="error"
-          showIcon
-          closable
-          style={{ marginTop: 12 }}
-          onClose={() => 設置錯誤信息(null)}
-        />
-      )}
-
-      {計算中 && (
-        <div style={{ textAlign: 'center', padding: '32px 0' }}>
-          <Spin />
-          <p style={{ marginTop: 12 }}>正在診斷字根手感…</p>
-        </div>
-      )}
+      <計算狀態區
+        錯誤信息={錯誤信息}
+        清除錯誤={() => 設置錯誤信息(null)}
+        計算中={計算中}
+        計算中文字="正在診斷字根手感…"
+        無數據提示="碼表就緒後會自動診斷一次"
+        緊湊
+        區塊樣式={{ marginTop: 12 }}
+      />
 
       {!計算中 && 當前分項 && (
         <div style={{ marginTop: 12 }}>
@@ -303,10 +296,6 @@ export const 字根手感面板: React.FC = () => {
             />
           </div>
         </div>
-      )}
-
-      {!計算中 && !當前分項 && !錯誤信息 && (
-        <Alert title="碼表就緒後會自動診斷一次" type="info" showIcon style={{ marginTop: 12 }} />
       )}
 
       <Collapse

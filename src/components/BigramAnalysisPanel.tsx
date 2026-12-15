@@ -25,6 +25,7 @@ import { 連擊分析原子狀態 } from '@/atoms/bigramAnalysis'
 import type { 字頻表類型 } from '@/atoms/charFrequency'
 import { 字頻表緩存原子狀態, 當前字頻表類型原子狀態 } from '@/atoms/charFrequency'
 import { 碼表原子狀態 } from '@/atoms/codeTable'
+import { 計算狀態區 } from '@/components/計算狀態區'
 import type { 連擊字例介面, 連擊指標介面, 鍵對統計介面 } from '@/services/bigramAnalysisService'
 import { 計算連擊分析 } from '@/services/bigramAnalysisService'
 import type { 處理後的碼表結果介面 } from '@/types'
@@ -329,23 +330,15 @@ export const 連擊分析面板: React.FC = () => {
         </Text>
       </Space>
 
-      {錯誤信息 && (
-        <Alert
-          title={錯誤信息}
-          type="error"
-          showIcon
-          closable
-          style={{ marginTop: 12 }}
-          onClose={() => 設置錯誤信息(null)}
-        />
-      )}
-
-      {計算中 && (
-        <div style={{ textAlign: 'center', padding: '32px 0' }}>
-          <Spin />
-          <p style={{ marginTop: 12 }}>正在統計鍵對…</p>
-        </div>
-      )}
+      <計算狀態區
+        錯誤信息={錯誤信息}
+        清除錯誤={() => 設置錯誤信息(null)}
+        計算中={計算中}
+        計算中文字="正在統計鍵對…"
+        無數據提示="碼表與字頻就緒後會自動統計一次"
+        緊湊
+        區塊樣式={{ marginTop: 12 }}
+      />
 
       {!計算中 && 分析結果 && 當前指標 && (
         <div style={{ marginTop: 12 }}>
@@ -419,15 +412,6 @@ export const 連擊分析面板: React.FC = () => {
             </Col>
           </Row>
         </div>
-      )}
-
-      {!計算中 && !分析結果 && !錯誤信息 && (
-        <Alert
-          title="碼表與字頻就緒後會自動統計一次"
-          type="info"
-          showIcon
-          style={{ marginTop: 12 }}
-        />
       )}
 
       <Collapse

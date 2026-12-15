@@ -1,24 +1,12 @@
 import { MenuOutlined } from '@ant-design/icons'
 import { Layout, Spin } from 'antd'
-import { useAtomValue, useStore } from 'jotai'
-import {
-  lazy,
-  type MouseEvent,
-  type PointerEvent,
-  Suspense,
-  useEffect,
-  useRef,
-  useState,
-} from 'react'
+import { type Atom, useAtomValue, useStore } from 'jotai'
+import { lazy, Suspense, useEffect, useRef, useState } from 'react'
 import { Outlet, useLocation } from 'react-router-dom'
 import styled from 'styled-components'
+import { 測評結果原子表 } from '@/atoms/analysisResults'
 import { 碼表原子狀態 } from '@/atoms/codeTable'
-import { 動態選重分析原子狀態 } from '@/atoms/dynamicDuplicate'
-import { 鍵位熱力分析原子狀態 } from '@/atoms/keyboardHeatmap'
 import { 當前方案原子狀態, 頂欄方案載入名原子狀態 } from '@/atoms/scheme'
-import { 簡碼效率分析原子狀態 } from '@/atoms/shortCodeEfficiency'
-import { 速度當量分析原子狀態 } from '@/atoms/speedEquivalent'
-import { 靜態重碼分析原子狀態 } from '@/atoms/staticDuplicate'
 import { useLocalSchemeSyncMetrics } from '@/hooks/useLocalSchemeSyncMetrics'
 import { 預取碼表 } from '@/services/codeTableDownloadService'
 import { 恢復上次碼表 } from '@/services/codeTableRestoreService'
@@ -128,15 +116,6 @@ const StyledFooter = styled(Footer)`
   color: #4c5d5a;
 `
 
-/* 「點空白出導航」没有任何可视入口，用一行小字把入口说出来 */
-const FooterHint = styled.span`
-  display: block;
-  margin-top: 2px;
-  font-size: 12px;
-  /* 原 rgba(0,0,0,0.3) 只有約 2.6:1，幾乎看不見 */
-  color: #667370;
-`
-
 const MainColumn = styled(Layout)`
   position: relative;
 `
@@ -165,77 +144,6 @@ const SchemeLoadingContent = styled.div`
   gap: 16px;
   color: rgba(0, 0, 0, 0.65);
 `
-
-/* 點擊「空白處」時視爲喚出導航。這裏列出所有不應觸發導航的東西：
-   ① 可交互控件（按鈕、連結、表單、表格、ant 組件等）
-   ② 文字與數字（標題、段落、統計值、進度）——點文字是想讀或選中，不是想找導航
-   ③ 圖標與圖片（svg / img / canvas）
-   命中任一個就跳過。卡片本身不排——卡片内部的留白也算空白，
-   攔它的衹是卡頭標題這類「自帶文字」的元素，見 元素自帶文字()。 */
-const 不觸發導航選擇器 = [
-  // 語義化控件
-  'a',
-  'button',
-  'input',
-  'textarea',
-  'select',
-  'label',
-  'summary',
-  'svg',
-  'img',
-  'canvas',
-  'iframe',
-  '[role="button"]',
-  '[role="menuitem"]',
-  '[role="tab"]',
-  '[role="checkbox"]',
-  '[role="radio"]',
-  '[role="switch"]',
-  '[role="link"]',
-  '[role="slider"]',
-  // 表格
-  'table',
-  'th',
-  'td',
-  'tr',
-  // ant 組件
-  '.ant-btn',
-  '.ant-select',
-  '.ant-input',
-  '.ant-table',
-  '.ant-segmented',
-  '.ant-upload',
-  '.ant-alert',
-  '.ant-tag',
-  '.ant-checkbox-wrapper',
-  '.ant-radio-wrapper',
-  '.ant-switch',
-  '.ant-slider',
-  '.ant-menu',
-  '.ant-modal',
-  '.ant-drawer',
-  '.ant-popover',
-  '.ant-tooltip',
-  '.ant-dropdown',
-  '.ant-statistic',
-  '.ant-progress',
-  '.ant-spin',
-  '.ant-empty',
-  // 文字塊
-  'p',
-  'h1',
-  'h2',
-  'h3',
-  'h4',
-  'h5',
-  'h6',
-  'li',
-  'dt',
-  'dd',
-  'pre',
-  'code',
-  '.ant-typography',
-].join(',')
 
 function MainLayout() {
   useLocalSchemeSyncMetrics()
@@ -301,12 +209,9 @@ function MainLayout() {
     if (!碼表 || 已調度補算.current === 碼表) return
     const 定時器 = window.setTimeout(() => {
       if (已調度補算.current === 碼表) return
-      const 結果完備 =
-        store.get(靜態重碼分析原子狀態) !== null ||
-        store.get(動態選重分析原子狀態) !== null ||
-        store.get(速度當量分析原子狀態) !== null ||
-        store.get(簡碼效率分析原子狀態) !== null ||
-        store.get(鍵位熱力分析原子狀態) !== null
+      const 結果完備 = Object.values(測評結果原子表).some(
+        原子 => store.get(原子 as Atom<unknown>) !== null
+      )
       if (結果完備) return
       已調度補算.current = 碼表
       void 原地重算所有分析(store)
@@ -317,29 +222,6 @@ function MainLayout() {
   const 打開導航 = () => {
     設置側欄已掛載(true)
     設置導航打開(true)
-  }
-
-  /* 按下位置：用来区分「点一下」和「拖着选字/滚页面」。
-     触屏上滑完页面指尖轻微抖动也会派发 click，不拦住就会莫名其妙弹导航。 */
-  const 按下位置 = useRef<{ x: number; y: number } | null>(null)
-
-  const 記録按下 = (event: PointerEvent<HTMLElement>) => {
-    按下位置.current = { x: event.clientX, y: event.clientY }
-  }
-
-  /* 點空白處彈出導航。掛在内容區與頁腳上（不是内層 ContentInner），
-     這樣大屏兩側的邊距、頁面偏短時下方的空白也能觸發。
-     控件、文字、圖標上不觸發；正在選字、或按下到鬆手位移超過 8px 也不觸發。 */
-  const 處理空白點擊 = (event: MouseEvent<HTMLElement>) => {
-    const 起點 = 按下位置.current
-    按下位置.current = null
-    if (起點 && Math.hypot(event.clientX - 起點.x, event.clientY - 起點.y) > 8) return
-    if (窗口有選中文字()) return
-    const 目標 = event.target as HTMLElement
-    if (目標.closest(不觸發導航選擇器)) return
-    // 卡片本身不排進選擇器，攔住的是卡頭標題這類直接帶文字的容器
-    if (元素自帶文字(目標)) return
-    打開導航()
   }
 
   return (
@@ -353,7 +235,7 @@ function MainLayout() {
             <AppHeader />
           </HeaderContent>
         </StyledHeader>
-        <StyledContent onClick={處理空白點擊} onPointerDown={記録按下}>
+        <StyledContent>
           <ContentInner $wide={是對比頁}>
             <Suspense
               fallback={
@@ -366,10 +248,7 @@ function MainLayout() {
             </Suspense>
           </ContentInner>
         </StyledContent>
-        <StyledFooter onClick={處理空白點擊} onPointerDown={記録按下}>
-          宇浩漢字輸入法測評系統 © {new Date().getFullYear()}
-          <FooterHint>點擊頁面空白處可打開導航 · Esc 關閉</FooterHint>
-        </StyledFooter>
+        <StyledFooter>宇浩漢字輸入法測評系統 © {new Date().getFullYear()}</StyledFooter>
         {頂欄方案載入名 && (
           <SchemeLoadingMask>
             <SchemeLoadingContent>
@@ -386,19 +265,6 @@ function MainLayout() {
       )}
     </StyledLayout>
   )
-}
-
-/** 使用者正在選中文字時不彈導航，避免干擾複製等操作 */
-function 窗口有選中文字(): boolean {
-  return typeof window !== 'undefined' && (window.getSelection()?.toString().length ?? 0) > 0
-}
-
-/** 元素自己直接帶着文字（標題、説明、數字…）：點它多半是想讀或選中，不當空白 */
-function 元素自帶文字(el: HTMLElement): boolean {
-  for (const 子 of Array.from(el.childNodes)) {
-    if (子.nodeType === Node.TEXT_NODE && (子.textContent ?? '').trim().length > 0) return true
-  }
-  return false
 }
 
 export default MainLayout

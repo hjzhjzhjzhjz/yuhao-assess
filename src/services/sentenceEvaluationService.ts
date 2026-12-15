@@ -531,15 +531,3 @@ export function 計算整句測評(
     語料字數,
   }
 }
-
-/**
- * 解析用户上傳的句子文件：一行一句
- *
- * 兼容全形標點與常見分隔符號；純標點行、過短的行直接丢掉，避免影響統計。
- */
-export function 解析句子文本(文本: string): string[] {
-  return 文本
-    .split(/\r?\n/)
-    .map(行 => 行.trim())
-    .filter(行 => 行.length > 1 && /[\u4e00-\u9fff]/.test(行))
-}

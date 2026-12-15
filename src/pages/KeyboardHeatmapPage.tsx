@@ -9,6 +9,7 @@ import { 碼表原子狀態 } from '@/atoms/codeTable'
 import type { 鍵位熱力分析結果介面 } from '@/atoms/keyboardHeatmap'
 import { 鍵位熱力分析原子狀態 } from '@/atoms/keyboardHeatmap'
 import { 當前方案原子狀態 } from '@/atoms/scheme'
+import { 計算狀態區 } from '@/components/計算狀態區'
 import { type 人體工學指標, 計算人體工學指標 } from '@/services/ergonomicsMetricsService'
 import { 計算按鍵計數 } from '@/services/keyboardHeatmapService'
 import type { 處理後的碼表結果介面 } from '@/types'
@@ -640,15 +641,14 @@ export default function KeyboardHeatmapPage() {
           </Space>
         }
       >
-        {錯誤信息 && (
-          <Alert
-            title={錯誤信息}
-            type="error"
-            closable
-            onClose={() => 設置錯誤信息(null)}
-            style={{ marginBottom: 16 }}
-          />
-        )}
+        <計算狀態區
+          錯誤信息={錯誤信息}
+          清除錯誤={() => 設置錯誤信息(null)}
+          計算中={計算中}
+          計算中文字="正在計算鍵位熱力..."
+          無數據提示="請點擊「重新計算」來查看鍵位熱力分析結果"
+          區塊樣式={{ marginBottom: 16 }}
+        />
 
         {人體工學 && !計算中 && (
           <div
@@ -686,22 +686,6 @@ export default function KeyboardHeatmapPage() {
               。
             </div>
           </div>
-        )}
-
-        {計算中 && (
-          <div style={{ textAlign: 'center', padding: '48px 0' }}>
-            <Spin size="large" />
-            <p style={{ marginTop: 16 }}>正在計算鍵位熱力...</p>
-          </div>
-        )}
-
-        {!計算中 && !分析結果 && !錯誤信息 && (
-          <Alert
-            title="請點擊「重新計算」來查看鍵位熱力分析結果"
-            type="info"
-            showIcon
-            style={{ marginBottom: 16 }}
-          />
         )}
 
         {!計算中 && 分析結果 && (
