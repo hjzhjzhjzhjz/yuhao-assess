@@ -55,9 +55,10 @@ export function 加載4gramDelta表(): Promise<四元Delta表 | null> {
         }
         return {
           取值: (文本: string) => {
+            const 字列 = [...文本]
             let 和 = 0
-            for (let i = 0; i + 4 <= 文本.length; i++) {
-              const 值 = 表.get(文本.slice(i, i + 4))
+            for (let i = 0; i + 4 <= 字列.length; i++) {
+              const 值 = 表.get(字列.slice(i, i + 4).join(''))
               if (值 === undefined) continue
               和 += 值
             }
@@ -84,9 +85,10 @@ export function 建立4gramDelta表(條目: Iterable<[string, number]>): 四元D
   const 表 = new Map(條目)
   return {
     取值: (文本: string) => {
+      const 字列 = [...文本]
       let 和 = 0
-      for (let i = 0; i + 4 <= 文本.length; i++) {
-        const 值 = 表.get(文本.slice(i, i + 4))
+      for (let i = 0; i + 4 <= 字列.length; i++) {
+        const 值 = 表.get(字列.slice(i, i + 4).join(''))
         if (值 === undefined) continue
         和 += 值
       }

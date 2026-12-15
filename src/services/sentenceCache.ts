@@ -20,7 +20,7 @@ const 庫名 = 'yuhao-assess-sentence-cache'
 const 庫版本 = 1
 const 倉名 = 'results'
 /** 引擎口徑（候選外、提前上屏、選重分佈、手指分佈、delta 重排等）一變就作廢舊緩存 */
-const 算法版本 = 6
+const 算法版本 = 7
 const 最多保留 = 6
 
 export interface 測評緩存參數 {

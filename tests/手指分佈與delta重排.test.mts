@@ -135,7 +135,32 @@ describe('4-gram delta 重排', () => {
     expect(結果.delta重排?.重排後句準率).toBe(100)
     expect(結果.delta重排?.變對句數).toBe(1)
     expect(結果.delta重排?.變錯句數).toBe(0)
-    expect(結果.delta重排?.Delta命中數).toBeGreaterThan(0)
+    expect(結果.delta重排?.Delta命中候選數).toBeGreaterThan(0)
     expect(結果.delta重排?.變動例[0]?.新位次).toBe(1)
+  })
+
+  test('分母與主指標一致：只有一個候選的句子也計入對比', async () => {
+    const 單一與多候選解碼器 = {
+      解碼: (碼: string) =>
+        碼 === 'a;fj'
+          ? [
+              { 文本: '甲乙丙戊', 分段: '', 分數: 11, 置信: 0, 最大名次: 1, 邊數: 1, 邊界: [] },
+              { 文本: '甲乙丙丁', 分段: '', 分數: 10, 置信: 0, 最大名次: 1, 邊數: 1, 邊界: [] },
+            ]
+          : 碼 === 'dd'
+            ? [{ 文本: '戊戊', 分段: '', 分數: 5, 置信: 0, 最大名次: 1, 邊數: 1, 邊界: [] }]
+            : [],
+      解碼含證據: () => ({ 候選: [], 證據: { prefixes: [] } }),
+    } as unknown as 整句解碼器
+
+    const 結果 = await 評估句準率(單一與多候選解碼器, 碼表, ['甲乙丙丁', '戊戊'], {
+      提前上屏上限: 0,
+      delta表: 建立4gramDelta表([['甲乙丙丁', 3]]),
+    })
+    expect(結果.delta重排?.句數).toBe(2)
+    expect(結果.delta重排?.重排前句準率).toBe(50)
+    expect(結果.delta重排?.重排後句準率).toBe(100)
+    expect(結果.delta重排?.變對句數).toBe(1)
+    expect(結果.delta重排?.變錯句數).toBe(0)
   })
 })

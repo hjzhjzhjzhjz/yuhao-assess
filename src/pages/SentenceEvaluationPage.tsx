@@ -1065,13 +1065,14 @@ const 整句測評頁: React.FC = () => {
                   4-gram delta 重排
                 </Text>
                 <Text type="secondary" style={{ fontSize: 12 }}>
-                  Δ = log P4 − log P3，只重排前 {句準.delta重排.候選數} 候選；
-                  與上方主指標分開統計，主指標不含重排
+                  Δ = log P4 − log P3，只重排前 {句準.delta重排.候選數}{' '}
+                  候選；分母與上方主指標相同（全部解碼句），候選數 ≤ 1
+                  的句子位次不變；主指標不含重排
                 </Text>
               </div>
               {句準.delta重排.句數 === 0 && (
                 <Paragraph type="secondary" style={{ fontSize: 12, margin: '0 0 10px' }}>
-                  本輪每句只有一個候選，没有可重排的空間；不是 delta 表載入失敗。
+                  本輪没有可對比的已解碼句。
                 </Paragraph>
               )}
               <div
@@ -1099,9 +1100,9 @@ const 整句測評頁: React.FC = () => {
                   副="句 · 原句位次不舒服地掉出/升入第一"
                 />
                 <數字條
-                  名稱="delta 命中"
-                  值={句準.delta重排.Delta命中數.toLocaleString()}
-                  副={`次 · 四元組缺失記 0`}
+                  名稱="delta 命中候選"
+                  值={句準.delta重排.Delta命中候選數.toLocaleString()}
+                  副="條 · top5 中 Δ ≠ 0 的候選（四元組缺失記 0）"
                 />
               </div>
               {句準.delta重排.變動例.length > 0 && (
@@ -1269,7 +1270,8 @@ const 整句測評頁: React.FC = () => {
               每句選重次數 P50 / P90 / P99：全碼 {簡碼指標.選重分佈.每句分位.p50} /{' '}
               {簡碼指標.選重分佈.每句分位.p90} / {簡碼指標.選重分佈.每句分位.p99} 次；簡碼{' '}
               {結果.簡碼.選重分佈.每句分位.p50} / {結果.簡碼.選重分佈.每句分位.p90} /{' '}
-              {結果.簡碼.選重分佈.每句分位.p99} 次。次數 = 候選位次 − 1，0 即首選免選重。
+              {結果.簡碼.選重分佈.每句分位.p99} 次。次數 = 候選位次 − 1，0 即首選免選重；
+              分位按每句實際合計精確計算（不受下方直方圖 5+ 桶截斷），直方圖只作分佈展示。
             </Paragraph>
             <Text type="secondary" style={{ fontSize: 12 }}>
               按編碼單元（字／詞）
@@ -1578,7 +1580,9 @@ const 整句測評頁: React.FC = () => {
           <Link to="/analysis?tab=efficiency" style={{ color: '#1d756b', margin: '0 4px' }}>
             分析 → 簡碼效率
           </Link>
-          ，對照不同簡碼數量下的加權碼長。
+          ，對照不同簡碼數量下的加權碼長。每字按鍵 = 編碼鍵 + 選重鍵 + 上屏鍵；
+          滿碼首選按自動上屏處理，不計上屏鍵（碼表以 `_`
+          結尾時才計上屏鍵）。「選重率」按需要選重的編碼單元數計（每單元至多 1）。
         </Paragraph>
 
         <Paragraph type="secondary" style={{ marginTop: 12, marginBottom: 0, fontSize: 12 }}>
@@ -1624,7 +1628,7 @@ const 整句測評頁: React.FC = () => {
           type="warning"
           showIcon
           title="尚未載入碼表"
-          description="整句測評需要方案的單字與詞語碼表。請先到「碼表處理」頁上傳碼表或恢復當前方案。"
+          description="整句測評需要方案的單字碼表（方案附帶詞語碼表時按詞編碼，没有則逐字編碼）。請先到「碼表處理」頁上傳碼表或恢復當前方案。"
         />
       )}
 

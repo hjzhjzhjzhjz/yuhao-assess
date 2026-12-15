@@ -224,13 +224,14 @@ function 分位數(樣本: number[], 比例: number): number {
 }
 
 /** 句長分桶：長句一旦退化，整句平均會被短句掩蓋掉 */
-const 句長分桶名 = ['4–9 字', '10–15 字', '16–21 字', '22 字以上'] as const
+const 句長分桶名 = ['1–3 字', '4–9 字', '10–15 字', '16–21 字', '22 字以上'] as const
 
 function 取句長桶(字數: number): number {
-  if (字數 <= 9) return 0
-  if (字數 <= 15) return 1
-  if (字數 <= 21) return 2
-  return 3
+  if (字數 <= 3) return 0
+  if (字數 <= 9) return 1
+  if (字數 <= 15) return 2
+  if (字數 <= 21) return 3
+  return 4
 }
 
 /** Top-k 檔位：平均名次 1.8 可能是「八成第一、少数掉到第 3」，也可能是「一半第一、一半候選外」，兩者要修的地方完全不同 */
@@ -302,7 +303,7 @@ export interface 逐字首選統計 {
   句數: number
   /** 原句逐字都等於該碼首選的句子比例，0–100（對應 AutoRime 的「完全準確率」） */
   句準率: number
-  /** 同上但按字算，0–100（對應 AutoRime 的「綜合準確率」） */
+  /** 同上但按字算，0–100（對應 AutoRime 的「綜合準確率」；分母只計有首選串的句子字數） */
   字準率: number
 }
 
@@ -353,7 +354,7 @@ export interface 逐句明細 {
   碼: string
   /** 首選文本 */
   首選: string
-  /** 原句在候選中的名次（1 起；候選外沿用 6 作加權值，真實狀態看 候選外） */
+  /** 原句在候選中的名次（1 起；候選外記 候選上限 + 1 作加權值，真實狀態看 候選外） */
   名次: number
   /** 是否掉出前 20 候選；與頁面的「候選外」標籤共用同一口徑 */
   候選外: boolean
@@ -375,7 +376,7 @@ export interface 句準結果 {
   字總數: number
   /** 錯字構成：替換 / 删除（漏字）/ 插入（多字），三者之和等於 錯字數 */
   錯誤分解: 錯型分解
-  /** 平均名次；没排進候選的按 6 計 */
+  /** 平均名次；没排進候選的按 候選上限 + 1 計（下界，與 top-k 檔位單調） */
   平均名次: number
   /** 只在排進候選的句子上算的平均名次（候選外不掺進來，避免被硬編碼的 6 拉出一個没有含義的數） */
   候選内平均名次: number
@@ -410,8 +411,6 @@ export interface 句準結果 {
   逐字首選: 逐字首選統計 | null
   /** 碼表拼不出全碼、整句跳過的句數 */
   缺字句: number
-  /** 原句 → 名次（1 起；掉出前 20 候選記 6，用於平均名次加權） */
-  名次表: Map<string, number>
   /** 原句 → 解碼明細；只在傳了 保留逐句 時填充（導出首選結果用） */
   逐句?: Map<string, 逐句明細>
   /** 没排第一的例句（最多 30 條） */
@@ -480,7 +479,6 @@ export async function 評估句準率(
   let 字内對數 = 0
   let 跨字合計 = 0
   let 跨字對數 = 0
-  const 名次表 = new Map<string, number>()
   const 逐句 = 選項.保留逐句 ? new Map<string, 逐句明細>() : undefined
   /* 名次直方：索引 = 名次（候選上限 20，開 64 格遠够）；候選外單獨記 */
   const 名次直方 = new Array<number>(64).fill(0)
@@ -492,6 +490,7 @@ export async function 評估句準率(
   const 詞圖 = 選項.詞圖
   let 首選句計 = 0
   let 首選句準 = 0
+  let 首選字總數 = 0
   let 首選字錯 = 0
   let 鍵數總 = 0
   const 分桶 = 句長分桶名.map(名稱 => ({ 名稱, 句數: 0, 首準: 0, 錯字: 0, 字數: 0 }))
@@ -566,6 +565,7 @@ export async function 評估句準率(
       const 首選串 = 取逐字首選(段, 詞圖)
       if (首選串 !== null) {
         首選句計 += 1
+        首選字總數 += 字數
         if (首選串 === 句) 首選句準 += 1
         首選字錯 += 編輯距離(首選串, 句)
       }
@@ -715,8 +715,9 @@ export async function 評估句準率(
     /* 没排進候選（前 20）的仍記 6：只用於平均名次加權；
        是不是候選外必須單獨存布爾值，否則名次 6 與「第 6 名」在報表上無法區分。 */
     const 候選外 = 位 < 0
-    const 名次 = 候選外 ? 6 : 位 + 1
-    if (delta表 && 候選.length > 1) {
+    /* 候選外記 候選上限 + 1 而不是硬編碼 6：既與 top10 檔位單調，也避免和真實第 6 名混淆 */
+    const 名次 = 候選外 ? 候選上限 + 1 : 位 + 1
+    if (delta表) {
       const 前十 = 候選.slice(0, delta重排上限)
       const 打分 = 前十.map((候, 原) => {
         const 增量 = delta表.取值(候.文本)
@@ -725,10 +726,11 @@ export async function 評估句準率(
       })
       const 排序 = [...打分].sort((甲, 乙) => 乙.分 - 甲.分 || 甲.原 - 乙.原)
       let 新位次 = 名次
-      if (!候選外 && 位 < 前十.length) {
+      if (前十.length > 1 && !候選外 && 位 < 前十.length) {
         const 新位 = 排序.findIndex(項 => 項.原 === 位)
         新位次 = 新位 >= 0 ? 新位 + 1 : 名次
       }
+      /* 分母與主指標一致：只有一個候選或候選外的句子位次不變，也計入對比 */
       delta句 += 1
       if (位 === 0) delta前準 += 1
       if (新位次 === 1) delta後準 += 1
@@ -739,7 +741,6 @@ export async function 評估句準率(
       }
     }
     名次和 += 名次
-    名次表.set(句, 名次)
     if (候選外) {
       候選外句數 += 1
     } else {
@@ -841,7 +842,6 @@ export async function 評估句準率(
     分領域,
     宏平均,
     缺字句,
-    名次表,
     逐句,
     錯例,
     提前上屏:
@@ -891,7 +891,7 @@ export async function 評估句準率(
         ? {
             句數: 首選句計,
             句準率: (首選句準 / 首選句計) * 100,
-            字準率: 目標字總數 > 0 ? Math.max(0, 1 - 首選字錯 / 目標字總數) * 100 : 0,
+            字準率: 首選字總數 > 0 ? Math.max(0, 1 - 首選字錯 / 首選字總數) * 100 : 0,
           }
         : null,
     delta表命中: delta表 !== null,
@@ -903,7 +903,7 @@ export async function 評估句準率(
             重排後句準率: delta句 > 0 ? (delta後準 / delta句) * 100 : 0,
             變對句數: delta變對,
             變錯句數: delta變錯,
-            Delta命中數: delta命中,
+            Delta命中候選數: delta命中,
             候選數: delta重排上限,
             變動例: delta變動例,
           }
@@ -914,13 +914,14 @@ export async function 評估句準率(
 
 /** 4-gram delta 只重排 top5，同一輪同時統計重排前/後，不另跑一次解碼 */
 export interface Delta重排統計 {
+  /** 參與對比的解碼句數；分母與主句準率相同（候選數 ≤ 1 的句子位次不變） */
   句數: number
   重排前句準率: number
   重排後句準率: number
   變對句數: number
   變錯句數: number
-  /** top5 候選裏命中 delta 表的四元組次數（非零 delta 計） */
-  Delta命中數: number
+  /** top5 候選裏 Δ ≠ 0 的候選條數（不是四元組命中次數） */
+  Delta命中候選數: number
   候選數: number
   變動例: { 句子: string; 原位次: number; 新位次: number }[]
 }

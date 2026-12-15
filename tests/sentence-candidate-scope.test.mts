@@ -1,8 +1,8 @@
 /**
  * 「候選外」口徑統一測試
  *
- * 排名 6 既可能是「真實第 6 名」，也可能是「掉出前 20 後用 6 加權」。
- * 頁面以前只看名次 ≥6，會把前者誤標成候選外；現在以引擎的布爾標記爲準。
+ * 頁面以前只看名次 ≥6，會把真實第 6 名誤標成候選外；現在以引擎的布爾標記爲準，
+ * 候選外的名次記 候選上限 + 1，避免與真實第 6 名混淆。
  */
 import { describe, expect, test } from 'bun:test'
 import type { 整句解碼器 } from '../src/services/sentenceEngine'
@@ -48,7 +48,7 @@ describe('候選外口徑', () => {
     const 候選外 = 結果.錯例.find(項 => 項.句子 === '戊己庚辛')
     expect(第六?.名次).toBe(6)
     expect(第六?.候選外).toBe(false)
-    expect(候選外?.名次).toBe(6)
+    expect(候選外?.名次).toBe(候選上限 + 1)
     expect(候選外?.候選外).toBe(true)
   })
 })
