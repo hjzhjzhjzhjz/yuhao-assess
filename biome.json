@@ -6,7 +6,13 @@
     "useIgnoreFile": true
   },
   "files": {
-    "includes": ["**", "!!**/dist", "!!public/data/**", "!!public/schemes/**", "!!public/texts/**"]
+    "includes": [
+      "**",
+      "!!**/dist",
+      "!!public/data/**",
+      "!!public/schemes/**",
+      "!!public/settings/schemes-index.json"
+    ]
   },
   "formatter": {
     "enabled": true,

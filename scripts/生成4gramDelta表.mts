@@ -17,7 +17,9 @@ import { join } from 'node:path'
 import { 整句語言模型 } from '../src/services/sentenceEngine/hfngmf'
 
 const 根 = join(import.meta.dir, '..')
-const 語料路徑 = join(根, 'public/data/sentences-zh-50k.txt')
+// 訓練語料不再入庫（不參與站點運行），生成前需自備：
+// 從 https://zhuyuhao.com/yuhao-assess-data/data/sentences-zh-50k.txt 下載，或用 SENTENCE_CORPUS 指定路徑
+const 語料路徑 = Bun.env.SENTENCE_CORPUS || join(根, 'public/data/sentences-zh-50k.txt')
 const 模型路徑 = join(根, 'public/data/sentence-ngram-small.hng')
 const 產物路徑 = join(根, 'public/data/sentence-4gram-delta.bin')
 

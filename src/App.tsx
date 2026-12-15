@@ -1,9 +1,7 @@
-import { useEffect } from 'react'
 import { Navigate, useRoutes } from 'react-router-dom'
 import MainLayout from './components/layout/MainLayout'
 import { ThemeProvider } from './components/ThemeProvider'
 import HomePage from './pages/HomePage'
-import { 數據預加載服務類别 } from './services/dataPreloadService'
 import { 懶加載頁面 } from './utils/lazyWithReload'
 
 // 分析頁按路由懶加載：首屏只下載框架與首頁，其餘頁面進入時才下載，降低初始 JS 體積
@@ -68,11 +66,7 @@ export type 分析頁面路徑型别 =
 function App() {
   const element = useRoutes(routes)
 
-  // 應用啓動時預加載數據
-  useEffect(() => {
-    數據預加載服務類别.啓動預加載()
-  }, [])
-
+  // 數據預加載改由 MainLayout 按路由觸發：首頁不再預載字頻/字符集/WASM
   return <ThemeProvider>{element}</ThemeProvider>
 }
 

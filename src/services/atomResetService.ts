@@ -10,7 +10,7 @@ import type { 鍵位熱力分析結果介面 } from '@/atoms/keyboardHeatmap'
 import type { 簡碼效率分析結果介面 } from '@/atoms/shortCodeEfficiency'
 import type { 當量詳情數據介面, 速度當量分析結果介面 } from '@/atoms/speedEquivalent'
 import type { 靜態重碼分析結果介面 } from '@/atoms/staticDuplicate'
-import { 校驗導入數據, type 測評結果鍵 } from '@/schemas/importScheme'
+import type { 測評結果鍵 } from '@/schemas/importScheme'
 import type { 碼表型别, 處理後的碼表結果介面 } from '@/types'
 import type { 方案配置介面 } from '@/types/scheme'
 
@@ -71,8 +71,14 @@ export interface 方案應用結果 {
  * @param 導入數據 已解析的方案對象（或任意值；不合法會抛出帶字段路徑的錯誤）
  * @throws {Error} 方案配置骨架校驗失敗時，錯誤訊息含精確字段路徑
  */
-export function 應用方案數據(導入數據: unknown, setters: 方案應用Setters): 方案應用結果 {
-  // 1. 先校驗（含測評結果逐類校驗），失敗直接抛出——不动任何 atom
+export async function 應用方案數據(
+  導入數據: unknown,
+  setters: 方案應用Setters
+): Promise<方案應用結果> {
+  // 1. 先校驗（含測評結果逐類校驗），失敗直接抛出——不动任何 atom。
+  // Zod 校驗層（約 95 KB）只在選中 / 導入方案時才需要，這裏動態加載，
+  // 不讓它拖進首屏 JS。
+  const { 校驗導入數據 } = await import('@/schemas/importScheme')
   const 校驗 = 校驗導入數據(導入數據)
   if (!校驗.成功) {
     throw new Error(`方案格式不正確：${校驗.錯誤}`)

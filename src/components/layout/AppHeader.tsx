@@ -13,11 +13,9 @@ import { 方案列表原子狀態, 當前方案原子狀態 } from '@/atoms/sche
 import { 簡碼效率分析原子狀態 } from '@/atoms/shortCodeEfficiency'
 import { 當量詳情原子狀態, 速度當量分析原子狀態 } from '@/atoms/speedEquivalent'
 import { 靜態重碼分析原子狀態 } from '@/atoms/staticDuplicate'
-import { 解析導入JSON } from '@/schemas/importScheme'
 import { 應用方案數據, type 方案應用Setters } from '@/services/atomResetService'
 import { 導出方案配置JSON } from '@/services/exportService'
-import { 列出可用方案, 加載方案 } from '@/services/schemeService'
-import type { 方案列表項介面 } from '@/types/scheme'
+import { 加載方案索引 } from '@/services/schemeService'
 
 /** antd 6 主入口未直接導出 RcFile，從 UploadProps 推導等價類型 */
 type RcFile = Parameters<NonNullable<UploadProps['beforeUpload']>>[0]
@@ -117,24 +115,15 @@ export function AppHeader() {
    * 加載預設方案列表
    *
    * 方案列表由頂欄統一拉取，首頁的方案卡片依賴這份數據。
+   * 現在只抓輕量索引（schemes-index.json），完整方案等選中時再加載。
    */
   useEffect(() => {
     let 已卸載 = false
     async function 初始化方案列表() {
       try {
-        const 方案鍵名列表 = await 列出可用方案()
-        const 加載的方案列表 = await Promise.all(
-          方案鍵名列表.map(鍵名 =>
-            加載方案(鍵名)
-              .then(配置 => ({ 鍵名, 配置 }))
-              .catch(錯誤 => {
-                console.error(`❌ [AppHeader] 方案 ${鍵名} 加載失敗:`, 錯誤)
-                return null
-              })
-          )
-        )
+        const 方案列表 = await 加載方案索引()
         if (已卸載) return
-        設置方案列表(加載的方案列表.filter((項): 項 is 方案列表項介面 => 項 !== null))
+        設置方案列表(方案列表)
       } catch (錯誤) {
         console.error('❌ [AppHeader] 加載方案列表失敗:', 錯誤)
       }
@@ -148,9 +137,11 @@ export function AppHeader() {
   // 導入配置：Zod 校驗（方案骨架 + 5 類測評結果逐類），錯誤精確到字段
   const 處理導入JSON = (file: RcFile): boolean => {
     const reader = new FileReader()
-    reader.onload = e => {
+    reader.onload = async e => {
       try {
         const 文本 = e.target?.result as string
+        // 校驗層按需加載，避免把 zod 打進首屏
+        const { 解析導入JSON } = await import('@/schemas/importScheme')
         const 校驗 = 解析導入JSON(文本)
         if (!校驗.成功) {
           // 校驗失败时不动任何 atom，用户当前工作方案保持原样
@@ -158,7 +149,7 @@ export function AppHeader() {
           return
         }
 
-        const { 方案, 已載入結果, 跳過的結果 } = 應用方案數據(校驗.方案, 方案Setters)
+        const { 方案, 已載入結果, 跳過的結果 } = await 應用方案數據(校驗.方案, 方案Setters)
         設置當前本地方案標識符(null)
 
         const 完整提示 = 已載入結果.length > 0 ? `（包含${已載入結果.join('、')}結果）` : ''

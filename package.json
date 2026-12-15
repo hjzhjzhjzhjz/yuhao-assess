@@ -9,6 +9,7 @@
   "scripts": {
     "fetch": "bun scripts/fetch-data.mjs",
     "fetchlocal": "bun scripts/fetch-local.mjs",
+    "schemes-index": "bun scripts/生成方案索引.mjs",
     "recompute": "bun scripts/recompute-schemes.mts",
     "dev": "bun scripts/dev.mjs",
     "build": "bun scripts/typecheck.mjs && bun scripts/build-bun.mjs",

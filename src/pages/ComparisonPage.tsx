@@ -26,7 +26,7 @@ import {
   當前本地方案標識符原子狀態,
   選中對比本地方案標識符列表原子狀態,
 } from '@/atoms/localSchemes'
-import { 方案列表原子狀態, 當前方案原子狀態 } from '@/atoms/scheme'
+import { 當前方案原子狀態 } from '@/atoms/scheme'
 import type {
   N值簡碼效率結果介面,
   單個字頻簡碼效率結果介面,
@@ -40,7 +40,6 @@ import { 靜態重碼分析原子狀態 } from '@/atoms/staticDuplicate'
 import { 累積漢字集名稱型别 } from '@/services/charsetService'
 import { type 内置方案配置, 加載方案, 獲取内置方案列表 } from '@/services/schemeService'
 import type { 全碼簡碼型别, 字頻來源型别 } from '@/types'
-import type { 方案配置介面 } from '@/types/scheme'
 
 const { Title, Paragraph, Text } = Typography
 
@@ -355,9 +354,6 @@ const ComparisonPage: React.FC = () => {
   const 手機 = 屏幕.md === false
 
   const [當前方案] = useAtom(當前方案原子狀態)
-  // 頂欄已經把所有内置方案（含測評結果）加載到這個原子裏，
-  // 對比頁直接複用，避免重複 fetch 同一批 JSON 造成「載入失敗」。
-  const 方案列表 = useAtomValue(方案列表原子狀態)
   const 動態選重分析結果 = useAtomValue(動態選重分析原子狀態)
   const 靜態重碼分析結果 = useAtomValue(靜態重碼分析原子狀態)
   const 速度當量分析結果 = useAtomValue(速度當量分析原子狀態)
@@ -481,10 +477,7 @@ const ComparisonPage: React.FC = () => {
         })
       }
 
-      // 内置方案優先用頂欄已加載好的配置，避免重複解析同一批 JSON
-      const 方案映射 = new Map<string, 方案配置介面>(
-        方案列表.map(項 => [項.鍵名, 項.配置] as [string, 方案配置介面])
-      )
+      // 内置方案按需加載完整配置（含預先算好的測評結果）；方案列表原子只有輕量索引
       let 成功數 = 0
       const 失敗名單: string[] = []
 
@@ -495,15 +488,13 @@ const ComparisonPage: React.FC = () => {
           設置載入進度({ 當前: i + 1, 總數: 有效鍵名列表.length, 名稱: 預覽名 })
           if (已取消) return
 
-          let 方案 = 方案映射.get(key)
-          if (!方案) {
-            try {
-              方案 = await 加載方案(key)
-            } catch {
-              if (已取消) return
-              失敗名單.push(預覽名)
-              continue
-            }
+          let 方案 = null as Awaited<ReturnType<typeof 加載方案>> | null
+          try {
+            方案 = await 加載方案(key)
+          } catch {
+            if (已取消) return
+            失敗名單.push(預覽名)
+            continue
           }
           if (已取消) return
           成功數++
@@ -558,7 +549,6 @@ const ComparisonPage: React.FC = () => {
     簡碼效率分析結果,
     選中對比方案鍵名列表,
     内置方案列表,
-    方案列表,
     本地方案列表,
     選中本地方案標識符列表,
     當前本地方案標識符,

@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
+  <url><loc>%SITE_URL%</loc><priority>1.0</priority></url>
+  <url><loc>%SITE_URL%static</loc><priority>0.8</priority></url>
+  <url><loc>%SITE_URL%dynamic</loc><priority>0.8</priority></url>
+  <url><loc>%SITE_URL%speed</loc><priority>0.8</priority></url>
+  <url><loc>%SITE_URL%efficiency</loc><priority>0.8</priority></url>
+  <url><loc>%SITE_URL%heatmap</loc><priority>0.8</priority></url>
+  <url><loc>%SITE_URL%sentence</loc><priority>0.8</priority></url>
+  <url><loc>%SITE_URL%comparison</loc><priority>0.8</priority></url>
+</urlset>

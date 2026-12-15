@@ -51,7 +51,8 @@ export const 當前方案原子狀態 = atomWithStorage<方案配置介面 | nul
 
 /**
  * 方案列表原子狀態
- * 可用方案列表（從 public/schemes/ 加載），每項帶着它的文件名鍵名
+ * 可用方案列表（從 public/settings/schemes-index.json 輕量索引加載），每項帶着它的文件名鍵名。
+ * 配置只含 元數據 / 方案參數 / 碼表元數據；完整方案（含 測評結果）在選中時再按需加載。
  */
 export const 方案列表原子狀態 = atom<方案列表項介面[]>([])
 

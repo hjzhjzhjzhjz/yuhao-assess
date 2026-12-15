@@ -20,6 +20,7 @@
  */
 
 import path from 'node:path'
+import { 生成方案索引 } from './生成方案索引.mjs'
 
 const 根目錄 = path.resolve(import.meta.dir, '..')
 const 源碼目錄 = path.join(根目錄, 'src')
@@ -35,15 +36,43 @@ async function gzip大小(檔案) {
 }
 
 /**
+ * 沿入口收集靜態 import 的 JS chunk（modulepreload 用，避免多一輪請求往返）。
+ * 只跟靜態 import；動態 import 的頁面/彈窗不預載，保持按需加載。
+ */
+async function 收集靜態依賴(入口檔名, 目錄) {
+  const 已訪問 = new Set()
+  const 隊列 = [入口檔名]
+  while (隊列.length) {
+    const 檔名 = 隊列.shift()
+    if (已訪問.has(檔名)) continue
+    已訪問.add(檔名)
+    const 路徑 = path.join(目錄, 檔名)
+    if (!(await Bun.file(路徑).exists())) continue
+    const 代碼 = await Bun.file(路徑).text()
+    for (const 匹配 of 代碼.matchAll(/(?:from|import)\s*["']\.\/([^"']+\.js)["']/g)) {
+      if (!已訪問.has(匹配[1])) 隊列.push(匹配[1])
+    }
+  }
+  return [...已訪問]
+}
+
+/**
  * 執行一次構建。
- * @param {{ 基座?: string, minify?: boolean, quiet?: boolean }} 選項
+ * @param {{ 基座?: string, 站點源?: string, minify?: boolean, quiet?: boolean }} 選項
  * @returns {Promise<{ 入口腳本: string, 樣式文件: string[], 產物數: number }>}
  */
-export async function 構建({ 基座 = '/', minify = true, quiet = false } = {}) {
+export async function 構建({
+  基座 = '/',
+  站點源 = Bun.env.SITE_URL || 'https://hjzhjzhjzhjz.github.io',
+  minify = true,
+  quiet = false,
+} = {}) {
   const 記錄 = 訊息 => {
     if (!quiet) console.log('[build-bun]', 訊息)
   }
   if (!基座.endsWith('/')) 基座 += '/'
+  // 站點絕對地址（canonical / og:url / robots / sitemap 用）
+  const 站點基址 = new URL(基座, 站點源.endsWith('/') ? 站點源 : `${站點源}/`).href
 
   // ─── 1. 清空輸出目錄 ──────────────────────────────────────────────────────
   await Bun.$`rm -rf ${輸出目錄}`.quiet()
@@ -102,11 +131,16 @@ export async function 構建({ 基座 = '/', minify = true, quiet = false } = {}
 
   // ─── 3. 組裝 index.html ───────────────────────────────────────────────────
   let html = await Bun.file(path.join(根目錄, 'index.html')).text()
-  html = html.replaceAll('%BASE_URL%', 基座)
+  html = html.replaceAll('%SITE_URL%', 站點基址).replaceAll('%BASE_URL%', 基座)
   const cssLinks = 樣式文件
     .map(f => `    <link rel="stylesheet" href="${基座}assets/${f}" />`)
     .join('\n')
-  if (cssLinks) html = html.replace('</head>', `  ${cssLinks}\n  </head>`)
+  const 靜態依賴 = await 收集靜態依賴(入口腳本, path.join(輸出目錄, 'assets'))
+  const 預載鏈接 = 靜態依賴
+    .map(f => `    <link rel="modulepreload" crossorigin href="${基座}assets/${f}" />`)
+    .join('\n')
+  const 頭部資源 = [預載鏈接, cssLinks].filter(Boolean).join('\n')
+  if (頭部資源) html = html.replace('</head>', `  ${頭部資源}\n  </head>`)
   html = html.replace(
     /<script type="module" src="\/src\/main\.tsx"><\/script>/,
     `<script type="module" src="${基座}assets/${入口腳本}"></script>`
@@ -177,11 +211,25 @@ export async function 構建({ 基座 = '/', minify = true, quiet = false } = {}
   }
 
   // ─── 4. 複製 public/ 靜態資源 ─────────────────────────────────────────────
+  // 先從 public/schemes/*.json 重新生成方案索引，確保索引和方案文件不會脫節
+  try {
+    const 索引結果 = await 生成方案索引({ quiet: true })
+    記錄(`方案索引已生成：${索引結果.數量} 個`)
+  } catch (錯誤) {
+    記錄(`⚠️ 方案索引生成失敗：${錯誤 instanceof Error ? 錯誤.message : String(錯誤)}`)
+  }
   let 複製數 = 0
   const glob = new Bun.Glob('**/*')
   for await (const 相對路徑 of glob.scan({ cwd: 公眾目錄, dot: true, onlyFiles: true })) {
     if (相對路徑 === 'index.html') continue
-    await Bun.write(path.join(輸出目錄, 相對路徑), Bun.file(path.join(公眾目錄, 相對路徑)))
+    const 源路徑 = path.join(公眾目錄, 相對路徑)
+    if (相對路徑 === 'robots.txt' || 相對路徑 === 'sitemap.xml') {
+      // 這兩個是站點絕對地址模板，替換 %SITE_URL%
+      const 文本 = (await Bun.file(源路徑).text()).replaceAll('%SITE_URL%', 站點基址)
+      await Bun.write(path.join(輸出目錄, 相對路徑), 文本)
+    } else {
+      await Bun.write(path.join(輸出目錄, 相對路徑), Bun.file(源路徑))
+    }
     複製數++
   }
   記錄(`靜態資源已複製：${複製數} 個文件`)

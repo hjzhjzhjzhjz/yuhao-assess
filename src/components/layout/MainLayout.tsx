@@ -1,7 +1,15 @@
 import { MenuOutlined } from '@ant-design/icons'
 import { Layout, Spin } from 'antd'
 import { useAtomValue, useStore } from 'jotai'
-import { type MouseEvent, type PointerEvent, Suspense, useEffect, useRef, useState } from 'react'
+import {
+  lazy,
+  type MouseEvent,
+  type PointerEvent,
+  Suspense,
+  useEffect,
+  useRef,
+  useState,
+} from 'react'
 import { Outlet, useLocation } from 'react-router-dom'
 import styled from 'styled-components'
 import { 碼表原子狀態 } from '@/atoms/codeTable'
@@ -14,9 +22,12 @@ import { 靜態重碼分析原子狀態 } from '@/atoms/staticDuplicate'
 import { useLocalSchemeSyncMetrics } from '@/hooks/useLocalSchemeSyncMetrics'
 import { 預取碼表 } from '@/services/codeTableDownloadService'
 import { 恢復上次碼表 } from '@/services/codeTableRestoreService'
+import { 數據預加載服務類别 } from '@/services/dataPreloadService'
 import { 原地重算所有分析 } from '@/services/inPlaceRecomputeService'
 import { AppHeader } from './AppHeader'
-import { Sidebar } from './Sidebar'
+
+// 側欄抽屜（Drawer + Menu）首次點開時才下載，不進首屏 JS
+const 懶加載側欄 = lazy(() => import('./Sidebar').then(模塊 => ({ default: 模塊.Sidebar })))
 
 const { Header, Content, Footer } = Layout
 
@@ -235,8 +246,17 @@ function MainLayout() {
   const 當前方案 = useAtomValue(當前方案原子狀態)
   const 頂欄方案載入名 = useAtomValue(頂欄方案載入名原子狀態)
   const [導航打開, 設置導航打開] = useState(false)
+  const [側欄已掛載, 設置側欄已掛載] = useState(false)
   const 已調度補算 = useRef<unknown>(null)
   const 已嘗試恢復碼表 = useRef(false)
+  const 已按路由預載 = useRef<string | null>(null)
+
+  /* 按路由預加載：首頁什麽都不預載；分析頁空閒時預取 WASM；整句頁預載字頻與模型 */
+  useEffect(() => {
+    if (已按路由預載.current === 位置.pathname) return
+    已按路由預載.current = 位置.pathname
+    數據預加載服務類别.按路由預加載(位置.pathname)
+  }, [位置.pathname])
 
   /* 進站時把上次用過的碼表撈回來：刷新、重開標籤都不用重新上傳（抓取要幾十分鐘）。
      不擋頁面渲染——解析在背景跑，期間各頁顯示自己的「碼表處理」提示；
@@ -294,7 +314,10 @@ function MainLayout() {
     return () => window.clearTimeout(定時器)
   }, [碼表, store])
 
-  const 打開導航 = () => 設置導航打開(true)
+  const 打開導航 = () => {
+    設置側欄已掛載(true)
+    設置導航打開(true)
+  }
 
   /* 按下位置：用来区分「点一下」和「拖着选字/滚页面」。
      触屏上滑完页面指尖轻微抖动也会派发 click，不拦住就会莫名其妙弹导航。 */
@@ -356,7 +379,11 @@ function MainLayout() {
           </SchemeLoadingMask>
         )}
       </MainColumn>
-      <Sidebar open={導航打開} onClose={() => 設置導航打開(false)} />
+      {側欄已掛載 && (
+        <Suspense fallback={null}>
+          <懶加載側欄 open={導航打開} onClose={() => 設置導航打開(false)} />
+        </Suspense>
+      )}
     </StyledLayout>
   )
 }

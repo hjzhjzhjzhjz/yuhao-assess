@@ -57,6 +57,74 @@ export async function 加載方案(方案鍵名: string): Promise<方案配置�
 }
 
 /**
+ * 方案索引文件（public/settings/schemes-index.json）的一項。
+ * 由 scripts/生成方案索引.mjs 從完整方案 JSON 抽取骨架，不含 測評結果。
+ */
+export interface 方案索引項介面 {
+  key: string
+  元數據: 方案配置介面['元數據']
+  方案參數: 方案配置介面['方案參數']
+  碼表元數據?: 方案配置介面['碼表元數據']
+}
+
+/**
+ * 加載方案列表（輕量索引）
+ *
+ * 首頁卡片只需要元數據，所以默認只抓 schemes-index.json（約 2.6 KB gzip），
+ * 不再把 17 份完整方案（含預先算好的測評結果，合計約 300 KB gzip）全拉下來。
+ * 完整方案在選中 / 對比時再由 加載方案(鍵名) 按需獲取。
+ *
+ * 索引缺失或解析失敗時回退到舊路徑（逐份加載完整方案），保證功能不受影響。
+ */
+export async function 加載方案索引(): Promise<方案列表項介面[]> {
+  try {
+    const response = await fetch(公開路徑('/settings/schemes-index.json'))
+    const 内容類型 = response.headers.get('content-type') ?? ''
+    if (!response.ok || !内容類型.includes('json')) {
+      throw new Error(`HTTP ${response.status} ${response.statusText}`)
+    }
+    const data: { schemes?: 方案索引項介面[] } = await response.json()
+    const 列表: 方案列表項介面[] = []
+    for (const 項 of data.schemes ?? []) {
+      try {
+        const 配置 = 補全方案默認值({
+          元數據: 項.元數據,
+          方案參數: 項.方案參數,
+          ...(項.碼表元數據 ? { 碼表元數據: 項.碼表元數據 } : {}),
+        })
+        驗證方案(配置)
+        列表.push({ 鍵名: 項.key, 配置 })
+      } catch (錯誤) {
+        console.error(`❌ [schemeService] 索引項 ${項.key} 無效:`, 錯誤)
+      }
+    }
+    if (列表.length > 0) return 列表
+    throw new Error('方案索引爲空')
+  } catch (索引錯誤) {
+    console.warn('⚠️ [schemeService] 方案索引不可用，回退爲逐份加載完整方案:', 索引錯誤)
+    const 方案鍵名列表 = await 列出可用方案()
+    const 加載的方案列表 = await Promise.all(
+      方案鍵名列表.map(鍵名 =>
+        加載方案(鍵名)
+          .then(配置 => ({ 鍵名, 配置 }))
+          .catch(錯誤 => {
+            console.error(`❌ [schemeService] 方案 ${鍵名} 加載失敗:`, 錯誤)
+            return null
+          })
+      )
+    )
+    return 加載的方案列表.filter((項): 項 is 方案列表項介面 => 項 !== null)
+  }
+}
+
+/**
+ * 方案索引文件接口（腳本/測試用）
+ */
+export interface 方案索引文件 {
+  schemes: 方案索引項介面[]
+}
+
+/**
  * 在方案列表裏反查當前方案的鍵名
  *
  * 用 標識符 比對只是爲了在列表裏認出是哪一份存檔（標識符各方案間不重複），

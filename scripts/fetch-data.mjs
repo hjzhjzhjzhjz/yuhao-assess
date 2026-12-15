@@ -13,7 +13,6 @@ const 根目錄 = path.resolve(import.meta.dir, '..')
 const CDN_BASE = 'https://zhuyuhao.com/yuhao-assess-data/'
 const DATA_DIR = path.join(根目錄, 'public/data')
 const SCHEMES_DIR = path.join(根目錄, 'public/schemes')
-const TEXTS_DIR = path.join(根目錄, 'public/texts')
 
 const DATA_FILES = [
   'data/charAbsoluteFrequencyZhihu.json',
@@ -23,7 +22,6 @@ const DATA_FILES = [
   'data/wordAbsoluteFrequencySC.json',
   'data/charsets.json',
 ]
-const TEXT_FILES = ['texts/literature.txt']
 
 async function 取啓用方案() {
   try {
@@ -56,7 +54,6 @@ async function main() {
   const 方案 = await 取啓用方案()
   const 任務 = [
     ...DATA_FILES.map(文件 => ({ 文件, 目錄: DATA_DIR })),
-    ...TEXT_FILES.map(文件 => ({ 文件, 目錄: TEXTS_DIR })),
     ...方案.map(文件 => ({ 文件, 目錄: SCHEMES_DIR })),
   ]
 
