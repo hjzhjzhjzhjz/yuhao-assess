@@ -39,8 +39,9 @@ export class 數據預加載服務類别 {
    * 按路由決定要預加載什麽。由 MainLayout 在路由變化時調用。
    */
   static 按路由預加載(路徑: string): void {
-    if (路徑 === '/') return
-    if (路徑 === '/sentence') {
+    const [路徑名, 查詢 = ''] = 路徑.split('?')
+    if (路徑名 === '/') return
+    if (路徑名 === '/sentence' || (路徑名 === '/analysis' && 查詢.includes('tab=sentence'))) {
       this.空閒時(() => void this.預加載整句資源())
       return
     }

@@ -161,10 +161,11 @@ function MainLayout() {
 
   /* 按路由預加載：首頁什麽都不預載；分析頁空閒時預取 WASM；整句頁預載字頻與模型 */
   useEffect(() => {
-    if (已按路由預載.current === 位置.pathname) return
-    已按路由預載.current = 位置.pathname
-    數據預加載服務類别.按路由預加載(位置.pathname)
-  }, [位置.pathname])
+    const 路徑鍵 = 位置.pathname + 位置.search
+    if (已按路由預載.current === 路徑鍵) return
+    已按路由預載.current = 路徑鍵
+    數據預加載服務類别.按路由預加載(路徑鍵)
+  }, [位置.pathname, 位置.search])
 
   /* 進站時把上次用過的碼表撈回來：刷新、重開標籤都不用重新上傳（抓取要幾十分鐘）。
      不擋頁面渲染——解析在背景跑，期間各頁顯示自己的「碼表處理」提示；

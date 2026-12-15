@@ -1533,7 +1533,7 @@ const 整句測評頁: React.FC = () => {
         <Paragraph type="secondary" style={{ margin: '8px 0 0', fontSize: 12 }}>
           帶連結的碼長類指標（每字按鍵、每字碼長、每句按鍵）可跳到
           <Link to="/analysis?tab=efficiency" style={{ color: '#1d756b', margin: '0 4px' }}>
-            速度與效率 → 簡碼效率
+            分析 → 簡碼效率
           </Link>
           ，對照不同簡碼數量下的加權碼長。
         </Paragraph>
@@ -1683,7 +1683,7 @@ const 整句測評頁: React.FC = () => {
         </Space>
         <Paragraph type="secondary" style={{ margin: '6px 0 0' }}>
           拿真實句子模擬一次連續打完：解碼準不準（句準率）、按鍵省不省（按鍵 / 選重 / 當量）、
-          落鍵順不順手（連擊分析），一頁看完；字根差手感診斷在「速度與效率 → 字根手感」。
+          落鍵順不順手（連擊分析），一頁看完；字根差手感診斷在「分析 → 字根手感」。
         </Paragraph>
       </div>
 

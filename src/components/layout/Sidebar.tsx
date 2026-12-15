@@ -57,11 +57,6 @@ export function Sidebar({ open, onClose }: SidebarProps) {
       label: '分析',
     },
     {
-      key: '/sentence',
-      icon: <AlignLeftOutlined />,
-      label: '整句測評',
-    },
-    {
       key: '/comparison',
       icon: <SwapOutlined />,
       label: '方案對比',

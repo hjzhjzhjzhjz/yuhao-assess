@@ -1,11 +1,13 @@
 /**
  * 分析頁
  *
- * 重碼分析（靜態重碼 / 動態選重）與速度與效率（速度當量 / 鍵位熱力 / 簡碼效率 / 字根手感）
- * 都只依賴碼表與字頻，合到一頁的六個 Tab；切換 Tab 同步到 URL 的 ?tab=。
- * 舊路由 /duplicate、/static、/dynamic、/speed、/heatmap、/efficiency 由 App.tsx 重定向到這裏。
+ * 重碼分析（靜態重碼 / 動態選重）、速度與效率（速度當量 / 鍵位熱力 / 簡碼效率 / 字根手感）
+ * 與整句測評（較重，單獨懶加載）合到一頁的七個 Tab；切換 Tab 同步到 URL 的 ?tab=。
+ * 舊路由 /duplicate、/static、/dynamic、/speed、/heatmap、/efficiency、/sentence
+ * 由 App.tsx 重定向到這裏。
  */
-import { Card, Tabs } from 'antd'
+import { Card, Spin, Tabs } from 'antd'
+import { lazy, Suspense } from 'react'
 import { useSearchParams } from 'react-router-dom'
 import { 字根手感面板 } from '@/components/FingeringDiagnosisPanel'
 import DynamicDuplicateAnalysisPage from './DynamicDuplicateAnalysisPage'
@@ -14,7 +16,18 @@ import ShortCodeEfficiencyPage from './ShortCodeEfficiencyPage'
 import SpeedEquivalentPage from './SpeedEquivalentPage'
 import StaticDuplicateAnalysisPage from './StaticDuplicateAnalysisPage'
 
-const TAB_KEYS = ['static', 'dynamic', 'speed', 'heatmap', 'efficiency', 'fingering'] as const
+// 整句測評帶 Worker 與句庫引擎，體積大，切到該 Tab 才下載
+const 整句測評頁 = lazy(() => import('./SentenceEvaluationPage'))
+
+const TAB_KEYS = [
+  'static',
+  'dynamic',
+  'speed',
+  'heatmap',
+  'efficiency',
+  'fingering',
+  'sentence',
+] as const
 type TabKey = (typeof TAB_KEYS)[number]
 
 export default function AnalysisPage() {
@@ -40,6 +53,21 @@ export default function AnalysisPage() {
               <Card size="small">
                 <字根手感面板 />
               </Card>
+            ),
+          },
+          {
+            key: 'sentence',
+            label: '整句測評',
+            children: (
+              <Suspense
+                fallback={
+                  <div style={{ textAlign: 'center', padding: '48px 0' }}>
+                    <Spin size="large" />
+                  </div>
+                }
+              >
+                <整句測評頁 />
+              </Suspense>
             ),
           },
         ]}

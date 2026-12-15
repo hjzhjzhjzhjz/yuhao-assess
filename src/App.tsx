@@ -8,7 +8,6 @@ import { 懶加載頁面 } from './utils/lazyWithReload'
 // 用 懶加載頁面 包一層：版本更新後舊 chunk 404 時自動刷新，而不是直接落到錯誤邊界
 const AnalysisPage = 懶加載頁面(() => import('./pages/AnalysisPage'))
 const ComparisonPage = 懶加載頁面(() => import('./pages/ComparisonPage'))
-const SentenceEvaluationPage = 懶加載頁面(() => import('./pages/SentenceEvaluationPage'))
 
 const routes = [
   {
@@ -23,7 +22,7 @@ const routes = [
         path: '/analysis',
         element: <AnalysisPage />,
       },
-      // 舊路由兼容：重碼分析與速度與效率合併後跳到 /analysis 對應 Tab
+      // 舊路由兼容：重碼分析、速度與效率、整句測評合併後跳到 /analysis 對應 Tab
       {
         path: '/duplicate',
         element: <Navigate to="/analysis" replace />,
@@ -50,7 +49,7 @@ const routes = [
       },
       {
         path: '/sentence',
-        element: <SentenceEvaluationPage />,
+        element: <Navigate to="/analysis?tab=sentence" replace />,
       },
       {
         path: '/comparison',
