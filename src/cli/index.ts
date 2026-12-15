@@ -34,7 +34,7 @@ function logStepDone(step: string, ms: number): void {
 
 // ─── 支持的文件擴展名 ─────────────────────────────────────────────────────────
 
-const SUPPORTED_EXTENSIONS = new Set(['.txt', '.csv', '.tsv', '.yaml', '.yml'])
+const SUPPORTED_EXTENSIONS = new Set(['.txt', '.csv', '.tsv'])
 
 // ─── 主流程 ───────────────────────────────────────────────────────────────────
 

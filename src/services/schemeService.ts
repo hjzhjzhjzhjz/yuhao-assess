@@ -34,8 +34,8 @@ export async function 加載方案(方案鍵名: string): Promise<方案配置�
       throw new Error(`加載方案失敗: ${response.status} ${response.statusText}`)
     }
 
-    // 部署用的 SPA 回退（見 public/_redirects）會把任何不存在的路徑回成 index.html，
-    // 狀態碼還是 200，於是 response.json() 只能抛出看不懂的 "Unexpected token '<'"。
+    // 部署用的 SPA 回退（404.html 回退到 index.html）會把不存在的路徑回成 HTML，
+    // response.json() 只能抛出看不懂的 "Unexpected token '<'"。
     // 這裏按 content-type 攔一道，把它翻譯成人話。
     const 内容類型 = response.headers.get('content-type') ?? ''
     if (!内容類型.includes('json')) {

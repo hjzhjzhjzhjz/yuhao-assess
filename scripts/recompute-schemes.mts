@@ -314,13 +314,11 @@ async function main() {
       console.log(`   ${方案.padEnd(14)} ${原因}`)
     }
     console.log('')
-    console.log('💡 修法二選一：把 txt 放進 yuhao-assess-data/tables/，')
-    console.log('   或在方案 JSON 的 元數據.碼表下載鏈接 填上碼表地址，然後重跑')
+    console.log('💡 修法：確認方案 JSON 中 元數據.碼表下載鏈接 指向的碼表可正常下載，然後重跑')
   }
   if (!試運行 && 已更新.length > 0) {
     console.log('')
-    console.log('💡 接下來：cd ../yuhao-assess-data && ./update-data.sh 推送，')
-    console.log('   然後在 yuhao-assess 跑 bun fetchlocal 同步到 public/')
+    console.log('💡 接下來：把更新後的方案 JSON 同步到本站 public/schemes/ 並提交部署')
   }
 }
 

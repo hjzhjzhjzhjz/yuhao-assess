@@ -1,9 +1,4 @@
-import {
-  DownloadOutlined,
-  InboxOutlined,
-  ReloadOutlined,
-  ThunderboltOutlined,
-} from '@ant-design/icons'
+import { InboxOutlined, ReloadOutlined, ThunderboltOutlined } from '@ant-design/icons'
 import type { UploadProps } from 'antd'
 import {
   Alert,
@@ -25,7 +20,6 @@ import {
   碼表元數據原子狀態,
   碼表加載中原子狀態,
   碼表原子狀態,
-  碼表恢復信息原子狀態,
   編碼預覽數據原子狀態,
   解析統計原子狀態,
 } from '@/atoms'
@@ -52,10 +46,6 @@ type RcFile = Parameters<NonNullable<UploadProps['beforeUpload']>>[0]
 const { Title, Paragraph, Text, Link } = Typography
 const { Option } = Select
 
-/** 源文件預覽最多渲染多少行：十幾萬行全放進 Table DataSource 會卡住主線程，
-   搜索仍只覆蓋已載入的這一段，界面上明確標出「前 N 行」，避免以爲是全部。 */
-const 預覽上限 = 2000
-
 const 碼表解析内容: React.FC = () => {
   const store = useStore()
 
@@ -64,7 +54,6 @@ const 碼表解析内容: React.FC = () => {
   const 設置原始碼表 = useSetAtom(原始碼表原子狀態)
   const 設置碼表 = useSetAtom(碼表原子狀態)
   const 設置碼表元數據 = useSetAtom(碼表元數據原子狀態)
-  const 設置恢復信息 = useSetAtom(碼表恢復信息原子狀態)
   const [加載中, 設置加載中] = useAtom(碼表加載中原子狀態)
 
   // 原子狀態
@@ -80,8 +69,6 @@ const 碼表解析内容: React.FC = () => {
   const [偵測結果, 設置偵測結果] = useState<碼表配置偵測結果 | null>(null)
   /* 使用者是否有手動改過配置——改過就不再用偵測值覆蓋下拉框 */
   const 手動改過配置 = useRef(false)
-  /* 選中文件是上傳來的還是從方案鏈接抓來的——決定存檔時記哪個來源 */
-  const 選中文件來源 = useRef<'upload' | 'fetch'>('upload')
   const [文件預覽數據, 設置文件預覽數據] = useState<string[]>([])
   const [錯誤信息, 設置錯誤信息] = useState<string | null>(null)
   const [成功信息, 設置成功信息] = useState<string | null>(null)
@@ -179,8 +166,6 @@ const 碼表解析内容: React.FC = () => {
       uploadTime: Date.now(),
     })
     設置碼表(處理結果)
-    // 手動解析過就不再是「恢復」來的，首頁那條提示該收起來
-    設置恢復信息(null)
 
     // 存到本機：下次刷新/重開標籤不用再上傳（抓取的成本尤其高）。
     // 存不下（隱私模式、超額）就算了，不影響本次解析。
@@ -318,13 +303,11 @@ const 碼表解析内容: React.FC = () => {
   // 此時 設置選中的文件 引起的狀態更新還没生效，只能用返回值傳遞；
   // 順帶把文本帶回去，抓取路徑就不必再 arrayBuffer + 解碼一遍。
   const 下載碼表文件 = async (
-    選項: { 預覽?: boolean; 強制刷新?: boolean } = {}
+    選項: { 強制刷新?: boolean } = {}
   ): Promise<{
     文件: RcFile
     文本: string
     編碼: 文本編碼
-    來源: 'cache' | 'network'
-    耗時毫秒: number
   } | null> => {
     if (!當前方案?.元數據.碼表下載鏈接) {
       設置錯誤信息('没有碼表下載鏈接')
@@ -359,31 +342,19 @@ const 碼表解析内容: React.FC = () => {
           })
         },
       })
-      const { 文本, 編碼, 來源, 耗時毫秒 } = 結果
+      const { 文本, 編碼 } = 結果
       設置有緩存(true)
       設置緩存提示(`本机缓存：${new Date(結果.時間戳).toLocaleString()}`)
       手動改過配置.current = false
       偵測並套用配置(文本)
 
-      // 源文件預覽：只取前若干行。十幾萬行全 split + 渲染會卡主線程，搜索也只覆蓋這一段。
-      if (選項.預覽 !== false) {
-        const 行 = 文本.split('\n')
-        設置文件預覽數據(行.slice(0, 預覽上限))
-      }
-
       // 创建一个虚拟文件对象（用于后续解析）
       const 虚拟文件 = new window.File([文本], 當前方案.元數據.標識符 + '.txt', {
         type: 'text/plain',
       }) as RcFile
-      選中文件來源.current = 'fetch'
       設置選中的文件(虚拟文件)
 
-      const 來源説明 =
-        來源 === 'cache' ? '（本機缓存，秒開）' : `（下載 ${(耗時毫秒 / 1000).toFixed(1)} 秒）`
-      const 編碼説明 = 編碼 !== 'utf-8' ? `，按 ${編碼.toUpperCase()} 解碼` : ''
-      設置成功信息(`碼表已抓取${來源説明}${編碼説明}，請點擊「開始解析」`)
-
-      return { 文件: 虚拟文件, 文本, 編碼, 來源, 耗時毫秒 }
+      return { 文件: 虚拟文件, 文本, 編碼 }
     } catch (error) {
       if (error instanceof Error && error.name === 'AbortError') {
         設置錯誤信息(
@@ -400,21 +371,7 @@ const 碼表解析内容: React.FC = () => {
     }
   }
 
-  // 抓取碼表（仅下載不解析）
-  const 抓取碼表 = async () => {
-    已調度自動抓取.current = true // 用户手動介入後就不再觸發載入自動抓取
-    設置加載中(true)
-    設置錯誤信息(null)
-    設置成功信息(null)
-
-    try {
-      await 下載碼表文件()
-    } finally {
-      設置加載中(false)
-    }
-  }
-
-  // 抓取＋解析（快捷路徑：等同於先點「抓取」再點「開始解析」）
+  // 抓取＋解析（方案帶下載鏈接時的唯一下載入口）
   const 抓取並解析 = async (強制刷新 = false) => {
     已調度自動抓取.current = true
     設置加載中(true)
@@ -422,7 +379,7 @@ const 碼表解析内容: React.FC = () => {
     設置成功信息(null)
 
     try {
-      const 結果 = await 下載碼表文件({ 預覽: false, 強制刷新 })
+      const 結果 = await 下載碼表文件({ 強制刷新 })
       if (結果) {
         await 解析碼表文件(結果.文件, 'fetch', { 文本: 結果.文本, 編碼: 結果.編碼 })
       }
@@ -458,7 +415,6 @@ const 碼表解析内容: React.FC = () => {
   // 處理文件上傳
   const 處理文件變化 = async (file: RcFile) => {
     已調度自動抓取.current = true
-    選中文件來源.current = 'upload'
     設置選中的文件(file)
     設置錯誤信息(null)
     設置成功信息(null)
@@ -497,7 +453,7 @@ const 碼表解析内容: React.FC = () => {
     設置成功信息(null)
 
     try {
-      await 解析碼表文件(選中的文件, 選中文件來源.current)
+      await 解析碼表文件(選中的文件, 'upload')
     } finally {
       設置進度(null)
       設置加載中(false)
@@ -564,16 +520,6 @@ const 碼表解析内容: React.FC = () => {
                 <Link href={當前方案.元數據.碼表下載鏈接} target="_blank">
                   {當前方案.元數據.碼表下載鏈接}
                 </Link>
-                <Button
-                  icon={<DownloadOutlined />}
-                  size="middle"
-                  onClick={() => void 抓取碼表()}
-                  loading={加載中}
-                  disabled={!當前方案.碼表元數據}
-                >
-                  抓取
-                </Button>
-                {/* 快捷路徑：抓取後直接接着解析，省掉中間那一次點擊；命中本机缓存時秒開 */}
                 <Button
                   icon={<ThunderboltOutlined />}
                   size="middle"
@@ -688,7 +634,7 @@ const 碼表解析内容: React.FC = () => {
         {!選中的文件 && 編碼預覽數據.length === 0 && (
           <div>
             <Upload.Dragger
-              accept=".txt,.csv,.tsv,.yaml,.yml"
+              accept=".txt,.csv,.tsv"
               beforeUpload={處理文件變化}
               disabled={加載中 || !當前方案}
             >
@@ -696,7 +642,7 @@ const 碼表解析内容: React.FC = () => {
                 <InboxOutlined />
               </p>
               <p className="ant-upload-text">點擊上傳或拖拽文件到此處</p>
-              <p className="ant-upload-hint">支持 .txt、.csv、.tsv、.yaml 和 .yml 格式</p>
+              <p className="ant-upload-hint">支持 .txt、.csv 和 .tsv 格式</p>
             </Upload.Dragger>
           </div>
         )}

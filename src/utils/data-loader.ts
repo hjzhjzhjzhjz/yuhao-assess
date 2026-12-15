@@ -101,20 +101,3 @@ export const dataLoaders = {
   // cjkBlocks, codeTableConfig, equivTable 等配置文件
   // 由各自的服務直接從 /settings/ 加載，不經過此工具
 }
-
-/**
- * 清除所有數據緩存
- */
-export function clearDataCache(): void {
-  const keys = [
-    'charAbsFreq-zhihu',
-    'charAbsFreq-sc',
-    'charAbsFreq-tc',
-    'charAbsFreq-guji',
-    'wordAbsFreq-sc',
-    'charsets',
-  ]
-
-  keys.forEach(key => localStorage.removeItem(key))
-  console.log('數據緩存已清除')
-}

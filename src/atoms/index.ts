@@ -10,14 +10,13 @@ export { 字頻表緩存原子狀態, 當前字頻表類型原子狀態 } from '
 export type { CJK區塊數據型别, 字符集數據型别, 字符集記録型别 } from './charset'
 // 字符集原子狀態
 export { CJK區塊數據原子狀態, 字符集數據原子狀態 } from './charset'
-export type { 碼表恢復信息, 編碼預覽項 } from './codeTable'
+export type { 編碼預覽項 } from './codeTable'
 // 碼表相關原子狀態
 export {
   原始碼表原子狀態,
   碼表元數據原子狀態,
   碼表加載中原子狀態,
   碼表原子狀態,
-  碼表恢復信息原子狀態,
   碼表錯誤原子狀態,
   編碼預覽數據原子狀態,
   解析統計原子狀態,
@@ -45,8 +44,6 @@ export {
   當前本地方案標識符原子狀態,
   選中對比本地方案標識符列表原子狀態,
 } from './localSchemes'
-// 應用設置原子狀態
-export { 分析參數原子狀態, 設置原子狀態 } from './settings'
 export type { 當量例字信息介面, 當量詳情數據介面, 速度當量分析結果介面 } from './speedEquivalent'
 // 速度當量分析原子狀態
 export { 當量詳情原子狀態, 速度當量分析原子狀態 } from './speedEquivalent'

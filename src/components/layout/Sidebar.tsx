@@ -8,7 +8,6 @@ import {
   BarChartOutlined,
   DashboardOutlined,
   HomeOutlined,
-  RocketOutlined,
   SwapOutlined,
 } from '@ant-design/icons'
 import { Drawer, Menu } from 'antd'
@@ -66,12 +65,7 @@ export function Sidebar({ open, onClose }: SidebarProps) {
     {
       key: '/speed',
       icon: <DashboardOutlined />,
-      label: '速度當量',
-    },
-    {
-      key: '/efficiency',
-      icon: <RocketOutlined />,
-      label: '簡碼效率',
+      label: '速度與效率',
     },
     {
       key: '/sentence',

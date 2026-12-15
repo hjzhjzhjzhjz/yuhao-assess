@@ -120,7 +120,7 @@ export function printHelp(): void {
   const helpText = `用法：bun src/cli/index.ts <碼表文件路徑> --scheme <方案配置文件路徑> [選項]
 
 參數：
-  <碼表文件路徑>              碼表文件路徑（必填），支持 .txt、.csv、.tsv、.yaml、.yml 格式
+  <碼表文件路徑>              碼表文件路徑（必填），支持 .txt、.csv、.tsv 格式
 
 選項：
   --scheme <path>            方案配置文件路徑（必填），JSONC 格式
@@ -132,7 +132,7 @@ export function printHelp(): void {
   --help, -h                 顯示此幫助信息並退出
 
 示例：
-  bun src/cli/index.ts ./rime-ice.dict.yaml --scheme ./my-scheme.jsonc
+  bun src/cli/index.ts ./table.csv --scheme ./my-scheme.jsonc
   bun src/cli/index.ts ./table.txt --scheme ./scheme.jsonc --format table
   bun src/cli/index.ts ./table.txt --scheme ./scheme.jsonc --output ./result.json
 `

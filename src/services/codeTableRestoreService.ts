@@ -14,7 +14,6 @@ import {
   碼表元數據原子狀態,
   碼表加載中原子狀態,
   碼表原子狀態,
-  碼表恢復信息原子狀態,
   編碼預覽數據原子狀態,
 } from '@/atoms/codeTable'
 import { 當前方案原子狀態 } from '@/atoms/scheme'
@@ -74,12 +73,6 @@ export async function 恢復上次碼表(store: Store): Promise<恢復結果> {
     store.set(碼表原子狀態, 處理結果)
     store.set(編碼預覽數據原子狀態, 生成編碼預覽(處理結果))
     store.set(碼表元數據原子狀態, { uploadTime: 記録.時間戳 })
-    store.set(碼表恢復信息原子狀態, {
-      檔名: 記録.檔名,
-      來源: 記録.來源,
-      字符數: 處理結果.全碼表.size,
-      時間戳: 記録.時間戳,
-    })
 
     return { 狀態: 'restored', 字符數: 處理結果.全碼表.size }
   } catch (錯誤) {
