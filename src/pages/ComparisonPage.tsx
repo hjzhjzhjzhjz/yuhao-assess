@@ -21,12 +21,15 @@ import styled from 'styled-components'
 import { 選中對比方案鍵名列表原子狀態 } from '@/atoms/comparison'
 import type { 動態選重分析結果介面 } from '@/atoms/dynamicDuplicate'
 import { 動態選重分析原子狀態 } from '@/atoms/dynamicDuplicate'
+import type { 手感診斷結果介面 } from '@/atoms/fingeringDiagnosis'
+import { 手感診斷分析原子狀態 } from '@/atoms/fingeringDiagnosis'
 import {
   本地方案列表原子狀態,
   當前本地方案標識符原子狀態,
   選中對比本地方案標識符列表原子狀態,
 } from '@/atoms/localSchemes'
 import { 當前方案原子狀態 } from '@/atoms/scheme'
+import { 整句測評摘要原子狀態 } from '@/atoms/sentenceSummary'
 import type {
   N值簡碼效率結果介面,
   單個字頻簡碼效率結果介面,
@@ -38,7 +41,13 @@ import { 速度當量分析原子狀態 } from '@/atoms/speedEquivalent'
 import type { 靜態重碼分析結果介面 } from '@/atoms/staticDuplicate'
 import { 靜態重碼分析原子狀態 } from '@/atoms/staticDuplicate'
 import { 累積漢字集名稱型别 } from '@/services/charsetService'
+import {
+  取手感分項摘要,
+  type 字根手感分析結果介面,
+  type 手感字頻來源,
+} from '@/services/fingeringDiagnosisService'
 import { type 内置方案配置, 加載方案, 獲取内置方案列表 } from '@/services/schemeService'
+import type { 整句指標摘要介面, 整句測評摘要介面 } from '@/services/sentenceEvaluationService'
 import type { 全碼簡碼型别, 字頻來源型别 } from '@/types'
 
 const { Title, Paragraph, Text } = Typography
@@ -91,7 +100,7 @@ const 主題色 = {
 } as const
 
 /* 分析類型切换控件：桌面用 Segmented；窄於 768 時改成按鈕組——
-   5 個選項的 Segmented 需要 ~500px，576~768 之間的平板會被擠出容器。 */
+   選項多，Segmented 在 576~768 之間的平板會被擠出容器。 */
 const 分析類型手機容器 = styled.div`
   display: none;
 
@@ -102,7 +111,7 @@ const 分析類型手機容器 = styled.div`
     width: 100%;
   }
 
-  /* 5 個選項两列排開會剩單數，最後一個鋪滿整行，不留半格空位 */
+  /* 選項两列排開會剩單數，最後一個鋪滿整行，不留半格空位 */
   & > button:last-child:nth-child(odd) {
     @media (max-width: 768px) {
       grid-column: 1 / -1;
@@ -203,6 +212,15 @@ const 字頻鍵名映射: Record<字頻來源型别, string> = {
   繁簡聯合: '繁簡聯合字頻下之簡碼效率',
 }
 
+// 字頻來源 → 方案存檔中「字根手感.各字頻」的鍵名
+const 手感字頻鍵映射: Record<字頻來源型别, 手感字頻來源> = {
+  知乎簡體: '知乎簡體字頻',
+  北語簡體: '北語簡體字頻',
+  臺標繁體: '臺標繁體字頻',
+  古籍繁體: '古籍繁體字頻',
+  繁簡聯合: '繁簡聯合字頻',
+}
+
 // 當量類型配置
 const 當量配置 = [
   { key: 'full-equiv', title: '全碼當量', suffix: '全碼速度當量' },
@@ -239,7 +257,14 @@ const N值配置 = [
 
 // 分析型别
 // 速度當量與簡碼效率共用同一個字頻來源，合成一張表看更直觀
-type 分析型别 = '靜態重碼' | '靜態選重個數' | '頻率降序動態選重' | '原始碼表動態選重' | '當量與效率'
+type 分析型别 =
+  | '靜態重碼'
+  | '靜態選重個數'
+  | '頻率降序動態選重'
+  | '原始碼表動態選重'
+  | '當量與效率'
+  | '字根手感'
+  | '整句測評'
 
 // 分段控制器選項
 const 分析類型選項: { label: string; value: 分析型别 }[] = [
@@ -248,6 +273,8 @@ const 分析類型選項: { label: string; value: 分析型别 }[] = [
   { label: '頻率降序動重', value: '頻率降序動態選重' },
   { label: '原始碼表動重', value: '原始碼表動態選重' },
   { label: '當量與效率', value: '當量與效率' },
+  { label: '字根手感', value: '字根手感' },
+  { label: '整句測評', value: '整句測評' },
 ]
 
 // 表格卡片標題用全名——分段控件爲了省寬度用了縮寫，卡片上補齊並帶上單位
@@ -257,6 +284,8 @@ const 分析類型全名: Record<分析型别, string> = {
   頻率降序動態選重: '頻率降序動態選重（‱，越低越少選重）',
   原始碼表動態選重: '原始碼表動態選重（‱，越低越少選重）',
   當量與效率: '速度當量與簡碼效率（越低越快、碼長越短）',
+  字根手感: '字根手感（差手感加權頻率佔比 %，越低越順手）',
+  整句測評: '整句測評（nova-eval 全量語料；句準率越高越好，按鍵與碼長越低越好）',
 }
 
 const 字頻來源選項: { label: string; value: 字頻來源型别 }[] = [
@@ -280,6 +309,27 @@ interface 對比方案數據介面 {
   靜態重碼分析?: 靜態重碼分析結果介面 | null
   速度當量分析?: 速度當量分析結果介面 | null
   簡碼效率分析?: 簡碼效率分析結果介面 | null
+  字根手感分析?: 字根手感分析結果介面 | null
+  整句測評?: 整句測評摘要介面 | null
+}
+
+/** 當前方案的存檔字根手感 + 剛算完的單一來源；同來源以新算的爲準 */
+function 合併當前字根手感(
+  已存: 字根手感分析結果介面 | undefined,
+  診斷: 手感診斷結果介面 | null
+): 字根手感分析結果介面 | null {
+  if (!診斷) return 已存 ?? null
+  const 新來源 = {
+    全碼: 取手感分項摘要(診斷.全碼),
+    簡碼: 取手感分項摘要(診斷.簡碼),
+  }
+  return {
+    各字頻: {
+      ...(已存?.各字頻 ?? {}),
+      [診斷.字頻來源]: 新來源,
+    },
+    更新時間: 診斷.更新時間,
+  }
 }
 
 // 在方案名後追加標記符號：
@@ -303,7 +353,11 @@ const 渲染方案名 = (_: unknown, record: 對比方案數據介面) => {
 
 // 帶「數值提取器」的列：高亮直接取原始數值，不再解析渲染後的字符串
 type 數值提取器 = (record: 對比方案數據介面) => number | undefined
-type 對比列 = TableColumnType<對比方案數據介面> & { 提取數值?: 數值提取器 }
+type 對比列 = TableColumnType<對比方案數據介面> & {
+  提取數值?: 數值提取器
+  /** 高亮方向：缺省 '低'（越小越好），句準率等越高越好用 '高' */
+  最優方向?: '低' | '高'
+}
 
 // 分組表頭：全碼 / 簡碼 兩組同表並列，不再需要切換
 type 對比列組 = {
@@ -358,6 +412,8 @@ const ComparisonPage: React.FC = () => {
   const 靜態重碼分析結果 = useAtomValue(靜態重碼分析原子狀態)
   const 速度當量分析結果 = useAtomValue(速度當量分析原子狀態)
   const 簡碼效率分析結果 = useAtomValue(簡碼效率分析原子狀態)
+  const 手感診斷分析結果 = useAtomValue(手感診斷分析原子狀態)
+  const 整句摘要結果 = useAtomValue(整句測評摘要原子狀態)
 
   const [内置方案列表, 設置内置方案列表] = useState<内置方案配置[]>([])
   const [選中對比方案鍵名列表, 設置選中對比方案鍵名列表] = useAtom(選中對比方案鍵名列表原子狀態)
@@ -452,6 +508,8 @@ const ComparisonPage: React.FC = () => {
           靜態重碼分析: 靜態重碼分析結果,
           速度當量分析: 速度當量分析結果,
           簡碼效率分析: 簡碼效率分析結果,
+          字根手感分析: 合併當前字根手感(當前方案.測評結果?.字根手感, 手感診斷分析結果),
+          整句測評: 整句摘要結果 ?? 當前方案.測評結果?.整句測評 ?? null,
         })
       }
 
@@ -474,6 +532,8 @@ const ComparisonPage: React.FC = () => {
           靜態重碼分析: 本地方案.測評結果?.靜態重碼分析 ?? null,
           速度當量分析: 本地方案.測評結果?.速度當量分析 ?? null,
           簡碼效率分析: 本地方案.測評結果?.簡碼效率分析 ?? null,
+          字根手感分析: 本地方案.測評結果?.字根手感 ?? null,
+          整句測評: 本地方案.測評結果?.整句測評 ?? null,
         })
       }
 
@@ -514,6 +574,8 @@ const ComparisonPage: React.FC = () => {
             靜態重碼分析: 測評結果?.靜態重碼分析 || null,
             速度當量分析: 測評結果?.速度當量分析 || null,
             簡碼效率分析: 測評結果?.簡碼效率分析 || null,
+            字根手感分析: 測評結果?.字根手感 || null,
+            整句測評: 測評結果?.整句測評 || null,
           })
         }
 
@@ -547,6 +609,8 @@ const ComparisonPage: React.FC = () => {
     靜態重碼分析結果,
     速度當量分析結果,
     簡碼效率分析結果,
+    手感診斷分析結果,
+    整句摘要結果,
     選中對比方案鍵名列表,
     内置方案列表,
     本地方案列表,
@@ -743,6 +807,131 @@ const ComparisonPage: React.FC = () => {
     ] as TableColumnsType<對比方案數據介面>
   }
 
+  // 字根手感列：全碼、簡碼各五列（差手感占比 + 四類加權頻率），百分比越低越順手
+  const 獲取字根手感列 = (來源: 字頻來源型别): TableColumnsType<對比方案數據介面> => {
+    const 來源鍵 = 手感字頻鍵映射[來源]
+    const 取分項 = (record: 對比方案數據介面, 碼名稱: 全碼簡碼型别) =>
+      record.字根手感分析?.各字頻?.[來源鍵]?.[碼名稱]
+
+    const 建百分比列 = (
+      key: string,
+      title: string,
+      取值: (record: 對比方案數據介面) => number | undefined
+    ): 對比列 => ({
+      title,
+      key,
+      sorter: (a, b) => {
+        const a值 = 取值(a)
+        const b值 = 取值(b)
+        if (a值 === undefined) return 1
+        if (b值 === undefined) return -1
+        return a值 - b值
+      },
+      提取數值: 取值,
+      render: (_: unknown, record: 對比方案數據介面) => {
+        const 值 = 取值(record)
+        return 值 !== undefined ? `${值.toFixed(2)}%` : '-'
+      },
+    })
+
+    const 建一組 = (碼名稱: 全碼簡碼型别): 對比列[] => {
+      const 占比列 = 建百分比列(`${碼名稱}-差手感占比`, '差手感占比', record => {
+        const 值 = 取分項(record, 碼名稱)?.差手感占比
+        return 值 !== undefined ? 值 * 100 : undefined
+      })
+      const 類别列 = (['大跨', '小跨', '干擾', '錯手'] as const).map(類别 =>
+        建百分比列(`${碼名稱}-${類别}`, 類别, record => {
+          const 值 = 取分項(record, 碼名稱)?.類别統計?.[類别]?.加權頻率
+          return 值 !== undefined ? 值 * 100 : undefined
+        })
+      )
+      return [占比列, ...類别列]
+    }
+
+    return [
+      方案名列,
+      建分組('全碼', 建一組('全碼')),
+      建分組('簡碼', 建一組('簡碼')),
+    ] as TableColumnsType<對比方案數據介面>
+  }
+
+  // 整句測評列：句準率等越高越好，全碼/簡碼的按鍵、碼長、當量、同指率越低越好
+  const 獲取整句測評列 = (): TableColumnsType<對比方案數據介面> => {
+    const 取摘要 = (record: 對比方案數據介面): 整句測評摘要介面 | null => record.整句測評 ?? null
+    const 取分項 = (record: 對比方案數據介面, 碼名稱: 全碼簡碼型别): 整句指標摘要介面 | undefined =>
+      取摘要(record)?.[碼名稱]
+
+    const 建數值列 = (
+      key: string,
+      title: string,
+      取值: (record: 對比方案數據介面) => number | undefined,
+      格式: (值: number) => string,
+      方向: '低' | '高' = '低'
+    ): 對比列 => ({
+      title,
+      key,
+      最優方向: 方向,
+      sorter: (a, b) => {
+        const a值 = 取值(a)
+        const b值 = 取值(b)
+        if (a值 === undefined) return 1
+        if (b值 === undefined) return -1
+        return a值 - b值
+      },
+      提取數值: 取值,
+      render: (_: unknown, record: 對比方案數據介面) => {
+        const 值 = 取值(record)
+        return 值 !== undefined ? 格式(值) : '-'
+      },
+    })
+
+    const 百分 = (值: number) => `${值.toFixed(2)}%`
+    const 三位 = (值: number) => 值.toFixed(3)
+
+    const 句準列: 對比列[] = [
+      建數值列('句準率', '句準率', record => 取摘要(record)?.句準.首準率, 百分, '高'),
+      建數值列('字準率', '字準率', record => 取摘要(record)?.句準.字準率, 百分, '高'),
+      建數值列(
+        '逐字首選字準率',
+        '逐字首選·字準率',
+        record => 取摘要(record)?.句準.逐字首選?.字準率,
+        百分,
+        '高'
+      ),
+      建數值列(
+        '提前上屏準確率',
+        '提前上屏·準確率',
+        record => 取摘要(record)?.句準.提前上屏?.上屏準確率,
+        百分,
+        '高'
+      ),
+    ]
+
+    const 建一組 = (碼名稱: 全碼簡碼型别): 對比列[] => [
+      建數值列(`${碼名稱}-每字按鍵`, '每字按鍵', record => 取分項(record, 碼名稱)?.每字按鍵, 三位),
+      建數值列(`${碼名稱}-每字碼長`, '每字碼長', record => 取分項(record, 碼名稱)?.每字碼長, 三位),
+      建數值列(`${碼名稱}-選重率`, '選重率', record => 取分項(record, 碼名稱)?.選重率, 百分),
+      建數值列(`${碼名稱}-鍵均當量`, '鍵均當量', record => 取分項(record, 碼名稱)?.鍵均當量, 三位),
+      建數值列(`${碼名稱}-同指率`, '同指率', record => 取分項(record, 碼名稱)?.同指率, 百分),
+    ]
+
+    if (手機) {
+      return [
+        窄表方案列,
+        ...句準列,
+        ...建一組('全碼'),
+        ...建一組('簡碼'),
+      ] as TableColumnsType<對比方案數據介面>
+    }
+
+    return [
+      窄表方案列,
+      ...句準列,
+      建分組('全碼', 建一組('全碼')),
+      建分組('簡碼', 建一組('簡碼')),
+    ] as TableColumnsType<對比方案數據介面>
+  }
+
   // 動態重碼率列通用生成器（frequency-desc 與 original-order 共用，全碼/簡碼兩組並列）
   const 建立動態重碼率列 = (
     配置: readonly { key: string; title: string; dataKey: string }[]
@@ -825,7 +1014,7 @@ const ComparisonPage: React.FC = () => {
         .map(r => 提取(r))
         .filter((v): v is number => v !== undefined && Number.isFinite(v))
       if (!有效.length) return col
-      const 最優 = Math.min(...有效)
+      const 最優 = (col as 對比列).最優方向 === '高' ? Math.max(...有效) : Math.min(...有效)
       const 原渲染 = col.render as 渲染函數
       return {
         ...col,
@@ -858,6 +1047,10 @@ const ComparisonPage: React.FC = () => {
           return 建立動態重碼率列(動態重碼率原序配置)
         case '當量與效率':
           return 獲取當量與效率列(當前字頻來源)
+        case '字根手感':
+          return 獲取字根手感列(當前字頻來源)
+        case '整句測評':
+          return 獲取整句測評列()
         default:
           return 獲取靜態重碼字數列()
       }
@@ -866,9 +1059,9 @@ const ComparisonPage: React.FC = () => {
   }, [當前分析類型, 當前字頻來源, 對比方案列表, 手機])
 
   const 分析類型標題 = 分析類型全名[當前分析類型]
-  const 需字頻來源 = 當前分析類型 === '當量與效率'
-  /** 當量與效率的 10 個數值列短小，按固定列寬排；其餘分析是 15 列的寬表，交由内容撑開 */
-  const 窄表 = 需字頻來源
+  const 需字頻來源 = 當前分析類型 === '當量與效率' || 當前分析類型 === '字根手感'
+  /** 當量與效率的 10 個數值列短小，按固定列寬排；其餘分析是寬表，交由内容撑開 */
+  const 窄表 = 當前分析類型 === '當量與效率'
   /** 窄表的最小内容寬：方案名列 + 每個數值列的下限（「一級簡碼當量」六字約 106px，取 118），不足時由外層橫向滚動 */
   const 窄表最小寬 = (手機 ? 112 : 260) + (當量配置.length + N值配置.length) * 118
 
@@ -882,8 +1075,8 @@ const ComparisonPage: React.FC = () => {
           {當前方案?.元數據?.方案名 && <Tag bordered={false}>當前：{當前方案.元數據.方案名}</Tag>}
         </Space>
         <Paragraph type="secondary" style={{ margin: '6px 0 0' }}>
-          把多個方案擺在同一張表裏比：重碼、選重、當量與效率，所有指標都是越低越好，
-          每列最低值已標緑。
+          把多個方案擺在同一張表裏比：重碼、選重、當量與效率、字根手感與整句測評。
+          每列最優值已標緑（多數指標越低越好，句準率等越高越好）。
         </Paragraph>
       </div>
 
@@ -957,7 +1150,7 @@ const ComparisonPage: React.FC = () => {
           <卡片補充>
             <Text type="secondary" style={{ fontSize: 12 }}>
               {對比方案列表.length > 0
-                ? `已選 ${對比方案列表.length} 個方案 · 每列最低值標緑`
+                ? `已選 ${對比方案列表.length} 個方案 · 每列最優值標緑`
                 : '尚未選擇方案'}
             </Text>
           </卡片補充>
@@ -1013,6 +1206,18 @@ const ComparisonPage: React.FC = () => {
             </div>
           )}
         </div>
+        {當前分析類型 === '字根手感' && (
+          <Paragraph type="secondary" style={{ margin: '10px 0 0', fontSize: 12 }}>
+            按字頻加權；大跨／小跨／干擾／錯手四類可重疊，所以四列之和可能大於「差手感占比」。
+            同一字頻來源內並排比較，字頻來源可在上方切換。
+          </Paragraph>
+        )}
+        {當前分析類型 === '整句測評' && (
+          <Paragraph type="secondary" style={{ margin: '10px 0 0', fontSize: 12 }}>
+            整句測評固定用 nova-eval 全量語料與内置模型跑；「-」表示該方案尚無整句摘要。
+            句準率、字準率、逐字首選、提前上屏準確率越高越好，其餘越低越好。
+          </Paragraph>
+        )}
       </Card>
 
       {/* 選擇方案彈窗 */}

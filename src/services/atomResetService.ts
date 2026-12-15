@@ -11,6 +11,7 @@ import type { 簡碼效率分析結果介面 } from '@/atoms/shortCodeEfficiency
 import type { 當量詳情數據介面, 速度當量分析結果介面 } from '@/atoms/speedEquivalent'
 import type { 靜態重碼分析結果介面 } from '@/atoms/staticDuplicate'
 import type { 測評結果鍵 } from '@/schemas/importScheme'
+import type { 整句測評摘要介面 } from '@/services/sentenceEvaluationService'
 import type { 碼表型别, 處理後的碼表結果介面 } from '@/types'
 import type { 方案配置介面 } from '@/types/scheme'
 
@@ -25,6 +26,7 @@ export interface AtomSetters {
   設置簡碼效率分析結果: (value: 簡碼效率分析結果介面 | null) => void
   設置鍵位熱力分析結果: (value: 鍵位熱力分析結果介面 | null) => void
   設置手感診斷分析結果: (value: 手感診斷結果介面 | null) => void
+  設置整句測評摘要: (value: 整句測評摘要介面 | null) => void
 }
 
 /**
@@ -41,6 +43,7 @@ export function 清空所有Atom(setters: AtomSetters) {
   setters.設置簡碼效率分析結果(null)
   setters.設置鍵位熱力分析結果(null)
   setters.設置手感診斷分析結果(null)
+  setters.設置整句測評摘要(null)
 }
 
 /** 套用方案時還要改當前方案本身，比單純清空多這一個 setter */
@@ -108,6 +111,9 @@ export async function 應用方案數據(
   寫入<速度當量分析結果介面>('速度當量分析', setters.設置速度當量分析結果)
   寫入<簡碼效率分析結果介面>('簡碼效率分析', setters.設置簡碼效率分析結果)
   寫入<鍵位熱力分析結果介面>('鍵位熱力', setters.設置鍵位熱力分析結果)
+  // 字根手感沒有對應 atom（面板按碼表重算），但方案裏存檔的摘要仍要報已載入
+  if (測評結果.字根手感 !== undefined) 已載入結果.push('字根手感')
+  寫入<整句測評摘要介面>('整句測評', setters.設置整句測評摘要)
 
   return { 方案, 已載入結果, 跳過的結果 }
 }

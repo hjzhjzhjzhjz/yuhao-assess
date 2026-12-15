@@ -20,7 +20,7 @@ import { 方案列表原子狀態, 當前方案原子狀態, 頂欄方案載入�
 import SchemeCard, { type SchemeCardAction } from '@/components/SchemeCard'
 import { useSchemeState } from '@/hooks/useSchemeState'
 import { 應用方案數據, 清空所有Atom } from '@/services/atomResetService'
-import { 收集測評結果 } from '@/services/exportService'
+import { 合併測評結果, 收集測評結果 } from '@/services/exportService'
 import { 創建空白方案, 加載方案, 查找方案鍵名 } from '@/services/schemeService'
 import type { 方案列表項介面, 方案配置介面 } from '@/types/scheme'
 import { 等界面繪製 } from '@/utils/wait-for-paint'
@@ -160,7 +160,12 @@ function HomePage() {
   // 克隆當前方案：原方案快照 + 當前方案改爲克隆名，都帶上測評結果
   const 處理克隆方案 = async (方案: 方案配置介面): Promise<void> => {
     const 現在 = new Date().toISOString()
-    const 快照結果 = 收集測評結果(當前分析結果)
+    // 內置方案卡片由索引生成、不帶 測評結果；若克隆的正是當前方案，用已載入的
+    // 完整方案結果兜底，否則字根手感這類只存在方案 JSON／當前方案裏的塊會丟。
+    const 來源結果 =
+      方案.測評結果 ??
+      (當前方案 && 當前方案.元數據.標識符 === 方案.元數據.標識符 ? 當前方案.測評結果 : undefined)
+    const 快照結果 = 合併測評結果(來源結果, 收集測評結果(當前分析結果))
 
     // 1. 源方案快照存入本地方案列表（若源是按鍵名加載的預設方案，這一步让它成爲可持久化本地方案）
     const 快照: 方案配置介面 = { ...方案, 測評結果: 快照結果 }

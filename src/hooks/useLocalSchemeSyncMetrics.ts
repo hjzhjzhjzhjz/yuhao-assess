@@ -17,13 +17,15 @@
 import { useAtomValue, useSetAtom } from 'jotai'
 import { useEffect, useRef } from 'react'
 import { 動態選重分析原子狀態 } from '@/atoms/dynamicDuplicate'
+import { 手感診斷分析原子狀態 } from '@/atoms/fingeringDiagnosis'
 import { 鍵位熱力分析原子狀態 } from '@/atoms/keyboardHeatmap'
 import { 本地方案列表原子狀態, 當前本地方案標識符原子狀態 } from '@/atoms/localSchemes'
 import { 當前方案原子狀態 } from '@/atoms/scheme'
+import { 整句測評摘要原子狀態 } from '@/atoms/sentenceSummary'
 import { 簡碼效率分析原子狀態 } from '@/atoms/shortCodeEfficiency'
 import { 速度當量分析原子狀態 } from '@/atoms/speedEquivalent'
 import { 靜態重碼分析原子狀態 } from '@/atoms/staticDuplicate'
-import { 收集測評結果 } from '@/services/exportService'
+import { 合併測評結果, 收集測評結果 } from '@/services/exportService'
 
 export function useLocalSchemeSyncMetrics() {
   const 當前本地方案標識符 = useAtomValue(當前本地方案標識符原子狀態)
@@ -42,6 +44,8 @@ export function useLocalSchemeSyncMetrics() {
   const 速度當量 = useAtomValue(速度當量分析原子狀態)
   const 簡碼效率 = useAtomValue(簡碼效率分析原子狀態)
   const 鍵位熱力 = useAtomValue(鍵位熱力分析原子狀態)
+  const 手感診斷 = useAtomValue(手感診斷分析原子狀態)
+  const 整句摘要 = useAtomValue(整句測評摘要原子狀態)
 
   // 標識符剛切換時跳過一次，避免用空數據覆蓋剛恢復的結果
   const 上次激活標識符 = useRef<string | null>(null)
@@ -72,16 +76,18 @@ export function useLocalSchemeSyncMetrics() {
           if (條目.元數據.標識符 !== 當前本地方案標識符) return 條目
           return {
             ...方案,
-            測評結果: {
-              ...方案.測評結果,
-              ...收集測評結果({
+            測評結果: 合併測評結果(
+              方案.測評結果,
+              收集測評結果({
                 靜態重碼分析結果: 靜態重碼,
                 動態選重分析結果: 動態選重,
                 速度當量分析結果: 速度當量,
                 簡碼效率分析結果: 簡碼效率,
                 鍵位熱力分析結果: 鍵位熱力,
-              }),
-            },
+                手感診斷分析結果: 手感診斷,
+                整句測評摘要: 整句摘要,
+              })
+            ),
           }
         })
       )
@@ -92,5 +98,15 @@ export function useLocalSchemeSyncMetrics() {
         clearTimeout(timerRef.current)
       }
     }
-  }, [設置本地方案列表, 當前本地方案標識符, 動態選重, 靜態重碼, 速度當量, 簡碼效率, 鍵位熱力])
+  }, [
+    設置本地方案列表,
+    當前本地方案標識符,
+    動態選重,
+    靜態重碼,
+    速度當量,
+    簡碼效率,
+    鍵位熱力,
+    手感診斷,
+    整句摘要,
+  ])
 }

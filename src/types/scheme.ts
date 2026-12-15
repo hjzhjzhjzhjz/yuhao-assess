@@ -10,6 +10,8 @@
 import type { 鍵位熱力分析結果介面 } from '../atoms/keyboardHeatmap'
 import type { 簡碼效率分析結果介面 } from '../atoms/shortCodeEfficiency'
 import type { 速度當量分析結果介面 } from '../atoms/speedEquivalent'
+import type { 字根手感分析結果介面 } from '../services/fingeringDiagnosisService'
+import type { 整句測評摘要介面 } from '../services/sentenceEvaluationService'
 
 /**
  * 方案元數據
@@ -93,6 +95,12 @@ export interface 方案測評結果介面 {
 
   // 鍵位熱力分析
   鍵位熱力?: 鍵位熱力分析結果介面
+
+  // 字根手感分析（方案對比用，存五個字頻來源的摘要）
+  字根手感?: 字根手感分析結果介面
+
+  // 整句測評（方案對比用，nova-eval 全量語料上的摘要）
+  整句測評?: 整句測評摘要介面
 }
 
 /**

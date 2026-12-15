@@ -5,6 +5,7 @@ import { 動態選重分析原子狀態 } from '@/atoms/dynamicDuplicate'
 import { 手感診斷分析原子狀態 } from '@/atoms/fingeringDiagnosis'
 import { 鍵位熱力分析原子狀態 } from '@/atoms/keyboardHeatmap'
 import { 當前方案原子狀態 } from '@/atoms/scheme'
+import { 整句測評摘要原子狀態 } from '@/atoms/sentenceSummary'
 import { 簡碼效率分析原子狀態 } from '@/atoms/shortCodeEfficiency'
 import { 當量詳情原子狀態, 速度當量分析原子狀態 } from '@/atoms/speedEquivalent'
 import { 靜態重碼分析原子狀態 } from '@/atoms/staticDuplicate'
@@ -30,6 +31,7 @@ export function useSchemeState() {
   const 設置簡碼效率分析結果 = useSetAtom(簡碼效率分析原子狀態)
   const 設置鍵位熱力分析結果 = useSetAtom(鍵位熱力分析原子狀態)
   const 設置手感診斷分析結果 = useSetAtom(手感診斷分析原子狀態)
+  const 設置整句測評摘要 = useSetAtom(整句測評摘要原子狀態)
 
   const 方案Setters = useMemo<方案應用Setters>(
     () => ({
@@ -44,6 +46,7 @@ export function useSchemeState() {
       設置簡碼效率分析結果,
       設置鍵位熱力分析結果,
       設置手感診斷分析結果,
+      設置整句測評摘要,
     }),
     [
       設置當前方案,
@@ -57,6 +60,7 @@ export function useSchemeState() {
       設置簡碼效率分析結果,
       設置鍵位熱力分析結果,
       設置手感診斷分析結果,
+      設置整句測評摘要,
     ]
   )
 
@@ -65,6 +69,8 @@ export function useSchemeState() {
   const 速度當量分析結果 = useAtomValue(速度當量分析原子狀態)
   const 簡碼效率分析結果 = useAtomValue(簡碼效率分析原子狀態)
   const 鍵位熱力分析結果 = useAtomValue(鍵位熱力分析原子狀態)
+  const 手感診斷分析結果 = useAtomValue(手感診斷分析原子狀態)
+  const 整句測評摘要 = useAtomValue(整句測評摘要原子狀態)
 
   const 當前分析結果 = useMemo<分析結果集>(
     () => ({
@@ -73,8 +79,18 @@ export function useSchemeState() {
       速度當量分析結果,
       簡碼效率分析結果,
       鍵位熱力分析結果,
+      手感診斷分析結果,
+      整句測評摘要,
     }),
-    [靜態重碼分析結果, 動態選重分析結果, 速度當量分析結果, 簡碼效率分析結果, 鍵位熱力分析結果]
+    [
+      靜態重碼分析結果,
+      動態選重分析結果,
+      速度當量分析結果,
+      簡碼效率分析結果,
+      鍵位熱力分析結果,
+      手感診斷分析結果,
+      整句測評摘要,
+    ]
   )
 
   return { 方案Setters, 當前分析結果 }

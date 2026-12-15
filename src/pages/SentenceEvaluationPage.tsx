@@ -21,13 +21,14 @@ import {
   Upload,
 } from 'antd'
 import type { ColumnsType } from 'antd/es/table'
-import { useAtom } from 'jotai'
+import { useAtom, useSetAtom } from 'jotai'
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Link } from 'react-router-dom'
 import styled from 'styled-components'
 import { 碼表原子狀態 } from '@/atoms/codeTable'
 import { 當量表原子狀態 } from '@/atoms/equivTable'
 import { 當前方案原子狀態 } from '@/atoms/scheme'
+import { 整句測評摘要原子狀態 } from '@/atoms/sentenceSummary'
 import { 連擊分析面板 } from '@/components/BigramAnalysisPanel'
 import { useIsStuck } from '@/hooks/useIsStuck'
 import type { 語料元數據 } from '@/services/corpusMeta'
@@ -64,7 +65,7 @@ import type {
   整句測評結果介面,
   選重次數分佈項,
 } from '@/services/sentenceEvaluationService'
-import { 計算整句測評 } from '@/services/sentenceEvaluationService'
+import { 建立整句測評摘要, 計算整句測評 } from '@/services/sentenceEvaluationService'
 import { 下載文本文件, 生成首選結果文件 } from '@/services/sentenceExportService'
 import { worker可用, 中止Worker, 請求Worker } from '@/services/workerClient'
 import type { 整句回傳 } from '@/services/workerTypes'
@@ -464,6 +465,7 @@ const 整句測評頁: React.FC = () => {
   const [碼表數據] = useAtom(碼表原子狀態)
   const [當前方案] = useAtom(當前方案原子狀態)
   const [當量表] = useAtom(當量表原子狀態)
+  const 設置整句測評摘要 = useSetAtom(整句測評摘要原子狀態)
 
   const 處理後碼表 = 碼表數據 as 處理後的碼表結果介面 | null
 
@@ -533,6 +535,28 @@ const 整句測評頁: React.FC = () => {
   const 碼表會話 = useRef(new WeakMap<object, number>())
   const 會話序號 = useRef(0)
 
+  /* 把 nova-eval 這一輪壓成摘要留給方案對比：其它語料（上傳）的數字不能和基準並排，
+     所以只在默認語料上發佈；中止的半輪也不發佈，避免把部分結果當成完整結果。 */
+  const 發佈對比摘要 = useCallback(
+    (測評結果: 整句測評結果介面, 句準結果: 句準結果, 清單: 測評清單) => {
+      if (!是nova語料 || 清單.語料.檔名 !== 'nova-eval.tsv') return
+      設置整句測評摘要(
+        建立整句測評摘要({
+          結果: 測評結果,
+          句準: 句準結果,
+          語料: {
+            來源: 清單.語料.來源,
+            句數: 清單.語料.句數,
+            字數: 清單.語料.字數,
+            領域數: 清單.語料.領域數,
+            哈希: 清單.語料.哈希,
+          },
+        })
+      )
+    },
+    [是nova語料, 設置整句測評摘要]
+  )
+
   const 執行測評 = useCallback(
     async (強制重測 = false) => {
       if (!處理後碼表) {
@@ -577,6 +601,7 @@ const 整句測評頁: React.FC = () => {
             設置結果(緩存.結果)
             設置句準(緩存.句準)
             設置測評清單(緩存.清單)
+            發佈對比摘要(緩存.結果, 緩存.句準, 緩存.清單)
             設置上次測評參數({ 碼表: 處理後碼表, 語料: 當前語料 })
             設置緩存狀態({ 命中: true, 時間戳: 緩存.時間戳 })
             設置缺字展開(false)
@@ -652,6 +677,7 @@ const 整句測評頁: React.FC = () => {
         })
         if (序號 === 運行序號.current) {
           設置測評清單(清單)
+          if (!解碼結果.句準.已中止) 發佈對比摘要(測評結果, 解碼結果.句準, 清單)
           /* 中止後的分母不同，不能拿部分結果污染完整緩存 */
           if (!解碼結果.句準.已中止) {
             const 時間戳 = Date.now()
@@ -690,6 +716,7 @@ const 整句測評頁: React.FC = () => {
       是nova語料,
       上傳檔名,
       語料元數據,
+      發佈對比摘要,
     ]
   )
 

@@ -88,7 +88,7 @@ export const 方案配置Schema = z
   .passthrough()
 
 // ============================================================
-// 測評結果：5 類核心結果各自 Schema
+// 測評結果：各類核心結果各自 Schema
 // ============================================================
 
 /** 某字符集的靜態重碼數據 */
@@ -206,8 +206,97 @@ export const 鍵位熱力分析Schema = z
   .passthrough()
   .refine(至少一個有效字段, '鍵位熱力分析没有任何有效結果')
 
+/** 字根手感：按字頻來源存全碼/簡碼摘要，至少 1 個來源 */
+const 手感類别統計Schema = z.object({
+  加權頻率: z.number(),
+  出現字符數: z.number(),
+})
+
+const 手感分項摘要Schema = z.object({
+  參照字符數: z.number(),
+  參照總頻率: z.number(),
+  命中字符數: z.number(),
+  差手感加權頻率: z.number(),
+  差手感占比: z.number(),
+  類别統計: z.record(z.string(), 手感類别統計Schema),
+})
+
+const 字根手感來源結果Schema = z.object({
+  全碼: 手感分項摘要Schema,
+  簡碼: 手感分項摘要Schema,
+})
+
+export const 字根手感分析Schema = z
+  .object({
+    各字頻: z.record(z.string(), 字根手感來源結果Schema),
+    更新時間: z.string().optional(),
+  })
+  .passthrough()
+  .refine(obj => Object.keys(obj.各字頻).length > 0, '字根手感没有任何有效結果')
+
+/** 整句測評：摘要型別，句準 + 全碼/簡碼標量指標 */
+const 整句指標摘要Schema = z.object({
+  句數: z.number(),
+  總字數: z.number(),
+  總按鍵數: z.number(),
+  每字按鍵: z.number(),
+  每句按鍵: z.number(),
+  每字碼長: z.number(),
+  選重次數: z.number(),
+  選重率: z.number(),
+  每字選重: z.number(),
+  每句選重分位: z.object({ p50: z.number(), p90: z.number(), p99: z.number() }),
+  鍵均當量: z.number(),
+  同指率: z.number(),
+  均衡度: z.number(),
+  左手比例: z.number(),
+  右手比例: z.number(),
+})
+
+const 整句句準摘要Schema = z.object({
+  句數: z.number(),
+  首準率: z.number(),
+  字準率: z.number(),
+  置信區間: z.tuple([z.number(), z.number()]),
+  逐字首選: z
+    .object({ 句數: z.number(), 句準率: z.number(), 字準率: z.number() })
+    .nullable()
+    .optional(),
+  提前上屏: z
+    .object({ 覆蓋率: z.number(), 上屏準確率: z.number(), 正確前綴覆蓋率: z.number() })
+    .nullable()
+    .optional(),
+  搜索誤差: z
+    .object({
+      復算句數: z.number(),
+      救回句數: z.number(),
+      救回率: z.number(),
+      寬束句準率: z.number(),
+    })
+    .nullable()
+    .optional(),
+})
+
+export const 整句測評Schema = z
+  .object({
+    語料: z.object({
+      來源: z.string(),
+      句數: z.number(),
+      字數: z.number(),
+      領域數: z.number(),
+      哈希: z.string(),
+    }),
+    句準: 整句句準摘要Schema,
+    全碼: 整句指標摘要Schema,
+    簡碼: 整句指標摘要Schema,
+    使用詞表: z.boolean(),
+    缺字句數: z.number(),
+    更新時間: z.string().optional(),
+  })
+  .passthrough()
+
 /**
- * 測評結果的 5 類核心 Schema 對照表。
+ * 測評結果的核心 Schema 對照表。
  * key 同時是 方案測評結果介面 的字段名、以及提示語顯示的名稱。
  */
 export const 測評結果Schemas = {
@@ -216,6 +305,8 @@ export const 測評結果Schemas = {
   速度當量分析: 速度當量分析Schema,
   簡碼效率分析: 簡碼效率分析Schema,
   鍵位熱力: 鍵位熱力分析Schema,
+  字根手感: 字根手感分析Schema,
+  整句測評: 整句測評Schema,
 } as const
 
 export type 測評結果鍵 = keyof typeof 測評結果Schemas
@@ -241,7 +332,7 @@ export function 格式化校驗錯誤(error: z.ZodError): string {
 export interface 導入校驗成功結果 {
   成功: true
   方案: z.infer<typeof 方案配置Schema>
-  /** 通過校驗、可安全寫入 atom 的測評結果（只含 5 類核心結果） */
+  /** 通過校驗、可安全寫入 atom 的測評結果（含全部已登記的結果類） */
   測評結果: Partial<Record<測評結果鍵, unknown>>
   /** 存在但校驗未通過、被跳過的結果名稱 */
   跳過的結果: string[]

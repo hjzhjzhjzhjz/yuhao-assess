@@ -34,14 +34,20 @@
  * 以免和網頁端算出不同的結果。瀏覽器 API（fetch）在下面用本地文件墊片。
  */
 
+import { existsSync } from 'node:fs'
 import path from 'node:path'
 
 const APP_DIR = path.resolve(import.meta.dir, '..')
 const PUBLIC_DIR = path.join(APP_DIR, 'public')
 const DATA_REPO = path.resolve(APP_DIR, '../yuhao-assess-data')
 const TABLES_DIR = path.join(DATA_REPO, 'tables')
-const SCHEMES_DIR = path.join(DATA_REPO, 'schemes')
+/** 有數據倉就寫數據倉；没有時直接改本站 public/schemes（站上用的就是這份） */
+const 數據倉方案目録 = path.join(DATA_REPO, 'schemes')
+const SCHEMES_DIR = existsSync(數據倉方案目録)
+  ? 數據倉方案目録
+  : path.join(APP_DIR, 'public/schemes')
 const CACHE_DIR = path.join(APP_DIR, '.cache/tables')
+const 語料緩存路徑 = path.join(APP_DIR, '.cache/nova-eval.tsv')
 
 // ---------------------------------------------------------------------------
 // 瀏覽器 API 墊片：服務層用 fetch('/settings/...') 讀數據，這裏改讀本地 public/
@@ -49,8 +55,16 @@ const CACHE_DIR = path.join(APP_DIR, '.cache/tables')
 const 原生fetch = globalThis.fetch
 globalThis.fetch = (async (資源: unknown, 選項?: unknown) => {
   const url = String(資源)
-  if (url.startsWith('/')) {
-    const 文件路徑 = path.join(PUBLIC_DIR, url)
+  // Bun 裏 import.meta.env.BASE_URL 未定義時，公開路徑() 會拼出 'undefined/data/...'，
+  // 這裡把這個前綴也當成本地根路徑處理，讓整句模型／delta 表能從 public/ 讀到。
+  let 路徑 = url
+  if (路徑.startsWith('undefined/')) 路徑 = `/${路徑.slice('undefined/'.length)}`
+  else if (路徑.startsWith('undefined') && !路徑.startsWith('undefined://')) {
+    // 前綴為 undefined 時字串相加沒有斜線：'undefined' + 'data/...' = 'undefineddata/...'
+    路徑 = `/${路徑.slice('undefined'.length)}`
+  }
+  if (路徑.startsWith('/')) {
+    const 文件路徑 = path.join(PUBLIC_DIR, 路徑)
     if (!(await Bun.file(文件路徑).exists())) return new Response('', { status: 404 })
     return new Response(Bun.file(文件路徑))
   }
@@ -61,6 +75,18 @@ const { runAllAnalyses } = await import('../src/cli/analyzer.ts')
 const { 簡碼效率N值列表 } = await import('../src/services/shortCodeEfficiencyService.ts')
 const { 碼表處理服務實例 } = await import('../src/services/codeTableService.ts')
 const { 默認選重鍵表 } = await import('../src/types/scheme.ts')
+const { 計算語料元數據 } = await import('../src/services/corpusMeta.ts')
+const { 解析nova文本 } = await import('../src/services/novaEvalCorpus.ts')
+const { 手感字頻來源列表, 取手感分項摘要, 診斷碼表手感 } = await import(
+  '../src/services/fingeringDiagnosisService.ts'
+)
+const { 計算整句測評, 建立整句測評摘要 } = await import(
+  '../src/services/sentenceEvaluationService.ts'
+)
+const { 加載4gramDelta表, 加載内置整句模型, 建立整句引擎, 評估句準率 } = await import(
+  '../src/services/sentenceEngine/index.ts'
+)
+const { loadCharFrequency, loadEquivTable } = await import('../src/cli/node-adapter.ts')
 
 // ---------------------------------------------------------------------------
 // 工具
@@ -109,7 +135,7 @@ async function 取得碼表文本(
     return { 文本: await 讀取碼表文本(緩存路徑), 來源: '緩存' }
   }
 
-  const 響應 = await 原生fetch(下載鏈接, { signal: AbortSignal.timeout(60_000) })
+  const 響應 = await 原生fetch(下載鏈接, { signal: AbortSignal.timeout(180_000) })
   if (!響應.ok) {
     throw new Error(`下載碼表失敗 HTTP ${響應.status}: ${下載鏈接}`)
   }
@@ -155,6 +181,111 @@ function 去時間戳(值: unknown): unknown {
 }
 
 // ---------------------------------------------------------------------------
+// 對比頁新增的兩類摘要：字根手感、整句測評
+// ---------------------------------------------------------------------------
+
+/** 抓一次 nova-eval 語料並緩存到 .cache，避免每跑一次都重新下載 */
+async function 取得nova語料(): Promise<{
+  句子: string[]
+  領域: string[]
+  來源: string
+}> {
+  const 鏡像 = [
+    'https://cdn.jsdelivr.net/gh/nova-ime/nova-eval@main/data/nova-eval.tsv',
+    'https://raw.githubusercontent.com/nova-ime/nova-eval/main/data/nova-eval.tsv',
+    'https://gcore.jsdelivr.net/gh/nova-ime/nova-eval@main/data/nova-eval.tsv',
+  ]
+  let 文本: string | null = null
+  if (await Bun.file(語料緩存路徑).exists()) {
+    文本 = await Bun.file(語料緩存路徑).text()
+  } else {
+    let 最後錯誤: unknown = null
+    for (const 地址 of 鏡像) {
+      try {
+        const 響應 = await 原生fetch(地址, { signal: AbortSignal.timeout(180_000) })
+        if (!響應.ok) {
+          最後錯誤 = new Error(`HTTP ${響應.status}`)
+          continue
+        }
+        文本 = await 響應.text()
+        if (文本.trim()) {
+          await Bun.write(語料緩存路徑, 文本)
+          break
+        }
+        文本 = null
+      } catch (錯誤) {
+        最後錯誤 = 錯誤
+      }
+    }
+    if (!文本) {
+      throw new Error(
+        `下載 nova-eval 失敗：${最後錯誤 instanceof Error ? 最後錯誤.message : String(最後錯誤)}`
+      )
+    }
+  }
+  const 解析 = 解析nova文本(文本)
+  return {
+    句子: 解析.句子,
+    領域: 解析.領域,
+    來源: 鏡像[0] as string,
+  }
+}
+
+/** 全碼/簡碼兩套碼表 × 五個字頻來源的字根手感摘要 */
+async function 計算字根手感摘要(
+  處理結果: Awaited<ReturnType<typeof 碼表處理服務實例.處理原始碼表>>,
+  選重鍵表: Record<string, string>
+) {
+  const 各字頻: Record<string, unknown> = {}
+  for (const 來源 of 手感字頻來源列表) {
+    const 字頻 = await loadCharFrequency(來源)
+    各字頻[來源] = {
+      全碼: 取手感分項摘要(診斷碼表手感(處理結果.全碼加選重鍵表, 字頻, 選重鍵表)),
+      簡碼: 取手感分項摘要(診斷碼表手感(處理結果.簡碼加選重鍵表, 字頻, 選重鍵表)),
+    }
+  }
+  return { 各字頻, 更新時間: new Date().toISOString() }
+}
+
+/** 整句測評摘要：固定 nova-eval 全量語料 + 内置模型 */
+async function 計算整句摘要(
+  處理結果: Awaited<ReturnType<typeof 碼表處理服務實例.處理原始碼表>>,
+  選重鍵表: Record<string, string>,
+  語料: { 句子: string[]; 領域: string[]; 來源: string },
+  模型: Awaited<ReturnType<typeof 加載内置整句模型>>,
+  當量表: Record<string, number>,
+  delta表: Awaited<ReturnType<typeof 加載4gramDelta表>>
+) {
+  const [字頻, 詞頻] = await Promise.all([
+    Bun.file(path.join(PUBLIC_DIR, 'data/charAbsoluteFrequencyZhihu.json')).json(),
+    Bun.file(path.join(PUBLIC_DIR, 'data/wordAbsoluteFrequencySC.json')).json(),
+  ])
+  const 引擎 = 建立整句引擎(模型, 處理結果, 字頻, 詞頻)
+  const 句準 = await 評估句準率(引擎.解碼器, 處理結果, 語料.句子, {
+    上限: 語料.句子.length,
+    每片毫秒: 1000,
+    應中止: () => false,
+    當量表,
+    詞圖: 引擎.詞圖,
+    領域: 語料.領域,
+    delta表,
+  })
+  const 測評 = 計算整句測評(處理結果, 語料.句子, { 當量表, 選重鍵表 })
+  const 元數據 = 計算語料元數據(語料.句子, 語料.領域)
+  return 建立整句測評摘要({
+    結果: 測評,
+    句準,
+    語料: {
+      來源: 語料.來源,
+      句數: 元數據.句數,
+      字數: 元數據.字數,
+      領域數: 元數據.領域數,
+      哈希: 元數據.哈希,
+    },
+  })
+}
+
+// ---------------------------------------------------------------------------
 // 主流程
 // ---------------------------------------------------------------------------
 
@@ -194,6 +325,15 @@ async function main() {
   const 已更新: string[] = []
   const 未變: string[] = []
   const 已跳過: Array<{ 方案: string; 原因: string }> = []
+
+  console.log('📥 準備整句測評語料、模型與當量表…')
+  const 語料 = await 取得nova語料()
+  const [模型, delta表, 當量表] = await Promise.all([
+    加載内置整句模型(),
+    加載4gramDelta表(),
+    loadEquivTable(),
+  ])
+  console.log(`   語料 ${語料.句子.length} 句`)
 
   for (const 鍵名 of 方案鍵名列表) {
     const 方案路徑 = path.join(SCHEMES_DIR, `${鍵名}.json`)
@@ -248,6 +388,15 @@ async function main() {
         },
       })
 
+      const 手感起 = Date.now()
+      const 字根手感 = await 計算字根手感摘要(處理結果, 選重鍵表)
+      const 整句起 = Date.now()
+      const 整句測評 = await 計算整句摘要(處理結果, 選重鍵表, 語料, 模型, 當量表, delta表)
+      console.log(
+        `   ⏱ 字根手感 ${((整句起 - 手感起) / 1000).toFixed(1)}s，整句測評 ${((Date.now() - 整句起) / 1000).toFixed(1)}s`
+      )
+      const 完整測評 = { ...測評結果, 字根手感, 整句測評 }
+
       const 舊值 = 配置.測評結果?.速度當量分析?.繁簡聯合字頻全碼速度當量
       const 新值 = 測評結果.速度當量分析?.繁簡聯合字頻全碼速度當量 as number
       const 差值 = typeof 舊值 === 'number' ? 新值 - 舊值 : NaN
@@ -255,7 +404,7 @@ async function main() {
       // 逐塊比對：算出來和存檔一樣就把舊的那一塊原樣留下（連它的時間戳一起），
       // 這樣没變的方案文件連一個字節都不會動。
       const 舊測評 = (配置.測評結果 ?? {}) as Record<string, unknown>
-      const 新測評: Record<string, unknown> = { ...測評結果 }
+      const 新測評: Record<string, unknown> = { ...完整測評 }
       const 變了的塊: string[] = []
       for (const 塊名 of Object.keys(新測評)) {
         if (内容相同(舊測評[塊名], 新測評[塊名])) {
@@ -320,6 +469,8 @@ async function main() {
     console.log('')
     console.log('💡 接下來：把更新後的方案 JSON 同步到本站 public/schemes/ 並提交部署')
   }
+  // 讓出主線程() 用的 MessageChannel 會拖住事件循環，算完要顯式退出
+  process.exit(0)
 }
 
 main().catch(錯誤 => {
