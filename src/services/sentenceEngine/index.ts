@@ -10,14 +10,15 @@ import type { 處理後的碼表結果介面 } from '../../types'
 import { 取鍵對當量 } from '../../utils/equivKey'
 import { 公開路徑 } from '../../utils/publicPath'
 import { 讓出主線程 } from '../../utils/yieldToMain'
-import { 候選上限, type 整句候選, 整句解碼器 } from './decoder'
+import type { 束寬配置 } from './decoder'
+import { 候選上限, 寬束, type 整句候選, 整句解碼器, 默認束寬 } from './decoder'
 import { delta重排上限, type 四元Delta表 } from './delta4gram'
 import { 整句語言模型 } from './hfngmf'
 import type { 詞圖邊 } from './lexicon'
 import { 整句詞圖 } from './lexicon'
 
-export type { 整句候選 } from './decoder'
-export { 候選上限, 整句解碼器 } from './decoder'
+export type { 整句候選, 束寬配置, 束寬階梯項 } from './decoder'
+export { 候選上限, 寬束, 整句解碼器, 默認束寬 } from './decoder'
 export type { 四元Delta表 } from './delta4gram'
 export { delta重排上限, 加載4gramDelta表, 四元Delta文件, 建立4gramDelta表 } from './delta4gram'
 export type { 模型信息介面 } from './hfngmf'
@@ -365,6 +366,7 @@ export interface 逐句明細 {
 export interface 句準結果 {
   /** 參與解碼的句子數（已排除缺字句） */
   句數: number
+  /** 首選與原句一致的句數 */
   首準: number
   /** 原句排第一的比例，0–100 */
   首準率: number
@@ -428,8 +430,26 @@ export interface 句準結果 {
   delta表命中: boolean
   /** 4-gram delta top5 重排的前後對比；没傳 delta 表時爲 null */
   delta重排: Delta重排統計 | null
+  /** 搜索誤差：默認束首選不對的句子用寬束復算，看救回多少；没開復算時爲 null */
+  搜索誤差: 搜索誤差統計 | null
   /** 用户中途按了停止：此時各項統計只含已解碼的那部分句子 */
   已中止: boolean
+}
+
+/** 搜索誤差：把默認束的失敗句用更寬的束重解碼，區分「搜索剪枝剪錯了」與「模型本身排序錯」 */
+export interface 搜索誤差統計 {
+  /** 默認束首選與原句不一致而進入寬束復算的句數 */
+  復算句數: number
+  /** 寬束復算後首選成爲原句的句數（搜索剪枝造成的誤差） */
+  救回句數: number
+  /** 寬束復算後仍不是原句的句數（模型／詞圖本身的錯） */
+  未救回句數: number
+  /** 救回句數 ÷ 復算句數，0–100 */
+  救回率: number
+  /** 若這些失敗句都按寬束算的句準率（(首準 + 救回) ÷ 句數），0–100 */
+  寬束句準率: number
+  /** 寬束配置名 */
+  寬束名稱: string
 }
 
 export interface 句準選項 {
@@ -453,6 +473,12 @@ export interface 句準選項 {
   領域?: string[]
   /** 4-gram delta 表；給了就算 top5 重排前後對比（不影響主指標） */
   delta表?: 四元Delta表 | null
+  /** 主解碼束寬配置；缺省用默認階梯（12 碼内 200，之後逐階收窄，末桶 200） */
+  束寬?: 束寬配置
+  /** 搜索誤差復算用的寬束配置；缺省用寬束（12 碼内 400，末桶 400） */
+  寬束?: 束寬配置
+  /** 默認束首選不對的句子是否用寬束復算，默認 true；關閉時 搜索誤差 爲 null */
+  搜索誤差復算?: boolean
 }
 
 /** 用真解碼器跑句準率：整句逐字全碼連打，看原句在候選裏排第幾 */
@@ -517,6 +543,12 @@ export async function 評估句準率(
   let delta變錯 = 0
   let delta命中 = 0
   const delta變動例: Delta重排統計['變動例'] = []
+  /* 搜索誤差：默認束首選不對的句子用寬束復算；主指標仍只按默認束算，寬束只作對比 */
+  const 主束寬 = 選項.束寬 ?? 默認束寬
+  const 復算束寬 = 選項.寬束 ?? 寬束
+  const 搜索誤差復算 = 選項.搜索誤差復算 ?? true
+  let 復算句數 = 0
+  let 救回句數 = 0
 
   /* 按時間切片而不是按句數：不同碼表/句長下每句 0.1–3ms 都有可能，
      固定 60 句一批在這種 12 萬字碼表上就是一次 100ms 的長任務，頁面會頓。 */
@@ -598,7 +630,7 @@ export async function 評估句準率(
     if (提前句 < 提前上屏上限) {
       /* 這批句子順帶算提前上屏：解碼器本來就會給每個碼長邊界的前綴證據，
          份額够就是「這串碼到這裏已經没有别的解釋」，即輸入法此刻能提交的前綴。 */
-      const 解 = 解碼器.解碼含證據(碼, '', true, true)
+      const 解 = 解碼器.解碼含證據(碼, '', true, true, 主束寬)
       候選 = 解.候選
       提前句 += 1
       提前樣本字數 += 字數
@@ -692,11 +724,17 @@ export async function 評估句準率(
         提前桶.末字 += 末字
       }
     } else {
-      候選 = 解碼器.解碼(碼, '', true, false)
+      候選 = 解碼器.解碼(碼, '', true, false, 主束寬)
     }
     const 首選 = 候選[0]?.文本 ?? ''
     const 位 = 候選.findIndex(候 => 候.文本 === 句)
     句數 += 1
+    if (搜索誤差復算 && 位 !== 0) {
+      復算句數 += 1
+      /* 只復算默認束没排第一的句子：寬束首選若是原句，就是搜索剪枝造成的誤差 */
+      const 寬候選 = 解碼器.解碼(碼, '', true, false, 復算束寬)
+      if ((寬候選[0]?.文本 ?? '') === 句) 救回句數 += 1
+    }
 
     // 字準率按「首選 vs 原句」的編輯距離算，長句錯一兩個字不至於和整句崩掉同罪
     const 錯字 = 編輯距離(首選, 句)
@@ -906,6 +944,17 @@ export async function 評估句準率(
             Delta命中候選數: delta命中,
             候選數: delta重排上限,
             變動例: delta變動例,
+          }
+        : null,
+    搜索誤差:
+      搜索誤差復算 && 句數 > 0
+        ? {
+            復算句數,
+            救回句數,
+            未救回句數: 復算句數 - 救回句數,
+            救回率: 復算句數 > 0 ? (救回句數 / 復算句數) * 100 : 0,
+            寬束句準率: ((首準 + 救回句數) / 句數) * 100,
+            寬束名稱: 復算束寬.名稱,
           }
         : null,
     已中止,

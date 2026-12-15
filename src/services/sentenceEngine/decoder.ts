@@ -10,10 +10,44 @@
 import { CP_EOS, 整句語言模型 } from './hfngmf'
 import type { 整句詞圖, 詞圖邊 } from './lexicon'
 
-/** beam 寬：每個位置最多留幾條路徑 */
-const 位置滿寬 = 200
-const 長輸入門檻 = 12
-const 長輸入寬 = 48
+/** 束寬階梯：按「已消費原始碼長」給每個位置保留多少條路徑 */
+export interface 束寬階梯項 {
+  /** 位置 ≤ 到此值時用這個寬度；null 表示没有上限 */
+  到: number | null
+  寬: number
+}
+
+export interface 束寬配置 {
+  名稱: string
+  階梯: readonly 束寬階梯項[]
+  /** 末桶候選池寬：聚合到這個池寬後，再按詞庫序／分數取候選上限 */
+  末桶寬: number
+}
+
+/** 默認束寬：前 12 碼維持 200，之後逐階收窄；比舊版「12 碼後直接 48」更少剪掉答案 */
+export const 默認束寬: 束寬配置 = {
+  名稱: '默認階梯',
+  階梯: [
+    { 到: 12, 寬: 200 },
+    { 到: 24, 寬: 96 },
+    { 到: 36, 寬: 72 },
+    { 到: null, 寬: 56 },
+  ],
+  末桶寬: 160,
+}
+
+/** 寬束：只對默認束首選不對的句子復算，用來量化「搜索剪枝造成的誤差」 */
+export const 寬束: 束寬配置 = {
+  名稱: '寬束',
+  階梯: [
+    { 到: 12, 寬: 300 },
+    { 到: 24, 寬: 240 },
+    { 到: 36, 寬: 180 },
+    { 到: null, 寬: 128 },
+  ],
+  末桶寬: 300,
+}
+
 /** 返回候選上限；頁面「候選外」與引擎統計必須共用這一個數，不能各寫一套 */
 export const 候選上限 = 20
 /** 鍵流硬上限（關閉自動上屏時可手打整句） */
@@ -78,6 +112,8 @@ interface 桶 {
   項: number[]
   已聚合: boolean
   已截斷: boolean
+  /** 截斷後留下的質量佔截斷前質量的比例（0–1）；没截斷過爲 1 */
+  保留比例: number
 }
 
 interface 完成項 {
@@ -91,14 +127,17 @@ interface 完成項 {
   狀態: number
 }
 
+function 位置寬(位置: number, 束寬: 束寬配置): number {
+  for (const 階 of 束寬.階梯) {
+    if (階.到 === null || 位置 <= 階.到) return 階.寬
+  }
+  return 束寬.階梯[束寬.階梯.length - 1]?.寬 ?? 200
+}
+
 function logsumexp(左: number, 右: number): number {
   const 大 = Math.max(左, 右)
   if (大 === -Infinity) return -Infinity
   return 大 + Math.log(Math.exp(左 - 大) + Math.exp(右 - 大))
-}
-
-function 位置寬(原始長: number): number {
-  return 原始長 > 長輸入門檻 ? 長輸入寬 : 位置滿寬
 }
 
 /** 解析邊後的選名次記號：`;`=2、`'`=3、`0`=10、數字=該名次 */
@@ -185,8 +224,14 @@ export class 整句解碼器 {
   }
 
   /** 解碼成整句候選，按詞庫序（整段命中）與分數（拼出來的整句）排 */
-  解碼(碼: string, 上下文 = '', 允許單字重碼 = true, 需要證據 = true): 整句候選[] {
-    return this.解碼含證據(碼, 上下文, 允許單字重碼, 需要證據).候選
+  解碼(
+    碼: string,
+    上下文 = '',
+    允許單字重碼 = true,
+    需要證據 = true,
+    束寬: 束寬配置 = 默認束寬
+  ): 整句候選[] {
+    return this.解碼含證據(碼, 上下文, 允許單字重碼, 需要證據, 束寬).候選
   }
 
   /**
@@ -195,7 +240,13 @@ export class 整句解碼器 {
    * `需要證據 = false` 時跳過前綴證據的統計——句準率只要候選與名次，
    * 這部分在 12 萬字碼表上約佔解碼時間的一成。
    */
-  解碼含證據(碼: string, 上下文 = '', 允許單字重碼 = true, 需要證據 = true): 解碼結果 {
+  解碼含證據(
+    碼: string,
+    上下文 = '',
+    允許單字重碼 = true,
+    需要證據 = true,
+    束寬: 束寬配置 = 默認束寬
+  ): 解碼結果 {
     const 空: 解碼結果 = {
       候選: [],
       證據: {
@@ -212,10 +263,10 @@ export class 整句解碼器 {
     this.狀態 = []
     this.對數緩存.clear()
     this.評估緩存.clear()
-    const 桶組 = this.建桶(原文, 允許單字重碼, 上下文)
-    const { 完成, 池已截斷 } = this.輸出(原文, 桶組, 長, 允許單字重碼)
+    const 桶組 = this.建桶(原文, 允許單字重碼, 上下文, 束寬)
+    const { 完成, 證據池, 池已截斷, 池保留比例 } = this.輸出(原文, 桶組, 長, 允許單字重碼, 束寬)
     const 證據 = 需要證據
-      ? this.建證據(原文, 桶組, 完成, 池已截斷)
+      ? this.建證據(原文, 桶組, 證據池, 池已截斷, 池保留比例, 長, 束寬)
       : {
           prefixes: [],
           mergedIncompleteTail: false,
@@ -367,18 +418,39 @@ export class 整句解碼器 {
     return 位.map(i => 項列[i] as number)
   }
 
-  /** 聚合 + 截斷到 limit，返回新的凍結桶（已排序） */
+  /**
+   * 聚合同文本 + 按 limit 截斷，並記下截斷保留比例（保留質量 ÷ 截斷前質量）
+   *
+   * 必須先聚合再截斷：舊做法先截再合併，落在第 limit 名外的同文本狀態
+   * 會帶着自己的質量一起丢掉，置信份額被高估。
+   */
   private 去重(桶: 桶, limit: number): 桶 {
-    const 超限 = 桶.項.length > limit
-    const 項 = this.取前N(桶.項, limit)
-    if (桶.已聚合) {
-      return { 項, 已聚合: true, 已截斷: 桶.已截斷 || 超限 }
+    if (!桶.已聚合) this.聚合(桶)
+    const 全部 = 桶.項
+    const 超限 = 全部.length > limit
+    const 項 = this.取前N(全部, limit)
+    let 保留比例 = 桶.保留比例
+    if (超限) {
+      const 保留 = new Set(項)
+      /* 共用同一個最大質量做指數，只掃一遍算保留/丢失的質量比，不逐項取對數 */
+      let 最大 = -Infinity
+      for (const 序 of 全部) {
+        const 質量 = this.取狀態(序).質量
+        if (質量 > 最大) 最大 = 質量
+      }
+      let 保留質量 = 0
+      let 丢失質量 = 0
+      if (最大 !== -Infinity) {
+        for (const 序 of 全部) {
+          const 權重 = Math.exp(this.取狀態(序).質量 - 最大)
+          if (保留.has(序)) 保留質量 += 權重
+          else 丢失質量 += 權重
+        }
+      }
+      const 合計 = 保留質量 + 丢失質量
+      保留比例 = Math.min(保留比例, 合計 > 0 ? 保留質量 / 合計 : 1)
     }
-
-    const 輸出: 桶 = { 項, 已聚合: false, 已截斷: 桶.已截斷 || 超限 }
-    this.聚合(輸出)
-    輸出.項 = this.取前N(輸出.項, limit)
-    return 輸出
+    return { 項, 已聚合: true, 已截斷: 桶.已截斷 || 超限, 保留比例 }
   }
 
   private 追加(桶: 桶, 序: number): void {
@@ -403,12 +475,13 @@ export class 整句解碼器 {
     if (桶.項.length >= 擴展聚合門檻) this.聚合(桶)
   }
 
-  private 建桶(原文: string, 允許單字重碼: boolean, 上下文: string): 桶[] {
+  private 建桶(原文: string, 允許單字重碼: boolean, 上下文: string, 束寬: 束寬配置): 桶[] {
     const 長 = 原文.length
     const 桶組: 桶[] = Array.from({ length: 長 + 1 }, () => ({
       項: [],
       已聚合: false,
       已截斷: false,
+      保留比例: 1,
     }))
 
     let 前二 = 0x0002
@@ -421,15 +494,15 @@ export class 整句解碼器 {
     const 根 = this.新狀態(0, 0, '', 前二, 前一, 1, -1, 0, 0)
     桶組[0]?.項.push(根)
 
-    this.擴展(原文, 桶組, 長, 允許單字重碼)
+    this.擴展(原文, 桶組, 長, 允許單字重碼, 束寬)
     return 桶組
   }
 
-  private 擴展(原文: string, 桶組: 桶[], 長: number, 允許單字重碼: boolean): void {
+  private 擴展(原文: string, 桶組: 桶[], 長: number, 允許單字重碼: boolean, 束寬: 束寬配置): void {
     for (let 位置 = 0; 位置 < 長; 位置++) {
       const 當前 = 桶組[位置]
       if (!當前) continue
-      const 凍結 = this.去重(當前, 位置寬(位置))
+      const 凍結 = this.去重(當前, 位置寬(位置, 束寬))
       桶組[位置] = 凍結
       const 狀態列 = 凍結.項
       if (狀態列.length === 0) continue
@@ -524,20 +597,28 @@ export class 整句解碼器 {
     原文: string,
     桶組: 桶[],
     長: number,
-    允許單字重碼: boolean
-  ): { 完成: 完成項[]; 池已截斷: boolean } {
-    const 末桶 = 桶組[長] ?? { 項: [], 已聚合: false, 已截斷: false }
-    const 凍結 = this.去重(末桶, 位置寬(長))
+    允許單字重碼: boolean,
+    束寬: 束寬配置
+  ): {
+    完成: 完成項[]
+    /** 末桶凍結後的全部完成項（不截到候選上限），供置信份額統計，避免 top20 外的質量被丢掉 */
+    證據池: 完成項[]
+    池已截斷: boolean
+    池保留比例: number
+  } {
+    const 末桶 = 桶組[長] ?? { 項: [], 已聚合: false, 已截斷: false, 保留比例: 1 }
+    const 凍結 = this.去重(末桶, 束寬.末桶寬)
     const 池已截斷 = 凍結.已截斷
 
-    const 全部: 完成項[] = []
+    const 證據池: 完成項[] = []
     for (const 序 of 凍結.項) {
       /* 評估結果按狀態緩存，這裏要寫分段就先複製，别把緩存里的對象改掉 */
       const 項 = { ...(this.評估(序) as 完成項) }
       項.分段 = this.取分段(序, 原文)
-      全部.push(項)
+      證據池.push(項)
     }
 
+    const 全部 = 證據池
     let 結果 = 全部
     if (允許單字重碼) {
       const 詞庫: 完成項[] = []
@@ -551,7 +632,7 @@ export class 整句解碼器 {
     } else {
       結果 = [...全部].sort((a, b) => this.名次優先(a, b))
     }
-    return { 完成: 結果, 池已截斷 }
+    return { 完成: 結果, 證據池, 池已截斷, 池保留比例: 凍結.保留比例 }
   }
 
   private 名次優先(a: 完成項, b: 完成項): number {
@@ -602,18 +683,28 @@ export class 整句解碼器 {
 
   // ---- 早期上屏證據 ----
 
-  private 建證據(原文: string, 桶組: 桶[], 可見: 完成項[], 池已截斷: boolean): 早期證據 {
+  private 建證據(
+    原文: string,
+    桶組: 桶[],
+    可見: 完成項[],
+    池已截斷: boolean,
+    池保留比例: number,
+    長: number,
+    束寬: 束寬配置
+  ): 早期證據 {
     const 池: 完成項[] = 可見.filter(項 => 項.文本 !== '').map(項 => ({ ...項 }))
     let 合併未完成尾 = false
     let 已截斷 = 池已截斷
+    /* 截斷丢掉的尾部質量用「保留比例」保守折減份額：没丢就不用折 */
+    let 保留因子 = 池已截斷 ? 池保留比例 : 1
 
-    const 最大尾長 = Math.min(this.圖.最大碼長 - 1, 原文.length - 1)
+    const 最大尾長 = Math.min(this.圖.最大碼長 - 1, 長 - 1)
     for (let 尾長 = 1; 尾長 <= 最大尾長; 尾長++) {
-      const 消費 = 原文.length - 尾長
+      const 消費 = 長 - 尾長
       if (!this.是未完成碼尾(原文.slice(消費))) continue
       const 桶 = 桶組[消費]
       if (!桶) continue
-      const 部分 = this.去重(桶, 位置寬(消費))
+      const 部分 = this.去重(桶, 位置寬(消費, 束寬))
       let 加入 = false
       for (const 序 of 部分.項) {
         if (this.取狀態(序).文本 === '') continue
@@ -622,12 +713,15 @@ export class 整句解碼器 {
       }
       if (加入) {
         合併未完成尾 = true
-        if (部分.已截斷) 已截斷 = true
+        if (部分.已截斷) {
+          已截斷 = true
+          保留因子 = Math.min(保留因子, 部分.保留比例)
+        }
       }
     }
 
     return {
-      prefixes: this.建前綴證據(池),
+      prefixes: this.建前綴證據(池, 保留因子),
       mergedIncompleteTail: 合併未完成尾,
       neutralLowConfidence: this.有低置信代(可見),
       confidenceTruncated: 已截斷,
@@ -640,7 +734,7 @@ export class 整句解碼器 {
     return 尾.length < 2 || this.圖.取邊(尾) === undefined
   }
 
-  private 建前綴證據(池: 完成項[]): 前綴證據[] {
+  private 建前綴證據(池: 完成項[], 保留因子 = 1): 前綴證據[] {
     if (池.length === 0) return []
     let 最大 = 池[0]?.置信 ?? 0
     for (const 項 of 池) if (項.置信 > 最大) 最大 = 項.置信
@@ -648,6 +742,7 @@ export class 整句解碼器 {
     let 總計 = 0
     for (const w of 權重) 總計 += w
     if (總計 <= 0) return []
+    const 因子 = Math.min(1, Math.max(0, 保留因子))
 
     const 條目: { 文本: string; 原始長度: number; 權重: number; 字數: number }[] = []
     const 索引 = new Map<string, number>()
@@ -675,11 +770,12 @@ export class 整句解碼器 {
     }
 
     return 條目.map(項 => {
-      const 邊界 = (邊界質量.get(項.原始長度) ?? 0) / 總計
+      const 邊界 = ((邊界質量.get(項.原始長度) ?? 0) / 總計) * 因子
+      const 份額 = (項.權重 / 總計) * 因子
       return {
         文本: 項.文本,
         原始長度: 項.原始長度,
-        份額: 項.權重 / 總計,
+        份額,
         邊界份額: 邊界,
         邊界閉合: 邊界 >= 閉合份額門檻,
         字數: 項.字數,

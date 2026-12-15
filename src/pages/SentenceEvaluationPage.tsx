@@ -1041,6 +1041,71 @@ const 整句測評頁: React.FC = () => {
               </div>
             </div>
           )}
+          {句準.搜索誤差 && (
+            <div style={{ marginBottom: 16 }}>
+              <div
+                style={{
+                  display: 'flex',
+                  alignItems: 'baseline',
+                  flexWrap: 'wrap',
+                  gap: '4px 10px',
+                  marginBottom: 10,
+                }}
+              >
+                <Text strong style={{ fontSize: 13 }}>
+                  搜索誤差
+                </Text>
+                <Text type="secondary" style={{ fontSize: 12 }}>
+                  主解碼没排第一的句子再用{句準.搜索誤差.寬束名稱}
+                  重解碼一次：救回是束寬不够剪掉了答案，未救回是模型／詞圖排序本身出錯；主指標仍按默認束計算
+                </Text>
+              </div>
+              {句準.搜索誤差.復算句數 === 0 ? (
+                <Paragraph type="secondary" style={{ fontSize: 12, margin: '0 0 10px' }}>
+                  默認束的首選全部命中，没有需要寬束復算的失敗句。
+                </Paragraph>
+              ) : (
+                <>
+                  <div
+                    style={{
+                      display: 手機 ? 'grid' : 'flex',
+                      gridTemplateColumns: '1fr 1fr',
+                      flexWrap: 'wrap',
+                      gap: 手機 ? 18 : 32,
+                      marginBottom: 10,
+                    }}
+                  >
+                    <數字條
+                      名稱="失敗復算"
+                      值={句準.搜索誤差.復算句數.toLocaleString()}
+                      副="句 · 默認束首選 ≠ 原句"
+                    />
+                    <數字條
+                      名稱="寬束救回"
+                      值={句準.搜索誤差.救回句數.toLocaleString()}
+                      副={`句 · 救回率 ${句準.搜索誤差.救回率.toFixed(1)}%`}
+                    />
+                    <數字條
+                      名稱="未救回"
+                      值={句準.搜索誤差.未救回句數.toLocaleString()}
+                      副="句 · 模型／詞圖排序本身錯"
+                    />
+                    <數字條
+                      名稱="寬束句準率"
+                      值={`${句準.搜索誤差.寬束句準率.toFixed(2)}%`}
+                      副={`主句準率 ${句準.首準率.toFixed(2)}% · ${
+                        句準.搜索誤差.寬束句準率 - 句準.首準率 >= 0 ? '+' : ''
+                      }${(句準.搜索誤差.寬束句準率 - 句準.首準率).toFixed(2)} pp`}
+                    />
+                  </div>
+                  <Paragraph type="secondary" style={{ fontSize: 12, margin: '0 0 10px' }}>
+                    默認束按已消費碼長逐階收窄，末桶候選池比舊版放寬；寬束用更寬的階梯重算失敗句。
+                    搜尋誤差佔比高時，提升句準率要靠加寬束寬而不是改模型。
+                  </Paragraph>
+                </>
+              )}
+            </div>
+          )}
           {!句準.delta表命中 && (
             <Alert
               type="warning"
@@ -1168,7 +1233,8 @@ const 整句測評頁: React.FC = () => {
               >
                 語料 #{測評清單.語料.哈希} · seed {測評清單.隨機種子}（{測評清單.隨機種子説明}
                 ）· 提前上屏門檻 {測評清單.參數.提前上屏門檻} · 前{' '}
-                {測評清單.參數.提前上屏上限.toLocaleString()} 句統計
+                {測評清單.參數.提前上屏上限.toLocaleString()} 句統計 · 束寬{' '}
+                {測評清單.參數.束寬.名稱}
               </Paragraph>
             </div>
           )}
@@ -1442,6 +1508,31 @@ const 整句測評頁: React.FC = () => {
               <數字條 名稱="解碼句" 值={句準.句數.toLocaleString()} />
               <數字條 名稱="解碼缺字" 值={句準.缺字句.toLocaleString()} />
             </div>
+            {句準.搜索誤差 && 句準.搜索誤差.復算句數 > 0 && (
+              <div
+                style={{
+                  display: 'flex',
+                  alignItems: 'baseline',
+                  flexWrap: 'wrap',
+                  gap: '4px 14px',
+                  marginTop: -4,
+                  marginBottom: 14,
+                }}
+              >
+                <Text type="secondary" style={{ fontSize: 12 }}>
+                  搜索誤差
+                </Text>
+                <Text style={{ fontSize: 13 }}>
+                  失敗復算 {句準.搜索誤差.復算句數.toLocaleString()} 句 · 寬束救回{' '}
+                  <strong>{句準.搜索誤差.救回句數.toLocaleString()}</strong> 句（
+                  {句準.搜索誤差.救回率.toFixed(1)}%）· 寬束句準率{' '}
+                  <strong>{句準.搜索誤差.寬束句準率.toFixed(2)}%</strong>
+                </Text>
+                <Text type="secondary" style={{ fontSize: 12 }}>
+                  詳見「詳細分析」頁籤
+                </Text>
+              </div>
+            )}
             {/* 提前上屏：首屏直接給關鍵指標，不再在「展開詳細分析」裏重複一份 */}
             {句準.提前上屏 && (
               <div
@@ -1558,7 +1649,8 @@ const 整句測評頁: React.FC = () => {
             <Paragraph type="secondary" style={{ marginTop: 12, marginBottom: 0, fontSize: 12 }}>
               句準率按虎符萬句口徑，逐字首選按 AutoRime 跟打口徑（詳見「詳細分析」頁籤）。
               置信區間按句數計；字準率爲 micro 口徑（總錯字 ÷ 總字數）。當量取本輪鍵流，
-              與「速度當量」頁的字頻加權口徑不同，不可互換。
+              與「速度當量」頁的字頻加權口徑不同，不可互換。提前上屏份額在束截斷時按保留質量比例保守折減，
+              截斷丢掉的候選質量計入分母。
             </Paragraph>
           </>
         )}

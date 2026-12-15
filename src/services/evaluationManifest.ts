@@ -13,8 +13,8 @@ import type { 處理後的碼表結果介面 } from '@/types'
 import type { 選重鍵表型别 } from '@/types/scheme'
 import { 公開路徑 } from '@/utils/publicPath'
 import type { 語料元數據 } from './corpusMeta'
-import type { 句準結果 } from './sentenceEngine'
-import { 内置模型文件 } from './sentenceEngine'
+import type { 句準結果, 束寬配置 } from './sentenceEngine'
+import { 内置模型文件, 寬束, 默認束寬 } from './sentenceEngine'
 
 const 模型路徑 = 内置模型文件
 
@@ -62,6 +62,11 @@ export interface 測評清單 {
     /** 4-gram delta 表是否載入（缺失時重排對比爲 null） */
     delta表命中: boolean
     delta重排候選數: number | null
+    /** 主解碼束寬配置（位置→路徑上限、末桶池寬） */
+    束寬: 束寬配置
+    /** 搜索誤差復算用的寬束配置 */
+    寬束: 束寬配置
+    搜索誤差復算: boolean
   }
   結果摘要: {
     解碼句數: number
@@ -71,6 +76,9 @@ export interface 測評清單 {
     正確前綴覆蓋率: number | null
     錯提前句數: number | null
     錯提前事件: number | null
+    搜索誤差救回句數: number | null
+    搜索誤差救回率: number | null
+    搜索誤差寬束句準率: number | null
     已中止: boolean
   }
 }
@@ -205,6 +213,9 @@ export async function 建立測評清單(輸入: 建立清單輸入): Promise<�
       當量表命中: 輸入.當量表命中,
       delta表命中: 輸入.delta表命中,
       delta重排候選數: 輸入.句準.delta重排?.候選數 ?? null,
+      束寬: 默認束寬,
+      寬束: 寬束,
+      搜索誤差復算: 輸入.句準.搜索誤差 !== null,
     },
     結果摘要: {
       解碼句數: 輸入.句準.句數,
@@ -214,6 +225,9 @@ export async function 建立測評清單(輸入: 建立清單輸入): Promise<�
       正確前綴覆蓋率: 提前?.正確前綴覆蓋率 ?? null,
       錯提前句數: 提前?.錯提前句數 ?? null,
       錯提前事件: 提前?.錯提前事件 ?? null,
+      搜索誤差救回句數: 輸入.句準.搜索誤差?.救回句數 ?? null,
+      搜索誤差救回率: 輸入.句準.搜索誤差?.救回率 ?? null,
+      搜索誤差寬束句準率: 輸入.句準.搜索誤差?.寬束句準率 ?? null,
       已中止: 輸入.句準.已中止,
     },
   }
