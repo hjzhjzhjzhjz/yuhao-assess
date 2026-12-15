@@ -78,24 +78,9 @@ export const dataLoaders = {
   charAbsoluteFrequencyZhihu: () =>
     帶緩存地加載JSON數據文件('charAbsoluteFrequencyZhihu.json', 'charAbsFreq-zhihu'),
 
-  /** 北語簡體字頻數 */
-  charAbsoluteFrequencySC: () =>
-    帶緩存地加載JSON數據文件('charAbsoluteFrequencySC.json', 'charAbsFreq-sc'),
-
-  /** 臺灣繁體字頻數 */
-  charAbsoluteFrequencyTC: () =>
-    帶緩存地加載JSON數據文件('charAbsoluteFrequencyTC.json', 'charAbsFreq-tc'),
-
-  /** 古籍字頻數 */
-  charAbsoluteFrequencyGuji: () =>
-    帶緩存地加載JSON數據文件('charAbsoluteFrequencyGuji.json', 'charAbsFreq-guji'),
-
   /** 簡體詞頻數 */
   wordAbsoluteFrequencySC: () =>
     帶緩存地加載JSON數據文件('wordAbsoluteFrequencySC.json', 'wordAbsFreq-sc'),
-
-  /** 字符集 */
-  charsets: () => 帶緩存地加載JSON數據文件('charsets.json', 'charsets'),
 
   // 注意：以下配置文件在 /settings/ 文件夾中，不使用 CDN
   // cjkBlocks, codeTableConfig, equivTable 等配置文件

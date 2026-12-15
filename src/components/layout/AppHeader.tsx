@@ -4,16 +4,10 @@ import { App, Button, Space, Upload } from 'antd'
 import { useAtomValue, useSetAtom } from 'jotai'
 import { useEffect } from 'react'
 import styled from 'styled-components'
-import { 原始碼表原子狀態, 碼表原子狀態, 編碼預覽數據原子狀態 } from '@/atoms/codeTable'
-import { 動態選重分析原子狀態 } from '@/atoms/dynamicDuplicate'
-import { 手感診斷分析原子狀態 } from '@/atoms/fingeringDiagnosis'
-import { 鍵位熱力分析原子狀態 } from '@/atoms/keyboardHeatmap'
 import { 當前本地方案標識符原子狀態 } from '@/atoms/localSchemes'
 import { 方案列表原子狀態, 當前方案原子狀態 } from '@/atoms/scheme'
-import { 簡碼效率分析原子狀態 } from '@/atoms/shortCodeEfficiency'
-import { 當量詳情原子狀態, 速度當量分析原子狀態 } from '@/atoms/speedEquivalent'
-import { 靜態重碼分析原子狀態 } from '@/atoms/staticDuplicate'
-import { 應用方案數據, type 方案應用Setters } from '@/services/atomResetService'
+import { useSchemeState } from '@/hooks/useSchemeState'
+import { 應用方案數據 } from '@/services/atomResetService'
 import { 導出方案配置JSON } from '@/services/exportService'
 import { 加載方案索引 } from '@/services/schemeService'
 
@@ -65,51 +59,10 @@ export function AppHeader() {
   const { message } = App.useApp()
   const 當前方案 = useAtomValue(當前方案原子狀態)
   const 設置方案列表 = useSetAtom(方案列表原子狀態)
-  const 設置當前方案 = useSetAtom(當前方案原子狀態)
   const 設置當前本地方案標識符 = useSetAtom(當前本地方案標識符原子狀態)
-  const 設置靜態重碼分析結果 = useSetAtom(靜態重碼分析原子狀態)
-  const 設置動態選重分析結果 = useSetAtom(動態選重分析原子狀態)
-  const 設置速度當量分析結果 = useSetAtom(速度當量分析原子狀態)
-  const 設置簡碼效率分析結果 = useSetAtom(簡碼效率分析原子狀態)
-  const 設置鍵位熱力分析結果 = useSetAtom(鍵位熱力分析原子狀態)
-  const 設置手感診斷分析結果 = useSetAtom(手感診斷分析原子狀態)
-  const 設置碼表數據 = useSetAtom(碼表原子狀態)
-  const 設置原始碼表 = useSetAtom(原始碼表原子狀態)
-  const 設置編碼預覽數據 = useSetAtom(編碼預覽數據原子狀態)
-
-  // 讀取分析結果用於導出
-  const 靜態重碼分析結果 = useAtomValue(靜態重碼分析原子狀態)
-  const 動態選重分析結果 = useAtomValue(動態選重分析原子狀態)
-  const 速度當量分析結果 = useAtomValue(速度當量分析原子狀態)
-  const 設置當量詳情 = useSetAtom(當量詳情原子狀態)
-  const 簡碼效率分析結果 = useAtomValue(簡碼效率分析原子狀態)
-  const 鍵位熱力分析結果 = useAtomValue(鍵位熱力分析原子狀態)
-
-  /** 導出用，收在一處 */
-  const 當前分析結果 = {
-    靜態重碼分析結果,
-    動態選重分析結果,
-    速度當量分析結果,
-    簡碼效率分析結果,
-    鍵位熱力分析結果,
-  }
+  const { 方案Setters, 當前分析結果 } = useSchemeState()
 
   const 顯示標題 = 當前方案 ? 當前方案.元數據.方案名 : '未選擇方案'
-
-  // 所有寫入方案狀態的 setter，供 atomResetService 統一調度（導入用）
-  const 方案Setters: 方案應用Setters = {
-    設置當前方案,
-    設置碼表數據,
-    設置原始碼表,
-    設置編碼預覽數據,
-    設置靜態重碼分析結果,
-    設置動態選重分析結果,
-    設置速度當量分析結果,
-    設置當量詳情,
-    設置簡碼效率分析結果,
-    設置鍵位熱力分析結果,
-    設置手感診斷分析結果,
-  }
 
   /**
    * 加載預設方案列表

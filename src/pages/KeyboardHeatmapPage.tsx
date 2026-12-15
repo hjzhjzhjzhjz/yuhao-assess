@@ -418,7 +418,6 @@ export default function KeyboardHeatmapPage() {
   const [分析結果, 設置分析結果] = useAtom(鍵位熱力分析原子狀態)
   const [activeTab, setActiveTab] = useState('full')
   const [simulatePunctuation, setSimulatePunctuation] = useState(true)
-  const [keyboardScale] = useState(1.0)
   const [計算中, 設置計算中] = useState(false)
   const [錯誤信息, 設置錯誤信息] = useState<string | null>(null)
   const [人體工學, 設人體工學] = useState<人體工學指標 | null>(null)
@@ -646,7 +645,7 @@ export default function KeyboardHeatmapPage() {
           清除錯誤={() => 設置錯誤信息(null)}
           計算中={計算中}
           計算中文字="正在計算鍵位熱力..."
-          無數據提示="請點擊「重新計算」來查看鍵位熱力分析結果"
+          無數據提示={分析結果 ? undefined : '請點擊「重新計算」來查看鍵位熱力分析結果'}
           區塊樣式={{ marginBottom: 16 }}
         />
 
@@ -711,7 +710,7 @@ export default function KeyboardHeatmapPage() {
             </TabsContainer>
 
             <KeyboardWrapper ref={keyboardWrapperRef}>
-              <KeyboardLayout scale={keyboardScale}>
+              <KeyboardLayout scale={1.0}>
                 <KeyboardRow>{numberRowKeys.map(renderKey)}</KeyboardRow>
                 <KeyboardRow>{firstRowKeys.map(renderKey)}</KeyboardRow>
                 <KeyboardRow>{secondRowKeys.map(renderKey)}</KeyboardRow>

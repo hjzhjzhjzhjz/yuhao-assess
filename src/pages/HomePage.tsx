@@ -9,10 +9,7 @@ import { Modal, message, Spin, Typography } from 'antd'
 import { useAtom, useAtomValue, useSetAtom } from 'jotai'
 import { lazy, Suspense, useState } from 'react'
 import styled from 'styled-components'
-import { 原始碼表原子狀態, 碼表原子狀態, 編碼預覽數據原子狀態 } from '@/atoms/codeTable'
-import { 動態選重分析原子狀態 } from '@/atoms/dynamicDuplicate'
-import { 手感診斷分析原子狀態 } from '@/atoms/fingeringDiagnosis'
-import { 鍵位熱力分析原子狀態 } from '@/atoms/keyboardHeatmap'
+import { 碼表原子狀態 } from '@/atoms/codeTable'
 import {
   本地方案列表原子狀態,
   生成克隆後綴,
@@ -20,11 +17,9 @@ import {
   當前本地方案標識符原子狀態,
 } from '@/atoms/localSchemes'
 import { 方案列表原子狀態, 當前方案原子狀態, 頂欄方案載入名原子狀態 } from '@/atoms/scheme'
-import { 簡碼效率分析原子狀態 } from '@/atoms/shortCodeEfficiency'
-import { 當量詳情原子狀態, 速度當量分析原子狀態 } from '@/atoms/speedEquivalent'
-import { 靜態重碼分析原子狀態 } from '@/atoms/staticDuplicate'
-import SchemeCard from '@/components/SchemeCard'
-import { 應用方案數據, type 方案應用Setters, 清空所有Atom } from '@/services/atomResetService'
+import SchemeCard, { type SchemeCardAction } from '@/components/SchemeCard'
+import { useSchemeState } from '@/hooks/useSchemeState'
+import { 應用方案數據, 清空所有Atom } from '@/services/atomResetService'
 import { 收集測評結果 } from '@/services/exportService'
 import { 創建空白方案, 加載方案, 查找方案鍵名 } from '@/services/schemeService'
 import type { 方案列表項介面, 方案配置介面 } from '@/types/scheme'
@@ -106,24 +101,10 @@ const NewSchemeCard = styled.button`
 `
 
 function HomePage() {
-  const [當前方案, 設置當前方案] = useAtom(當前方案原子狀態)
   const 方案列表 = useAtomValue(方案列表原子狀態)
-  const 動態選重分析結果 = useAtomValue(動態選重分析原子狀態)
-  const 靜態重碼分析結果 = useAtomValue(靜態重碼分析原子狀態)
-  const 速度當量分析結果 = useAtomValue(速度當量分析原子狀態)
-  const 簡碼效率分析結果 = useAtomValue(簡碼效率分析原子狀態)
-  const 鍵位熱力分析結果 = useAtomValue(鍵位熱力分析原子狀態)
-  const 設置動態選重分析結果 = useSetAtom(動態選重分析原子狀態)
-  const 設置靜態重碼分析結果 = useSetAtom(靜態重碼分析原子狀態)
-  const 設置速度當量分析結果 = useSetAtom(速度當量分析原子狀態)
-  const 設置簡碼效率分析結果 = useSetAtom(簡碼效率分析原子狀態)
-  const 設置鍵位熱力分析結果 = useSetAtom(鍵位熱力分析原子狀態)
-  const 設置手感診斷分析結果 = useSetAtom(手感診斷分析原子狀態)
-  const 設置當量詳情 = useSetAtom(當量詳情原子狀態)
-  const 設置碼表數據 = useSetAtom(碼表原子狀態)
+  const [當前方案, 設置當前方案] = useAtom(當前方案原子狀態)
   const 碼表數據 = useAtomValue(碼表原子狀態)
-  const 設置原始碼表 = useSetAtom(原始碼表原子狀態)
-  const 設置編碼預覽數據 = useSetAtom(編碼預覽數據原子狀態)
+  const { 方案Setters, 當前分析結果 } = useSchemeState()
   const [本地方案列表, 設置本地方案列表] = useAtom(本地方案列表原子狀態)
   const [當前本地方案標識符, 設置當前本地方案標識符] = useAtom(當前本地方案標識符原子狀態)
   const [加載中, 設置加載中] = useState(false)
@@ -133,30 +114,7 @@ function HomePage() {
   const [配置窗口, 設置配置窗口] = useState(false)
   const [碼表解析窗口, 設置碼表解析窗口] = useState(false)
 
-  const 方案Setters: 方案應用Setters = {
-    設置當前方案,
-    設置碼表數據,
-    設置原始碼表,
-    設置編碼預覽數據,
-    設置靜態重碼分析結果,
-    設置動態選重分析結果,
-    設置速度當量分析結果,
-    設置當量詳情,
-    設置簡碼效率分析結果,
-    設置鍵位熱力分析結果,
-    設置手感診斷分析結果,
-  }
-
   const 當前鍵名 = 查找方案鍵名(方案列表, 當前方案)
-
-  /** 導出與克隆都要這一份，收在一處免得兩邊各列各的 */
-  const 當前分析結果 = {
-    靜態重碼分析結果,
-    動態選重分析結果,
-    速度當量分析結果,
-    簡碼效率分析結果,
-    鍵位熱力分析結果,
-  }
 
   // 加載預設方案（卡片點擊），返回是否成功將其設爲當前方案
   const 處理選擇方案 = async (方案鍵名: string): Promise<boolean> => {
@@ -189,7 +147,7 @@ function HomePage() {
     if (await 準備()) 設置窗口(true)
   }
 
-  // 新建空白方案（與頂欄「新建」按鈕同一套邏輯）
+  // 新建空白方案：清空所有分析狀態後建立一份空方案
   const 處理新建方案 = () => {
     清空所有Atom(方案Setters)
     const 新方案 = 創建空白方案()
@@ -314,6 +272,44 @@ function HomePage() {
     return [...new Set(Object.values(選重鍵表))].filter(鍵 => 編碼用鍵.has(鍵))
   })()
 
+  /** 兩類方案卡片共用的操作按鈕：解析、配置、克隆；本地方案另加删除 */
+  const 建方案操作 = (
+    方案: 方案配置介面,
+    準備切換: () => boolean | Promise<boolean>,
+    删除?: () => Promise<void>
+  ): SchemeCardAction[] => [
+    {
+      key: 'parse',
+      title: '碼表解析',
+      icon: <UploadOutlined />,
+      onClick: () => void 打開方案窗口(準備切換, 設置碼表解析窗口),
+    },
+    {
+      key: 'config',
+      title: '配置此方案',
+      icon: <SettingOutlined />,
+      onClick: () => void 打開方案窗口(準備切換, 設置配置窗口),
+    },
+    {
+      key: 'clone',
+      title: '克隆爲本地方案',
+      icon: <CopyOutlined />,
+      onClick: () => void 處理克隆方案(方案),
+    },
+    ...(删除
+      ? [
+          {
+            key: 'delete',
+            title: '删除',
+            icon: <DeleteOutlined />,
+            danger: true,
+            confirm: '删除此本地方案？',
+            onClick: () => void 删除(),
+          },
+        ]
+      : []),
+  ]
+
   return (
     <Page className="home-root">
       {/* 本地方案区 */}
@@ -334,36 +330,11 @@ function HomePage() {
                   禁用={方案載入中}
                   作者缺省="本地"
                   onClick={() => void 處理切換本地方案(標識符)}
-                  操作={[
-                    {
-                      key: 'parse',
-                      title: '碼表解析',
-                      icon: <UploadOutlined />,
-                      onClick: () =>
-                        void 打開方案窗口(() => 處理切換本地方案(標識符), 設置碼表解析窗口),
-                    },
-                    {
-                      key: 'config',
-                      title: '配置此方案',
-                      icon: <SettingOutlined />,
-                      onClick: () =>
-                        void 打開方案窗口(() => 處理切換本地方案(標識符), 設置配置窗口),
-                    },
-                    {
-                      key: 'clone',
-                      title: '克隆',
-                      icon: <CopyOutlined />,
-                      onClick: () => void 處理克隆方案(方案),
-                    },
-                    {
-                      key: 'delete',
-                      title: '删除',
-                      icon: <DeleteOutlined />,
-                      danger: true,
-                      confirm: '删除此本地方案？',
-                      onClick: () => void 處理删除本地方案(標識符),
-                    },
-                  ]}
+                  操作={建方案操作(
+                    方案,
+                    () => 處理切換本地方案(標識符),
+                    () => 處理删除本地方案(標識符)
+                  )}
                 />
               )
             })}
@@ -386,26 +357,7 @@ function HomePage() {
                 活化={活化}
                 禁用={方案載入中}
                 onClick={() => void 處理選擇方案(項.鍵名)}
-                操作={[
-                  {
-                    key: 'parse',
-                    title: '碼表解析',
-                    icon: <UploadOutlined />,
-                    onClick: () => void 打開方案窗口(() => 處理選擇方案(項.鍵名), 設置碼表解析窗口),
-                  },
-                  {
-                    key: 'config',
-                    title: '配置此方案',
-                    icon: <SettingOutlined />,
-                    onClick: () => void 打開方案窗口(() => 處理選擇方案(項.鍵名), 設置配置窗口),
-                  },
-                  {
-                    key: 'clone',
-                    title: '克隆爲本地方案',
-                    icon: <CopyOutlined />,
-                    onClick: () => void 處理克隆方案(項.配置),
-                  },
-                ]}
+                操作={建方案操作(項.配置, () => 處理選擇方案(項.鍵名))}
               />
             )
           })}

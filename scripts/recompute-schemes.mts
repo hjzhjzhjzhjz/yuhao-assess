@@ -6,7 +6,7 @@
  * 而對比頁會把「當前方案現算的值」和「内置方案的存檔值」並排顯示，
  * 口徑不一致排名就是錯的。這個腳本用碼表重跑一遍，讓存檔值回到同一口徑。
  *
- * 重算範圍：**全部六項測評結果**，一項不留。
+ * 重算範圍：**全部五項測評結果**，一項不留。
  *
  * 從前只重算「受當量表和選重鍵口徑影響」的那幾項，其餘原樣保留。那個劃分站不住：
  * 靜態重碼受 charsets.json 的字集定義影響，動態選重、候選個數同理，而這些都會改。
@@ -14,7 +14,7 @@
  * 而 charsets.json 是 6763），五筆986 的 GB2312 重碼字數更是 427 對 123——
  * 都是「不重算就永遠不會回到新口徑」。既然如此就全部重算，别再分類。
  *
- * 六項直接調 `src/cli/analyzer.ts` 的 `runAllAnalyses`，與 `bun cli` 同一支。
+ * 五項直接調 `src/cli/analyzer.ts` 的 `runAllAnalyses`，與 `bun cli` 同一支。
  *
  * **算出來一樣就不動那個文件**：各分析塊逐項比對（忽略它自己的時間戳），
  * 全等就把舊的那一塊原樣留下，連 更新時間 都不改；整個方案都没變就根本不寫盤。
@@ -232,9 +232,9 @@ async function main() {
         continue
       }
 
-      // 六項測評全交給 CLI 那支 runAllAnalyses，與 `bun cli` 同一條路；
+      // 五項測評全交給 CLI 那支 runAllAnalyses，與 `bun cli` 同一條路；
       // 這裏不再自己拼速度當量與鍵位熱力，免得兩邊慢慢長歪。
-      const 六項 = await runAllAnalyses({
+      const 測評結果 = await runAllAnalyses({
         processedCodeTable: 處理結果,
         maxCodeLength: 配置.方案參數.最大碼長,
         選重鍵表,
@@ -249,13 +249,13 @@ async function main() {
       })
 
       const 舊值 = 配置.測評結果?.速度當量分析?.繁簡聯合字頻全碼速度當量
-      const 新值 = 六項.速度當量分析?.繁簡聯合字頻全碼速度當量 as number
+      const 新值 = 測評結果.速度當量分析?.繁簡聯合字頻全碼速度當量 as number
       const 差值 = typeof 舊值 === 'number' ? 新值 - 舊值 : NaN
 
       // 逐塊比對：算出來和存檔一樣就把舊的那一塊原樣留下（連它的時間戳一起），
       // 這樣没變的方案文件連一個字節都不會動。
       const 舊測評 = (配置.測評結果 ?? {}) as Record<string, unknown>
-      const 新測評: Record<string, unknown> = { ...六項 }
+      const 新測評: Record<string, unknown> = { ...測評結果 }
       const 變了的塊: string[] = []
       for (const 塊名 of Object.keys(新測評)) {
         if (内容相同(舊測評[塊名], 新測評[塊名])) {

@@ -82,185 +82,77 @@ function 字符在區塊(char: string, 區塊名: string): boolean {
   return codePoint >= 邊界.start && codePoint <= 邊界.end
 }
 
-export function isInCJKBasic(char: string): boolean {
-  return 字符在區塊(char, 'cjk_basic')
+const CJK區塊鍵列表 = [
+  'cjk_basic',
+  'cjk_a',
+  'cjk_b',
+  'cjk_c',
+  'cjk_d',
+  'cjk_e',
+  'cjk_f',
+  'cjk_g',
+  'cjk_h',
+  'cjk_i',
+  'cjk_j',
+] as const
+
+const CJK區塊名稱列表 = [
+  'CJK基本',
+  'CJK擴A',
+  'CJK擴B',
+  'CJK擴C',
+  'CJK擴D',
+  'CJK擴E',
+  'CJK擴F',
+  'CJK擴G',
+  'CJK擴H',
+  'CJK擴I',
+  'CJK擴J',
+] as const
+
+type CJK區塊名稱 = (typeof CJK區塊名稱列表)[number]
+
+const 建區塊檢查器 = (鍵: string) => (char: string) => 字符在區塊(char, 鍵)
+
+/** 累積字符集「到CJK擴X」：基本區到擴X（共 上界序+1 個區塊）任一命中即算 */
+const 建累積檢查器 = (上界序: number) => (char: string) => {
+  const 邊界表 = 取區塊邊界()
+  if (!邊界表) return false
+  const codePoint = char.codePointAt(0)
+  if (!codePoint) return false
+  for (let i = 0; i <= 上界序; i++) {
+    const 邊界 = 邊界表[CJK區塊鍵列表[i]!]
+    if (邊界 && codePoint >= 邊界.start && codePoint <= 邊界.end) return true
+  }
+  return false
 }
 
-export function isInCJKA(char: string): boolean {
-  return 字符在區塊(char, 'cjk_a')
-}
-
-export function isInCJKB(char: string): boolean {
-  return 字符在區塊(char, 'cjk_b')
-}
-
-export function isInCJKC(char: string): boolean {
-  return 字符在區塊(char, 'cjk_c')
-}
-
-export function isInCJKD(char: string): boolean {
-  return 字符在區塊(char, 'cjk_d')
-}
-
-export function isInCJKE(char: string): boolean {
-  return 字符在區塊(char, 'cjk_e')
-}
-
-export function isInCJKF(char: string): boolean {
-  return 字符在區塊(char, 'cjk_f')
-}
-
-export function isInCJKG(char: string): boolean {
-  return 字符在區塊(char, 'cjk_g')
-}
-
-export function isInCJKH(char: string): boolean {
-  return 字符在區塊(char, 'cjk_h')
-}
-
-export function isInCJKI(char: string): boolean {
-  return 字符在區塊(char, 'cjk_i')
-}
-
-export function isInCJKJ(char: string): boolean {
-  return 字符在區塊(char, 'cjk_j')
-}
-
-// 累積的CJK範圍檢查函數 - "到X區"
-export function isInCJKToBasic(char: string): boolean {
-  return isInCJKBasic(char)
-}
-
-export function isInCJKToA(char: string): boolean {
-  return isInCJKBasic(char) || isInCJKA(char)
-}
-
-export function isInCJKToB(char: string): boolean {
-  return isInCJKBasic(char) || isInCJKA(char) || isInCJKB(char)
-}
-
-export function isInCJKToC(char: string): boolean {
-  return isInCJKBasic(char) || isInCJKA(char) || isInCJKB(char) || isInCJKC(char)
-}
-
-export function isInCJKToD(char: string): boolean {
-  return isInCJKBasic(char) || isInCJKA(char) || isInCJKB(char) || isInCJKC(char) || isInCJKD(char)
-}
-
-export function isInCJKToE(char: string): boolean {
-  return (
-    isInCJKBasic(char) ||
-    isInCJKA(char) ||
-    isInCJKB(char) ||
-    isInCJKC(char) ||
-    isInCJKD(char) ||
-    isInCJKE(char)
-  )
-}
-
-export function isInCJKToF(char: string): boolean {
-  return (
-    isInCJKBasic(char) ||
-    isInCJKA(char) ||
-    isInCJKB(char) ||
-    isInCJKC(char) ||
-    isInCJKD(char) ||
-    isInCJKE(char) ||
-    isInCJKF(char)
-  )
-}
-
-export function isInCJKToG(char: string): boolean {
-  return (
-    isInCJKBasic(char) ||
-    isInCJKA(char) ||
-    isInCJKB(char) ||
-    isInCJKC(char) ||
-    isInCJKD(char) ||
-    isInCJKE(char) ||
-    isInCJKF(char) ||
-    isInCJKG(char)
-  )
-}
-
-export function isInCJKToH(char: string): boolean {
-  return (
-    isInCJKBasic(char) ||
-    isInCJKA(char) ||
-    isInCJKB(char) ||
-    isInCJKC(char) ||
-    isInCJKD(char) ||
-    isInCJKE(char) ||
-    isInCJKF(char) ||
-    isInCJKG(char) ||
-    isInCJKH(char)
-  )
-}
-
-export function isInCJKToI(char: string): boolean {
-  return (
-    isInCJKBasic(char) ||
-    isInCJKA(char) ||
-    isInCJKB(char) ||
-    isInCJKC(char) ||
-    isInCJKD(char) ||
-    isInCJKE(char) ||
-    isInCJKF(char) ||
-    isInCJKG(char) ||
-    isInCJKH(char) ||
-    isInCJKI(char)
-  )
-}
-
-export function isInCJKToJ(char: string): boolean {
-  return (
-    isInCJKBasic(char) ||
-    isInCJKA(char) ||
-    isInCJKB(char) ||
-    isInCJKC(char) ||
-    isInCJKD(char) ||
-    isInCJKE(char) ||
-    isInCJKF(char) ||
-    isInCJKG(char) ||
-    isInCJKH(char) ||
-    isInCJKI(char) ||
-    isInCJKJ(char)
-  )
-}
+export const isInCJKToJ = 建累積檢查器(CJK區塊鍵列表.length - 1)
 
 // 字符集檢查器映射
-const 細胞漢字集檢查器映射 = {
+const 表列檢查器映射 = {
   GB2312: isInGB2312,
   通用規範: isInTonggui,
   常用國字: isInGuozi,
-  CJK基本: isInCJKBasic,
-  CJK擴A: isInCJKA,
-  CJK擴B: isInCJKB,
-  CJK擴C: isInCJKC,
-  CJK擴D: isInCJKD,
-  CJK擴E: isInCJKE,
-  CJK擴F: isInCJKF,
-  CJK擴G: isInCJKG,
-  CJK擴H: isInCJKH,
-  CJK擴I: isInCJKI,
-  CJK擴J: isInCJKJ,
 }
 
+type 檢查器 = (char: string) => boolean
+
+const 細胞漢字集檢查器映射 = {
+  ...表列檢查器映射,
+  ...(Object.fromEntries(
+    CJK區塊名稱列表.map((名稱, i) => [名稱, 建區塊檢查器(CJK區塊鍵列表[i]!)])
+  ) as Record<CJK區塊名稱, 檢查器>),
+}
+
+type 累積擴展名稱型别 = `到${Exclude<CJK區塊名稱, 'CJK基本'>}`
+
 const 累積漢字集檢查器映射 = {
-  GB2312: isInGB2312,
-  通用規範: isInTonggui,
-  常用國字: isInGuozi,
-  CJK基本: isInCJKBasic,
-  到CJK擴A: isInCJKToA,
-  到CJK擴B: isInCJKToB,
-  到CJK擴C: isInCJKToC,
-  到CJK擴D: isInCJKToD,
-  到CJK擴E: isInCJKToE,
-  到CJK擴F: isInCJKToF,
-  到CJK擴G: isInCJKToG,
-  到CJK擴H: isInCJKToH,
-  到CJK擴I: isInCJKToI,
-  到CJK擴J: isInCJKToJ,
+  ...表列檢查器映射,
+  CJK基本: 細胞漢字集檢查器映射.CJK基本,
+  ...(Object.fromEntries(
+    CJK區塊名稱列表.slice(1).map((名稱, i) => [`到${名稱}`, 建累積檢查器(i + 1)])
+  ) as Record<累積擴展名稱型别, 檢查器>),
 }
 
 export const 漢字集檢查器映射 = {
@@ -391,167 +283,36 @@ export async function getCharsetSize(charsetType: 漢字集名稱型别): Promis
 export async function getTheoreticalCharsetSize(charsetType: 漢字集名稱型别): Promise<number> {
   await loadCJKBlockData()
 
-  switch (charsetType) {
-    case 'GB2312':
-    case '通用規範':
-    case '常用國字':
-      // 對於GB2312、通規和國字，從JSON文件獲取總字符數
-      return await getCharsetSize(charsetType)
+  if (charsetType === 'GB2312' || charsetType === '通用規範' || charsetType === '常用國字') {
+    return await getCharsetSize(charsetType)
+  }
 
-    case 'CJK基本': {
-      const store = getDefaultStore()
-      const cjkBlockData = store.get(CJK區塊數據原子狀態)
-      if (!cjkBlockData) return 0
-      const basicBlock = cjkBlockData.blocks.cjk_basic
-      if (!basicBlock) return 0
-      return parseInt(basicBlock.end, 16) - parseInt(basicBlock.start, 16) + 1
-    }
+  const 邊界表 = 取區塊邊界()
+  if (!邊界表) return 0
 
-    case 'CJK擴A': {
-      const store = getDefaultStore()
-      const cjkBlockData = store.get(CJK區塊數據原子狀態)
-      if (!cjkBlockData) return 0
-      const aBlock = cjkBlockData.blocks.cjk_a
-      if (!aBlock) return 0
-      return parseInt(aBlock.end, 16) - parseInt(aBlock.start, 16) + 1
-    }
-
-    case 'CJK擴B': {
-      const store = getDefaultStore()
-      const cjkBlockData = store.get(CJK區塊數據原子狀態)
-      if (!cjkBlockData) return 0
-      const bBlock = cjkBlockData.blocks.cjk_b
-      if (!bBlock) return 0
-      return parseInt(bBlock.end, 16) - parseInt(bBlock.start, 16) + 1
-    }
-
-    case 'CJK擴C': {
-      const store = getDefaultStore()
-      const cjkBlockData = store.get(CJK區塊數據原子狀態)
-      if (!cjkBlockData) return 0
-      const cBlock = cjkBlockData.blocks.cjk_c
-      if (!cBlock) return 0
-      return parseInt(cBlock.end, 16) - parseInt(cBlock.start, 16) + 1
-    }
-
-    case 'CJK擴D': {
-      const store = getDefaultStore()
-      const cjkBlockData = store.get(CJK區塊數據原子狀態)
-      if (!cjkBlockData) return 0
-      const dBlock = cjkBlockData.blocks.cjk_d
-      if (!dBlock) return 0
-      return parseInt(dBlock.end, 16) - parseInt(dBlock.start, 16) + 1
-    }
-
-    case 'CJK擴E': {
-      const store = getDefaultStore()
-      const cjkBlockData = store.get(CJK區塊數據原子狀態)
-      if (!cjkBlockData) return 0
-      const eBlock = cjkBlockData.blocks.cjk_e
-      if (!eBlock) return 0
-      return parseInt(eBlock.end, 16) - parseInt(eBlock.start, 16) + 1
-    }
-
-    case 'CJK擴F': {
-      const store = getDefaultStore()
-      const cjkBlockData = store.get(CJK區塊數據原子狀態)
-      if (!cjkBlockData) return 0
-      const fBlock = cjkBlockData.blocks.cjk_f
-      if (!fBlock) return 0
-      return parseInt(fBlock.end, 16) - parseInt(fBlock.start, 16) + 1
-    }
-
-    case 'CJK擴G': {
-      const store = getDefaultStore()
-      const cjkBlockData = store.get(CJK區塊數據原子狀態)
-      if (!cjkBlockData) return 0
-      const gBlock = cjkBlockData.blocks.cjk_g
-      if (!gBlock) return 0
-      return parseInt(gBlock.end, 16) - parseInt(gBlock.start, 16) + 1
-    }
-
-    case 'CJK擴H': {
-      const store = getDefaultStore()
-      const cjkBlockData = store.get(CJK區塊數據原子狀態)
-      if (!cjkBlockData) return 0
-      const hBlock = cjkBlockData.blocks.cjk_h
-      if (!hBlock) return 0
-      return parseInt(hBlock.end, 16) - parseInt(hBlock.start, 16) + 1
-    }
-
-    case 'CJK擴I': {
-      const store = getDefaultStore()
-      const cjkBlockData = store.get(CJK區塊數據原子狀態)
-      if (!cjkBlockData) return 0
-      const iBlock = cjkBlockData.blocks.cjk_i
-      if (!iBlock) return 0
-      return parseInt(iBlock.end, 16) - parseInt(iBlock.start, 16) + 1
-    }
-
-    case 'CJK擴J': {
-      const store = getDefaultStore()
-      const cjkBlockData = store.get(CJK區塊數據原子狀態)
-      if (!cjkBlockData) return 0
-      const jBlock = cjkBlockData.blocks.cjk_j
-      if (!jBlock) return 0
-      return parseInt(jBlock.end, 16) - parseInt(jBlock.start, 16) + 1
-    }
-
-    // 累積字符集
-    case '到CJK擴A':
-      return (
-        (await getTheoreticalCharsetSize('CJK基本')) + (await getTheoreticalCharsetSize('CJK擴A'))
-      )
-
-    case '到CJK擴B':
-      return (
-        (await getTheoreticalCharsetSize('到CJK擴A')) + (await getTheoreticalCharsetSize('CJK擴B'))
-      )
-
-    case '到CJK擴C':
-      return (
-        (await getTheoreticalCharsetSize('到CJK擴B')) + (await getTheoreticalCharsetSize('CJK擴C'))
-      )
-
-    case '到CJK擴D':
-      return (
-        (await getTheoreticalCharsetSize('到CJK擴C')) + (await getTheoreticalCharsetSize('CJK擴D'))
-      )
-
-    case '到CJK擴E':
-      return (
-        (await getTheoreticalCharsetSize('到CJK擴D')) + (await getTheoreticalCharsetSize('CJK擴E'))
-      )
-
-    case '到CJK擴F':
-      return (
-        (await getTheoreticalCharsetSize('到CJK擴E')) + (await getTheoreticalCharsetSize('CJK擴F'))
-      )
-
-    case '到CJK擴G':
-      return (
-        (await getTheoreticalCharsetSize('到CJK擴F')) + (await getTheoreticalCharsetSize('CJK擴G'))
-      )
-
-    case '到CJK擴H':
-      return (
-        (await getTheoreticalCharsetSize('到CJK擴G')) + (await getTheoreticalCharsetSize('CJK擴H'))
-      )
-
-    case '到CJK擴I':
-      return (
-        (await getTheoreticalCharsetSize('到CJK擴H')) + (await getTheoreticalCharsetSize('CJK擴I'))
-      )
-
-    case '到CJK擴J':
-      return (
-        (await getTheoreticalCharsetSize('到CJK擴I')) + (await getTheoreticalCharsetSize('CJK擴J'))
-      )
-
-    default:
+  // 累積字符集「到CJK擴X」：基本區到擴X 各區塊大小之和
+  if (charsetType.startsWith('到')) {
+    const 序 = CJK區塊名稱列表.indexOf(charsetType.slice(1) as CJK區塊名稱)
+    if (序 < 0) {
       console.error(`未知的字符集類型: ${charsetType}`)
       return 0
+    }
+    let 總數 = 0
+    for (let i = 0; i <= 序; i++) {
+      const 邊界 = 邊界表[CJK區塊鍵列表[i]!]
+      if (邊界) 總數 += 邊界.end - 邊界.start + 1
+    }
+    return 總數
   }
+
+  // 單個 CJK 區塊
+  const 鍵 = 單區塊鍵[charsetType]
+  if (!鍵) {
+    console.error(`未知的字符集類型: ${charsetType}`)
+    return 0
+  }
+  const 邊界 = 邊界表[鍵]
+  return 邊界 ? 邊界.end - 邊界.start + 1 : 0
 }
 
 /**
@@ -618,19 +379,7 @@ export async function 過濾自定義字符集(
  * @param 字符集合 待分類的字符集合（通常是碼表的全部字符）
  * @returns 名稱 → 屬於該字符集的字符集合
  */
-const CJK細胞區塊順序 = [
-  'cjk_basic',
-  'cjk_a',
-  'cjk_b',
-  'cjk_c',
-  'cjk_d',
-  'cjk_e',
-  'cjk_f',
-  'cjk_g',
-  'cjk_h',
-  'cjk_i',
-  'cjk_j',
-] as const
+const CJK細胞區塊順序 = CJK區塊鍵列表
 
 const CJK累積名稱順序: readonly 累積漢字集名稱型别[] = [
   'CJK基本',

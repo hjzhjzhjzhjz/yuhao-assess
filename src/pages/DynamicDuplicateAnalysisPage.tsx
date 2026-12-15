@@ -1,8 +1,9 @@
 import { ReloadOutlined } from '@ant-design/icons'
 import type { TableColumnsType } from 'antd'
-import { Alert, Button, Input, Modal, message, Space, Spin, Table, Tooltip } from 'antd'
+import { Button, Input, Modal, message, Space, Spin, Table, Tooltip } from 'antd'
 import { useAtom } from 'jotai'
 import React, { useEffect, useState } from 'react'
+import { 計算狀態區 } from '@/components/計算狀態區'
 import { 碼表原子狀態 } from '../atoms/codeTable'
 import type { 動態選重分析結果介面 } from '../atoms/dynamicDuplicate'
 import { 動態選重分析原子狀態 } from '../atoms/dynamicDuplicate'
@@ -567,31 +568,17 @@ const DynamicDuplicateAnalysisPage: React.FC = () => {
           </Button>
         </Space>
 
-        {/* 錯誤提示 */}
-        {錯誤信息 && (
-          <Alert title={錯誤信息} type="error" closable onClose={() => 設置錯誤信息(null)} />
-        )}
-
-        {/* 加載中 */}
-        {計算中 && (
-          <div style={{ textAlign: 'center', padding: '48px 0' }}>
-            <Spin size="large" />
-            <p style={{ marginTop: 16 }}>正在計算重碼數據...</p>
-          </div>
-        )}
+        <計算狀態區
+          錯誤信息={錯誤信息}
+          清除錯誤={() => 設置錯誤信息(null)}
+          計算中={計算中}
+          計算中文字="正在計算重碼數據..."
+          無數據提示={分析結果 ? undefined : '請點擊「重新計算」來查看分析結果'}
+          區塊樣式={{ marginTop: 16 }}
+        />
 
         {/* 數據表格 */}
         {!計算中 && 分析結果 && 渲染表格()}
-
-        {/* 無數據提示 */}
-        {!計算中 && !分析結果 && !錯誤信息 && (
-          <Alert
-            title="請點擊「重新計算」來查看分析結果"
-            type="info"
-            showIcon
-            style={{ marginTop: 16 }}
-          />
-        )}
       </Space>
 
       {/* 重碼詳情 Modal */}
