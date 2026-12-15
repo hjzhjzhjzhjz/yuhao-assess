@@ -679,7 +679,7 @@ export default function KeyboardHeatmapPage() {
             />
             <div style={{ flexBasis: '100%', fontSize: 12, color: '#667370', marginTop: -16 }}>
               鍵位分數 = 實測鍵頻分佈與理想分佈的偏離度，越低越好；想看逐個字根的差手感鍵對，
-              <Link to="/speed?tab=fingering" style={{ color: '#1d756b', marginLeft: 4 }}>
+              <Link to="/analysis?tab=fingering" style={{ color: '#1d756b', marginLeft: 4 }}>
                 查看字根手感
               </Link>
               。

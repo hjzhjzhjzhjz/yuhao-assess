@@ -319,7 +319,7 @@ const 建立對比列 = (手機: boolean): ColumnsType<對比行> => [
     render: (名稱: string, 行) =>
       行.可跳轉效率 ? (
         <Link
-          to="/speed?tab=efficiency"
+          to="/analysis?tab=efficiency"
           title="查看簡碼效率（不同簡碼數量的加權碼長）"
           style={{ color: '#1d756b' }}
         >
@@ -1532,7 +1532,7 @@ const 整句測評頁: React.FC = () => {
         />
         <Paragraph type="secondary" style={{ margin: '8px 0 0', fontSize: 12 }}>
           帶連結的碼長類指標（每字按鍵、每字碼長、每句按鍵）可跳到
-          <Link to="/speed?tab=efficiency" style={{ color: '#1d756b', margin: '0 4px' }}>
+          <Link to="/analysis?tab=efficiency" style={{ color: '#1d756b', margin: '0 4px' }}>
             速度與效率 → 簡碼效率
           </Link>
           ，對照不同簡碼數量下的加權碼長。

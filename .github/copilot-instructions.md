@@ -23,7 +23,7 @@ bun run test:e2e   # 需先 build；本機 Chrome/Edge，CI 用 Playwright Chrom
 
 ## 關鍵約定
 
-- **路由**：`/`、`/duplicate`、`/speed`、`/sentence`、`/comparison`；舊路由 `/static` `/dynamic` `/heatmap` `/efficiency` 重定向到合併頁的 Tab。
+- **路由**：`/`、`/analysis`、`/sentence`、`/comparison`；舊路由 `/duplicate` `/static` `/dynamic` `/speed` `/heatmap` `/efficiency` 重定向到 `/analysis` 對應 Tab。
 - **數據**：`public/data/` 數據隨倉庫提供；`bun run fetch` 從 `https://zhuyuhao.com/yuhao-assess-data/` 更新字頻、字符集與内置方案。方案索引 `public/settings/schemes-index.json` 由腳本生成，不手改。
 - **碼表持久化**：原文存 IndexedDB，進站後台重算恢復；`atomWithStorage` 需等方案到位再用。
 - **性能**：分析頁按路由懶加載；首屏不預載字頻/WASM；長循環用 `src/utils/yieldToMain.ts` 讓出主線程。

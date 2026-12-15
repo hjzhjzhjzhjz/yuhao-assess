@@ -3,13 +3,7 @@
  *
  * 全平台統一：從左側滑出的導航抽屜，由頂欄按鈕喚出。
  */
-import {
-  AlignLeftOutlined,
-  BarChartOutlined,
-  DashboardOutlined,
-  HomeOutlined,
-  SwapOutlined,
-} from '@ant-design/icons'
+import { AlignLeftOutlined, BarChartOutlined, HomeOutlined, SwapOutlined } from '@ant-design/icons'
 import { Drawer, Menu } from 'antd'
 import { useLocation, useNavigate } from 'react-router-dom'
 import styled from 'styled-components'
@@ -58,14 +52,9 @@ export function Sidebar({ open, onClose }: SidebarProps) {
       label: '首頁',
     },
     {
-      key: '/duplicate',
+      key: '/analysis',
       icon: <BarChartOutlined />,
-      label: '重碼分析',
-    },
-    {
-      key: '/speed',
-      icon: <DashboardOutlined />,
-      label: '速度與效率',
+      label: '分析',
     },
     {
       key: '/sentence',

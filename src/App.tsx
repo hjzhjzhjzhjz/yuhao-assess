@@ -6,8 +6,7 @@ import { 懶加載頁面 } from './utils/lazyWithReload'
 
 // 分析頁按路由懶加載：首屏只下載框架與首頁，其餘頁面進入時才下載，降低初始 JS 體積
 // 用 懶加載頁面 包一層：版本更新後舊 chunk 404 時自動刷新，而不是直接落到錯誤邊界
-const DuplicateAnalysisPage = 懶加載頁面(() => import('./pages/DuplicateAnalysisPage'))
-const SpeedAnalysisPage = 懶加載頁面(() => import('./pages/SpeedAnalysisPage'))
+const AnalysisPage = 懶加載頁面(() => import('./pages/AnalysisPage'))
 const ComparisonPage = 懶加載頁面(() => import('./pages/ComparisonPage'))
 const SentenceEvaluationPage = 懶加載頁面(() => import('./pages/SentenceEvaluationPage'))
 
@@ -21,31 +20,33 @@ const routes = [
         element: <HomePage />,
       },
       {
-        path: '/duplicate',
-        element: <DuplicateAnalysisPage />,
+        path: '/analysis',
+        element: <AnalysisPage />,
       },
-      // 舊路由兼容：靜態重碼 / 動態選重合併後跳轉
+      // 舊路由兼容：重碼分析與速度與效率合併後跳到 /analysis 對應 Tab
+      {
+        path: '/duplicate',
+        element: <Navigate to="/analysis" replace />,
+      },
       {
         path: '/static',
-        element: <Navigate to="/duplicate" replace />,
+        element: <Navigate to="/analysis" replace />,
       },
       {
         path: '/dynamic',
-        element: <Navigate to="/duplicate?tab=dynamic" replace />,
+        element: <Navigate to="/analysis?tab=dynamic" replace />,
       },
       {
         path: '/speed',
-        element: <SpeedAnalysisPage />,
+        element: <Navigate to="/analysis?tab=speed" replace />,
       },
-      // 簡碼效率合併進速度頁的 Tab
       {
         path: '/efficiency',
-        element: <Navigate to="/speed?tab=efficiency" replace />,
+        element: <Navigate to="/analysis?tab=efficiency" replace />,
       },
-      // 鍵位熱力合併進速度頁的 Tab
       {
         path: '/heatmap',
-        element: <Navigate to="/speed?tab=heatmap" replace />,
+        element: <Navigate to="/analysis?tab=heatmap" replace />,
       },
       {
         path: '/sentence',
