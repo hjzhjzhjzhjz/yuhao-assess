@@ -15,13 +15,7 @@ import { 默認選重鍵表 } from '@/types/scheme'
 import { 鍵位手指映射, 鍵位排映射 } from '@/utils/keyboardLayout'
 
 const PageContainer = styled.div`
-  padding: 24px;
-  max-width: 1400px;
-  margin: 0 auto;
-
-  @media (max-width: 768px) {
-    padding: 12px;
-  }
+  width: 100%;
 `
 
 const KeyboardWrapper = styled.div`

@@ -552,7 +552,7 @@ const DynamicDuplicateAnalysisPage: React.FC = () => {
   ]
 
   return (
-    <div style={{ padding: 24 }}>
+    <div>
       <Space orientation="vertical" size="large" style={{ width: '100%' }}>
         {/* 操作按鈕 */}
         <Space>

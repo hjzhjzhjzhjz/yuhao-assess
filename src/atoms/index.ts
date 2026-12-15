@@ -22,9 +22,6 @@ export {
   編碼預覽數據原子狀態,
   解析統計原子狀態,
 } from './codeTable'
-export type { 加載狀態型别, 數據加載狀態介面, 數據預加載狀態介面 } from './dataPreload'
-// 數據預加載原子狀態
-export { 所有數據已加載, 數據預加載狀態原子, 是否正在預加載, 核心數據已加載 } from './dataPreload'
 export type {
   動態選重分析結果介面,
   動態選重結果介面,

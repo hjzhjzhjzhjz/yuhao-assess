@@ -7,9 +7,7 @@ import {
   AlignLeftOutlined,
   BarChartOutlined,
   DashboardOutlined,
-  FireOutlined,
   HomeOutlined,
-  LineChartOutlined,
   RocketOutlined,
   SwapOutlined,
 } from '@ant-design/icons'
@@ -61,14 +59,9 @@ export function Sidebar({ open, onClose }: SidebarProps) {
       label: '首頁',
     },
     {
-      key: '/static',
+      key: '/duplicate',
       icon: <BarChartOutlined />,
-      label: '靜態重碼',
-    },
-    {
-      key: '/dynamic',
-      icon: <LineChartOutlined />,
-      label: '動態選重',
+      label: '重碼分析',
     },
     {
       key: '/speed',
@@ -79,11 +72,6 @@ export function Sidebar({ open, onClose }: SidebarProps) {
       key: '/efficiency',
       icon: <RocketOutlined />,
       label: '簡碼效率',
-    },
-    {
-      key: '/heatmap',
-      icon: <FireOutlined />,
-      label: '鍵位熱力',
     },
     {
       key: '/sentence',

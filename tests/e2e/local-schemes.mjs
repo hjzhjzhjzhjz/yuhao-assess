@@ -156,7 +156,7 @@ await 頁.waitForTimeout(1200)
 
 // ── 靜態重碼結果還在 ────────────────────────────────────────────────────────
 await 打開導航()
-await 頁.getByRole('menuitem', { name: '靜態重碼' }).click()
+await 頁.getByRole('menuitem', { name: '重碼分析' }).click()
 await 頁.locator('.ant-table-tbody tr').first().waitFor({ timeout: 20000 })
 檢查((await 頁.locator('.ant-table-tbody tr').count()) > 0, '克隆方案下靜態重碼結果仍在')
 

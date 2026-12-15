@@ -4,8 +4,7 @@
  * 從首頁拆出來的彈窗内容：用到 Card / InputNumber / Checkbox 等一組 antd 組件，
  * 只在用户點「配置此方案」時才需要，因此由 HomePage 動態加載，不進首屏 JS。
  */
-import { PlusCircleOutlined, PlusOutlined } from '@ant-design/icons'
-import { Button, Card, Checkbox, Input, InputNumber, Space, Tag, Typography } from 'antd'
+import { Card, Checkbox, Input, InputNumber, Space, Typography } from 'antd'
 import styled from 'styled-components'
 import type { 方案配置介面 } from '@/types/scheme'
 
@@ -46,10 +45,6 @@ export interface SchemeConfigPanelProps {
   ) => void
   更新選重鍵: (位次: string, 按鍵: string) => void
   選重鍵衝突列表: string[]
-  删除標籤: (索引: number) => void
-  删除鏈接: (索引: number) => void
-  打開標籤對話框: () => void
-  打開鏈接對話框: () => void
 }
 
 export default function SchemeConfigPanel({
@@ -59,10 +54,6 @@ export default function SchemeConfigPanel({
   更新方案參數,
   更新選重鍵,
   選重鍵衝突列表,
-  删除標籤,
-  删除鏈接,
-  打開標籤對話框,
-  打開鏈接對話框,
 }: SchemeConfigPanelProps) {
   const 普通字段 = (
     標籤: string,
@@ -130,54 +121,6 @@ export default function SchemeConfigPanel({
                     onBlur={e => 更新元數據('官網', e.target.value)}
                   />
                 </Field>
-              </div>
-              <div style={{ gridColumn: 'span 2' }}>
-                <FieldLabel type="secondary">標籤</FieldLabel>
-                <Space wrap style={{ marginTop: 6 }}>
-                  {(當前方案.元數據.標籤 || []).map((標籤, index) => (
-                    <Tag key={index} closable onClose={() => 删除標籤(index)}>
-                      {標籤}
-                    </Tag>
-                  ))}
-                  <Tag
-                    icon={<PlusCircleOutlined />}
-                    style={{ cursor: 'pointer', borderStyle: 'dashed' }}
-                    onClick={打開標籤對話框}
-                  >
-                    添加標籤
-                  </Tag>
-                </Space>
-              </div>
-              <div style={{ gridColumn: 'span 2' }}>
-                <FieldLabel type="secondary">相關資源鏈接</FieldLabel>
-                <div style={{ marginTop: 6, display: 'flex', flexDirection: 'column', gap: 8 }}>
-                  {(當前方案.元數據.相關資源鏈接 || []).map((鏈接, index) => (
-                    <Space.Compact key={index} style={{ width: '100%' }}>
-                      <Input
-                        value={鏈接}
-                        onChange={e => {
-                          const 新鏈接 = [...(當前方案.元數據.相關資源鏈接 || [])]
-                          新鏈接[index] = e.target.value
-                          設置當前方案({
-                            ...當前方案,
-                            元數據: { ...當前方案.元數據, 相關資源鏈接: 新鏈接 },
-                          })
-                        }}
-                        onBlur={e => {
-                          const 新鏈接 = [...(當前方案.元數據.相關資源鏈接 || [])]
-                          新鏈接[index] = e.target.value
-                          更新元數據('相關資源鏈接', 新鏈接)
-                        }}
-                      />
-                      <Button danger onClick={() => 删除鏈接(index)}>
-                        删除
-                      </Button>
-                    </Space.Compact>
-                  ))}
-                  <Button type="dashed" icon={<PlusOutlined />} onClick={打開鏈接對話框} block>
-                    添加鏈接
-                  </Button>
-                </div>
               </div>
               <div style={{ gridColumn: 'span 2' }}>
                 {普通字段('碼表下載鏈接', '碼表下載鏈接', true)}

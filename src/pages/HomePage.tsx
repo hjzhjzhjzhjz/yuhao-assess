@@ -1,34 +1,15 @@
 import {
-  CheckCircleFilled,
   CopyOutlined,
   DeleteOutlined,
   PlusCircleOutlined,
   SettingOutlined,
   UploadOutlined,
-  UserOutlined,
 } from '@ant-design/icons'
-import {
-  Alert,
-  Button,
-  Input,
-  Modal,
-  message,
-  Popconfirm,
-  Space,
-  Spin,
-  Tag,
-  Tooltip,
-  Typography,
-} from 'antd'
+import { Modal, message, Spin, Typography } from 'antd'
 import { useAtom, useAtomValue, useSetAtom } from 'jotai'
 import { lazy, Suspense, useState } from 'react'
 import styled from 'styled-components'
-import {
-  原始碼表原子狀態,
-  碼表原子狀態,
-  碼表恢復信息原子狀態,
-  編碼預覽數據原子狀態,
-} from '@/atoms/codeTable'
+import { 原始碼表原子狀態, 碼表原子狀態, 編碼預覽數據原子狀態 } from '@/atoms/codeTable'
 import { 動態選重分析原子狀態 } from '@/atoms/dynamicDuplicate'
 import { 手感診斷分析原子狀態 } from '@/atoms/fingeringDiagnosis'
 import { 鍵位熱力分析原子狀態 } from '@/atoms/keyboardHeatmap'
@@ -42,8 +23,8 @@ import { 方案列表原子狀態, 當前方案原子狀態, 頂欄方案載入�
 import { 簡碼效率分析原子狀態 } from '@/atoms/shortCodeEfficiency'
 import { 當量詳情原子狀態, 速度當量分析原子狀態 } from '@/atoms/speedEquivalent'
 import { 靜態重碼分析原子狀態 } from '@/atoms/staticDuplicate'
+import SchemeCard from '@/components/SchemeCard'
 import { 應用方案數據, type 方案應用Setters, 清空所有Atom } from '@/services/atomResetService'
-import { 清除碼表 } from '@/services/codeTableStore'
 import { 收集測評結果 } from '@/services/exportService'
 import { 創建空白方案, 加載方案, 查找方案鍵名 } from '@/services/schemeService'
 import type { 方案列表項介面, 方案配置介面 } from '@/types/scheme'
@@ -93,117 +74,6 @@ const SchemeGrid = styled.div`
   }
 `
 
-const SchemeCard = styled.button<{ $active: boolean }>`
-  position: relative;
-  display: flex;
-  flex-direction: column;
-  align-items: flex-start;
-  gap: 8px;
-  min-height: 138px;
-  padding: 16px;
-  text-align: left;
-  cursor: pointer;
-  border: 1.5px solid
-    ${p => (p.$active ? 'var(--color-primary)' : 'var(--color-border-primary)')};
-  border-radius: var(--radius-lg);
-  background: ${p => (p.$active ? 'var(--color-primary-light)' : 'var(--color-bg-card)')};
-  box-shadow: ${p => (p.$active ? '0 4px 14px rgba(29, 117, 107,0.16)' : 'var(--shadow-sm)')};
-  transition: all var(--transition-base);
-
-  &:hover:not(:disabled) {
-    border-color: var(--color-primary);
-    transform: translateY(-2px);
-    box-shadow: var(--shadow-md);
-  }
-
-  &:disabled {
-    cursor: default;
-    opacity: 0.7;
-  }
-
-  @media (max-width: 768px) {
-    min-height: 120px;
-    padding: 12px;
-  }
-`
-
-const CardTop = styled.div`
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  width: 100%;
-  gap: 8px;
-`
-
-const SchemeName = styled.span`
-  font-size: 17px;
-  font-weight: 700;
-  color: var(--color-text-primary);
-  line-height: 1.2;
-`
-
-const ActiveBadge = styled.span`
-  display: inline-flex;
-  align-items: center;
-  gap: 4px;
-  font-size: 11px;
-  font-weight: 600;
-  color: var(--color-primary);
-  white-space: nowrap;
-`
-
-const SchemeDesc = styled.span`
-  display: -webkit-box;
-  -webkit-box-orient: vertical;
-  -webkit-line-clamp: 2;
-  line-clamp: 2;
-  overflow: hidden;
-  font-size: 13px;
-  color: var(--color-text-secondary);
-  line-height: 1.4;
-  min-height: 36px;
-`
-
-const CardFoot = styled.div`
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  width: 100%;
-  margin-top: auto;
-  gap: 8px;
-`
-
-const Author = styled.span`
-  display: inline-flex;
-  align-items: center;
-  gap: 4px;
-  font-size: 12px;
-  color: var(--color-text-secondary);
-`
-
-const Version = styled.span`
-  font-family: var(--font-mono);
-  font-size: 11px;
-  color: var(--color-text-tertiary);
-`
-
-const TagRow = styled.div`
-  display: flex;
-  flex-wrap: nowrap;
-  gap: 4px;
-  max-width: 100%;
-  overflow: hidden;
-  min-height: 20px;
-
-  .ant-tag {
-    margin: 0;
-    font-size: 11px;
-    line-height: 18px;
-    padding: 0 6px;
-    flex-shrink: 0;
-  }
-`
-
 /* 新建方案入口卡片 */
 const NewSchemeCard = styled.button`
   display: flex;
@@ -235,22 +105,6 @@ const NewSchemeCard = styled.button`
   }
 `
 
-/* 卡片右上角操作按钮容器 */
-const CardActions = styled.div`
-  display: flex;
-  gap: 2px;
-  opacity: 0;
-  transition: opacity var(--transition-fast);
-
-  ${SchemeCard}:hover & {
-    opacity: 1;
-  }
-
-  @media (hover: none) {
-    opacity: 1;
-  }
-`
-
 function HomePage() {
   const [當前方案, 設置當前方案] = useAtom(當前方案原子狀態)
   const 方案列表 = useAtomValue(方案列表原子狀態)
@@ -270,17 +124,12 @@ function HomePage() {
   const 碼表數據 = useAtomValue(碼表原子狀態)
   const 設置原始碼表 = useSetAtom(原始碼表原子狀態)
   const 設置編碼預覽數據 = useSetAtom(編碼預覽數據原子狀態)
-  const [恢復信息, 設置恢復信息] = useAtom(碼表恢復信息原子狀態)
   const [本地方案列表, 設置本地方案列表] = useAtom(本地方案列表原子狀態)
   const [當前本地方案標識符, 設置當前本地方案標識符] = useAtom(當前本地方案標識符原子狀態)
   const [加載中, 設置加載中] = useState(false)
   const 頂欄方案載入名 = useAtomValue(頂欄方案載入名原子狀態)
   const 設置頂欄方案載入名 = useSetAtom(頂欄方案載入名原子狀態)
   const 方案載入中 = 加載中 || 頂欄方案載入名 !== null
-  const [標籤對話框, 設置標籤對話框] = useState(false)
-  const [標籤草稿, 設置標籤草稿] = useState('')
-  const [鏈接對話框, 設置鏈接對話框] = useState(false)
-  const [鏈接草稿, 設置鏈接草稿] = useState('')
   const [配置窗口, 設置配置窗口] = useState(false)
   const [碼表解析窗口, 設置碼表解析窗口] = useState(false)
 
@@ -465,76 +314,8 @@ function HomePage() {
     return [...new Set(Object.values(選重鍵表))].filter(鍵 => 編碼用鍵.has(鍵))
   })()
 
-  const 添加標籤 = () => {
-    const 標籤 = 標籤草稿.trim()
-    if (!當前方案 || !標籤) return
-    if ((當前方案.元數據.標籤 || []).includes(標籤)) {
-      message.warning('標籤已存在')
-      return
-    }
-    更新元數據('標籤', [...(當前方案.元數據.標籤 || []), 標籤])
-    設置標籤草稿('')
-    設置標籤對話框(false)
-  }
-
-  const 删除標籤 = (索引: number) => {
-    if (!當前方案) return
-    const 新標籤 = [...(當前方案.元數據.標籤 || [])]
-    新標籤.splice(索引, 1)
-    更新元數據('標籤', 新標籤)
-  }
-
-  const 添加鏈接 = () => {
-    const 鏈接 = 鏈接草稿.trim()
-    if (!當前方案 || !鏈接) return
-    if ((當前方案.元數據.相關資源鏈接 || []).includes(鏈接)) {
-      message.warning('鏈接已存在')
-      return
-    }
-    更新元數據('相關資源鏈接', [...(當前方案.元數據.相關資源鏈接 || []), 鏈接])
-    設置鏈接草稿('')
-    設置鏈接對話框(false)
-  }
-
-  const 删除鏈接 = (索引: number) => {
-    if (!當前方案) return
-    const 新鏈接 = [...(當前方案.元數據.相關資源鏈接 || [])]
-    新鏈接.splice(索引, 1)
-    更新元數據('相關資源鏈接', 新鏈接)
-  }
-
-  /* 清除本機存着的碼表：連同内存態一起清，下次刷新不會再自動恢復 */
-  const 處理清除恢復碼表 = async () => {
-    await 清除碼表()
-    設置恢復信息(null)
-    設置碼表數據(null)
-    設置原始碼表('')
-    設置編碼預覽數據([])
-    message.success('已清除本機保存的碼表，下次請重新上傳')
-  }
-
   return (
     <Page className="home-root">
-      {/* 碼表是從本機存檔恢復的：説清楚來源，並留一個清除入口 */}
-      {恢復信息 && (
-        <Alert
-          type="success"
-          showIcon
-          closable
-          style={{ marginBottom: 16 }}
-          title={`已恢復上次的碼表：${恢復信息.檔名}（${恢復信息.字符數.toLocaleString()} 字符）`}
-          description={`${
-            恢復信息.來源 === 'fetch' ? '抓取自方案鏈接' : '上次上傳'
-          }，解析於 ${new Date(恢復信息.時間戳).toLocaleString('zh-CN')}。碼表只存在這台電腦的瀏覽器裏。`}
-          action={
-            <Button size="small" onClick={() => void 處理清除恢復碼表()}>
-              清除
-            </Button>
-          }
-          onClose={() => 設置恢復信息(null)}
-        />
-      )}
-
       {/* 本地方案区 */}
       {本地方案列表.length > 0 && (
         <div>
@@ -543,97 +324,47 @@ function HomePage() {
           </SectionHead>
           <SchemeGrid>
             {本地方案列表.map(方案 => {
-              const 元數據 = 方案.元數據
-              const 標識符 = 元數據.標識符
+              const 標識符 = 方案.元數據.標識符
               const 活化 = 標識符 === 當前本地方案標識符
               return (
                 <SchemeCard
                   key={標識符}
-                  type="button"
-                  $active={活化}
-                  disabled={方案載入中}
+                  方案={方案}
+                  活化={活化}
+                  禁用={方案載入中}
+                  作者缺省="本地"
                   onClick={() => void 處理切換本地方案(標識符)}
-                  aria-pressed={活化}
-                >
-                  <CardTop>
-                    <SchemeName>{元數據.方案名}</SchemeName>
-                    {活化 && (
-                      <ActiveBadge>
-                        <CheckCircleFilled /> 當前
-                      </ActiveBadge>
-                    )}
-                  </CardTop>
-                  {元數據.描述 && <SchemeDesc>{元數據.描述}</SchemeDesc>}
-                  {!!元數據.標籤?.length && (
-                    <TagRow>
-                      {元數據.標籤.slice(0, 3).map(標籤 => (
-                        <Tag key={標籤} color={活化 ? 'cyan' : undefined}>
-                          {標籤}
-                        </Tag>
-                      ))}
-                    </TagRow>
-                  )}
-                  <CardFoot>
-                    <Author>
-                      <UserOutlined /> {元數據.作者 || '本地'}
-                    </Author>
-                    <CardActions>
-                      <Tooltip title="碼表解析">
-                        <Button
-                          type="text"
-                          size="small"
-                          icon={<UploadOutlined />}
-                          disabled={方案載入中}
-                          onClick={e => {
-                            e.stopPropagation()
-                            void 打開方案窗口(() => 處理切換本地方案(標識符), 設置碼表解析窗口)
-                          }}
-                        />
-                      </Tooltip>
-                      <Tooltip title="配置此方案">
-                        <Button
-                          type="text"
-                          size="small"
-                          icon={<SettingOutlined />}
-                          disabled={方案載入中}
-                          onClick={e => {
-                            e.stopPropagation()
-                            void 打開方案窗口(() => 處理切換本地方案(標識符), 設置配置窗口)
-                          }}
-                        />
-                      </Tooltip>
-                      <Tooltip title="克隆">
-                        <Button
-                          type="text"
-                          size="small"
-                          icon={<CopyOutlined />}
-                          disabled={方案載入中}
-                          onClick={e => {
-                            e.stopPropagation()
-                            void 處理克隆方案(方案)
-                          }}
-                        />
-                      </Tooltip>
-                      <Popconfirm
-                        title="删除此本地方案？"
-                        onConfirm={e => {
-                          e?.stopPropagation()
-                          void 處理删除本地方案(標識符)
-                        }}
-                      >
-                        <Tooltip title="删除">
-                          <Button
-                            type="text"
-                            size="small"
-                            danger
-                            icon={<DeleteOutlined />}
-                            onClick={e => e.stopPropagation()}
-                          />
-                        </Tooltip>
-                      </Popconfirm>
-                    </CardActions>
-                  </CardFoot>
-                </SchemeCard>
+                  操作={[
+                    {
+                      key: 'parse',
+                      title: '碼表解析',
+                      icon: <UploadOutlined />,
+                      onClick: () =>
+                        void 打開方案窗口(() => 處理切換本地方案(標識符), 設置碼表解析窗口),
+                    },
+                    {
+                      key: 'config',
+                      title: '配置此方案',
+                      icon: <SettingOutlined />,
+                      onClick: () =>
+                        void 打開方案窗口(() => 處理切換本地方案(標識符), 設置配置窗口),
+                    },
+                    {
+                      key: 'clone',
+                      title: '克隆',
+                      icon: <CopyOutlined />,
+                      onClick: () => void 處理克隆方案(方案),
+                    },
+                    {
+                      key: 'delete',
+                      title: '删除',
+                      icon: <DeleteOutlined />,
+                      danger: true,
+                      confirm: '删除此本地方案？',
+                      onClick: () => void 處理删除本地方案(標識符),
+                    },
+                  ]}
+                />
               )
             })}
           </SchemeGrid>
@@ -647,82 +378,35 @@ function HomePage() {
         </SectionHead>
         <SchemeGrid>
           {方案列表.map((項: 方案列表項介面) => {
-            const 元數據 = 項.配置.元數據
             const 活化 = 項.鍵名 === 當前鍵名
             return (
               <SchemeCard
                 key={項.鍵名}
-                type="button"
-                $active={活化}
-                disabled={方案載入中}
-                onClick={() => 處理選擇方案(項.鍵名)}
-                aria-pressed={活化}
-              >
-                <CardTop>
-                  <SchemeName>{元數據.方案名}</SchemeName>
-                  {活化 && (
-                    <ActiveBadge>
-                      <CheckCircleFilled /> 當前
-                    </ActiveBadge>
-                  )}
-                </CardTop>
-                {元數據.描述 && <SchemeDesc>{元數據.描述}</SchemeDesc>}
-                {!!元數據.標籤?.length && (
-                  <TagRow>
-                    {元數據.標籤.slice(0, 3).map(標籤 => (
-                      <Tag key={標籤} color={活化 ? 'cyan' : undefined}>
-                        {標籤}
-                      </Tag>
-                    ))}
-                  </TagRow>
-                )}
-                <CardFoot>
-                  <Author>
-                    <UserOutlined /> {元數據.作者 || '佚名'}
-                  </Author>
-                  <Space size={4}>
-                    <Version>{元數據.版本}</Version>
-                    <CardActions>
-                      <Tooltip title="碼表解析">
-                        <Button
-                          type="text"
-                          size="small"
-                          icon={<UploadOutlined />}
-                          disabled={方案載入中}
-                          onClick={e => {
-                            e.stopPropagation()
-                            void 打開方案窗口(() => 處理選擇方案(項.鍵名), 設置碼表解析窗口)
-                          }}
-                        />
-                      </Tooltip>
-                      <Tooltip title="配置此方案">
-                        <Button
-                          type="text"
-                          size="small"
-                          icon={<SettingOutlined />}
-                          disabled={方案載入中}
-                          onClick={e => {
-                            e.stopPropagation()
-                            void 打開方案窗口(() => 處理選擇方案(項.鍵名), 設置配置窗口)
-                          }}
-                        />
-                      </Tooltip>
-                      <Tooltip title="克隆爲本地方案">
-                        <Button
-                          type="text"
-                          size="small"
-                          icon={<CopyOutlined />}
-                          disabled={方案載入中}
-                          onClick={e => {
-                            e.stopPropagation()
-                            void 處理克隆方案(項.配置)
-                          }}
-                        />
-                      </Tooltip>
-                    </CardActions>
-                  </Space>
-                </CardFoot>
-              </SchemeCard>
+                方案={項.配置}
+                活化={活化}
+                禁用={方案載入中}
+                onClick={() => void 處理選擇方案(項.鍵名)}
+                操作={[
+                  {
+                    key: 'parse',
+                    title: '碼表解析',
+                    icon: <UploadOutlined />,
+                    onClick: () => void 打開方案窗口(() => 處理選擇方案(項.鍵名), 設置碼表解析窗口),
+                  },
+                  {
+                    key: 'config',
+                    title: '配置此方案',
+                    icon: <SettingOutlined />,
+                    onClick: () => void 打開方案窗口(() => 處理選擇方案(項.鍵名), 設置配置窗口),
+                  },
+                  {
+                    key: 'clone',
+                    title: '克隆爲本地方案',
+                    icon: <CopyOutlined />,
+                    onClick: () => void 處理克隆方案(項.配置),
+                  },
+                ]}
+              />
             )
           })}
           {/* 新建方案入口 */}
@@ -750,16 +434,6 @@ function HomePage() {
               更新方案參數={更新方案參數}
               更新選重鍵={更新選重鍵}
               選重鍵衝突列表={選重鍵衝突列表}
-              删除標籤={删除標籤}
-              删除鏈接={删除鏈接}
-              打開標籤對話框={() => {
-                設置標籤草稿('')
-                設置標籤對話框(true)
-              }}
-              打開鏈接對話框={() => {
-                設置鏈接草稿('')
-                設置鏈接對話框(true)
-              }}
             />
           </Suspense>
         )}
@@ -779,42 +453,6 @@ function HomePage() {
             <懶加載碼表解析 />
           </Suspense>
         )}
-      </Modal>
-
-      {/* 添加标签对话框 */}
-      <Modal
-        title="添加標籤"
-        open={標籤對話框}
-        onOk={添加標籤}
-        onCancel={() => 設置標籤對話框(false)}
-        okText="添加"
-        cancelText="取消"
-      >
-        <Input
-          autoFocus
-          value={標籤草稿}
-          placeholder="輸入新標籤"
-          onChange={e => 設置標籤草稿(e.target.value)}
-          onPressEnter={添加標籤}
-        />
-      </Modal>
-
-      {/* 添加链接对话框 */}
-      <Modal
-        title="添加資源鏈接"
-        open={鏈接對話框}
-        onOk={添加鏈接}
-        onCancel={() => 設置鏈接對話框(false)}
-        okText="添加"
-        cancelText="取消"
-      >
-        <Input
-          autoFocus
-          value={鏈接草稿}
-          placeholder="輸入資源鏈接"
-          onChange={e => 設置鏈接草稿(e.target.value)}
-          onPressEnter={添加鏈接}
-        />
       </Modal>
     </Page>
   )
