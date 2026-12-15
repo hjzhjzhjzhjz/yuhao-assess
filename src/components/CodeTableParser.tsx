@@ -31,7 +31,6 @@ import {
 } from '@/atoms'
 import { 當前方案原子狀態 } from '@/atoms/scheme'
 import { 字集覆蓋面板 } from '@/components/CharsetCoveragePanel'
-import { 漢字拆方案YAML面板 } from '@/components/HanziChaiYamlPanel'
 import { 全息字根表组件 } from '@/components/HoloRootTable'
 import { 解析統計面板 } from '@/components/ParseStatsPanel'
 import {
@@ -781,9 +780,6 @@ const 碼表解析内容: React.FC = () => {
 
         {/* 字集覆蓋：Unicode 18 名義/實填範圍 + 當前碼表收録率，常駐可見 */}
         <字集覆蓋面板 />
-
-        {/* hanzi-chai 方案 YAML：examples 模板 + 最小骨架，常駐可見 */}
-        <漢字拆方案YAML面板 />
       </Space>
     </div>
   )
