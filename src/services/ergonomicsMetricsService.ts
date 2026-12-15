@@ -8,9 +8,9 @@ import type { 處理後的碼表結果介面 } from '../types'
 import { 計算單手長碼, 計算手感評分 } from './metricsWasmService'
 
 export interface 人體工學指標 {
-  /** 全碼按字根手感剖面評分 */
+  /** 全碼鍵位分數（字根碼位剖面） */
   全碼評分: number
-  /** 簡碼按簡碼手感剖面評分 */
+  /** 簡碼鍵位分數（簡碼剖面） */
   簡碼評分: number
   /** 全碼單手長碼的加權質量；字頻歸一化時即比例 */
   單手率: number

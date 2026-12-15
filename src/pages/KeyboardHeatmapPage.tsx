@@ -2,6 +2,7 @@ import { ReloadOutlined } from '@ant-design/icons'
 import { Alert, Button, Card, Checkbox, message, Space, Spin, Statistic, Tabs } from 'antd'
 import { useAtom } from 'jotai'
 import React, { useEffect, useMemo, useRef, useState } from 'react'
+import { Link } from 'react-router-dom'
 import styled from 'styled-components'
 import { 字頻表緩存原子狀態 } from '@/atoms/charFrequency'
 import { 碼表原子狀態 } from '@/atoms/codeTable'
@@ -660,13 +661,13 @@ export default function KeyboardHeatmapPage() {
             }}
           >
             <Statistic
-              title="全碼手感評分"
+              title="全碼鍵位分數"
               value={人體工學.全碼評分}
               precision={3}
               suffix="（低爲佳）"
             />
             <Statistic
-              title="簡碼手感評分"
+              title="簡碼鍵位分數"
               value={人體工學.簡碼評分}
               precision={3}
               suffix="（低爲佳）"
@@ -677,6 +678,13 @@ export default function KeyboardHeatmapPage() {
               precision={2}
               suffix="%"
             />
+            <div style={{ flexBasis: '100%', fontSize: 12, color: '#667370', marginTop: -16 }}>
+              鍵位分數 = 實測鍵頻分佈與理想分佈的偏離度，越低越好；想看逐個字根的差手感鍵對，
+              <Link to="/speed?tab=fingering" style={{ color: '#1d756b', marginLeft: 4 }}>
+                查看字根手感
+              </Link>
+              。
+            </div>
           </div>
         )}
 

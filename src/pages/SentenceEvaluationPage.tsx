@@ -23,12 +23,12 @@ import {
 import type { ColumnsType } from 'antd/es/table'
 import { useAtom } from 'jotai'
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { Link } from 'react-router-dom'
 import styled from 'styled-components'
 import { 碼表原子狀態 } from '@/atoms/codeTable'
 import { 當量表原子狀態 } from '@/atoms/equivTable'
 import { 當前方案原子狀態 } from '@/atoms/scheme'
 import { 連擊分析面板 } from '@/components/BigramAnalysisPanel'
-import { 字根手感面板 } from '@/components/FingeringDiagnosisPanel'
 import { useIsStuck } from '@/hooks/useIsStuck'
 import type { 語料元數據 } from '@/services/corpusMeta'
 import { 文本哈希, 計算語料元數據, 語料元數據摘要 } from '@/services/corpusMeta'
@@ -147,13 +147,25 @@ interface 對比指標配置 {
   名稱: string
   取值: (指標: 整句指標介面) => number
   格式: (值: number) => string
+  /** 碼長類指標可跳到「簡碼效率」看不同簡碼數量的加權碼長 */
+  可跳轉效率?: boolean
 }
 
 // 這幾項都是越低越好，故「簡碼 vs 全碼」一律按降幅判斷優劣
 const 對比指標配置表: 對比指標配置[] = [
-  { 名稱: '每字按鍵', 取值: 指標 => 指標.每字按鍵, 格式: 值 => 值.toFixed(3) },
-  { 名稱: '每字碼長', 取值: 指標 => 指標.每字碼長, 格式: 值 => 值.toFixed(2) },
-  { 名稱: '每句按鍵', 取值: 指標 => 指標.每句按鍵, 格式: 值 => 值.toFixed(1) },
+  {
+    名稱: '每字按鍵',
+    取值: 指標 => 指標.每字按鍵,
+    格式: 值 => 值.toFixed(3),
+    可跳轉效率: true,
+  },
+  { 名稱: '每字碼長', 取值: 指標 => 指標.每字碼長, 格式: 值 => 值.toFixed(2), 可跳轉效率: true },
+  {
+    名稱: '每句按鍵',
+    取值: 指標 => 指標.每句按鍵,
+    格式: 值 => 值.toFixed(1),
+    可跳轉效率: true,
+  },
   { 名稱: '選重率', 取值: 指標 => 指標.選重率, 格式: 值 => `${值.toFixed(2)}%` },
   { 名稱: '零選重句', 取值: 指標 => 指標.零選重句佔比, 格式: 值 => `${值.toFixed(1)}%` },
   { 名稱: '鍵均當量', 取值: 指標 => 指標.鍵均當量, 格式: 值 => 值.toFixed(3) },
@@ -165,6 +177,7 @@ interface 對比行 {
   格式: (值: number) => string
   全碼值: number
   簡碼值: number
+  可跳轉效率?: boolean
 }
 
 /* 簡碼換成全碼的幅度：負數即簡碼更省，用青瓷緑；正數變差，用赭紅。
@@ -299,7 +312,23 @@ const 建立手指分佈列 = (手機: boolean): ColumnsType<手指分佈行> =>
 ]
 
 const 建立對比列 = (手機: boolean): ColumnsType<對比行> => [
-  { title: '指標', dataIndex: '名稱', width: 手機 ? '34%' : '36%' },
+  {
+    title: '指標',
+    dataIndex: '名稱',
+    width: 手機 ? '34%' : '36%',
+    render: (名稱: string, 行) =>
+      行.可跳轉效率 ? (
+        <Link
+          to="/speed?tab=efficiency"
+          title="查看簡碼效率（不同簡碼數量的加權碼長）"
+          style={{ color: '#1d756b' }}
+        >
+          {名稱}
+        </Link>
+      ) : (
+        名稱
+      ),
+  },
   {
     title: '全碼',
     align: 'right',
@@ -430,7 +459,7 @@ const 解碼進度: React.FC<{ 設置器: React.RefObject<進度寫入 | null> }
   )
 }
 
-type 視圖鍵 = '概覽' | '連擊' | '手感'
+type 視圖鍵 = '概覽' | '連擊'
 /** 進度條的寫入口：百分 + 可選的階段名（整句解碼 / 按鍵延遲） */
 type 進度寫入 = (百分: number, 階段?: string) => void
 
@@ -769,6 +798,7 @@ const 整句測評頁: React.FC = () => {
         格式: 配置.格式,
         全碼值: 配置.取值(結果.全碼),
         簡碼值: 配置.取值(結果.簡碼),
+        可跳轉效率: 配置.可跳轉效率,
       }))
     : []
   const 對比列 = useMemo(() => 建立對比列(手機), [手機])
@@ -1674,6 +1704,13 @@ const 整句測評頁: React.FC = () => {
           columns={對比列}
           dataSource={對比數據}
         />
+        <Paragraph type="secondary" style={{ margin: '8px 0 0', fontSize: 12 }}>
+          帶連結的碼長類指標（每字按鍵、每字碼長、每句按鍵）可跳到
+          <Link to="/speed?tab=efficiency" style={{ color: '#1d756b', margin: '0 4px' }}>
+            速度與效率 → 簡碼效率
+          </Link>
+          ，對照不同簡碼數量下的加權碼長。
+        </Paragraph>
 
         {/* 選重次數分佈：上表只有「率」，這裏看得出重碼是集中在二選還是尾部 */}
         <div style={{ marginTop: 18 }}>
@@ -1820,7 +1857,7 @@ const 整句測評頁: React.FC = () => {
         </Space>
         <Paragraph type="secondary" style={{ margin: '6px 0 0' }}>
           拿真實句子模擬一次連續打完：解碼準不準（句準率）、按鍵省不省（按鍵 / 選重 / 當量）、
-          落鍵順不順手（連擊 / 字根手感），一頁看完。
+          落鍵順不順手（連擊分析），一頁看完；字根差手感診斷在「速度與效率 → 字根手感」。
         </Paragraph>
       </div>
 
@@ -2041,15 +2078,6 @@ const 整句測評頁: React.FC = () => {
               children: (
                 <Card size="small">
                   <連擊分析面板 />
-                </Card>
-              ),
-            },
-            {
-              key: '手感',
-              label: '字根手感',
-              children: (
-                <Card size="small">
-                  <字根手感面板 />
                 </Card>
               ),
             },
