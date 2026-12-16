@@ -20,7 +20,7 @@ const 庫名 = 'yuhao-assess-sentence-cache'
 const 庫版本 = 1
 const 倉名 = 'results'
 /** 引擎口徑（束寬、證據截斷折減、候選外、提前上屏、delta 重排等）一變就作廢舊緩存 */
-const 算法版本 = 8
+const 算法版本 = 9
 const 最多保留 = 6
 
 export interface 測評緩存參數 {
@@ -30,6 +30,7 @@ export interface 測評緩存參數 {
   方案標識符: string
   選重鍵表: unknown
   當量表命中: boolean
+  delta主排序?: boolean
 }
 
 export interface 測評緩存記録 {
@@ -60,6 +61,7 @@ export function 生成測評緩存鍵(參數: 測評緩存參數): string {
     參數.方案標識符,
     參數.選重鍵表,
     參數.當量表命中,
+    Boolean(參數.delta主排序),
   ])
   return `${算法版本}-${哈希文本(内容)}`
 }

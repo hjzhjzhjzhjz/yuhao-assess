@@ -45,6 +45,8 @@ export interface 整句請求 {
   領域?: string[]
   當量表?: Record<string, number>
   保留逐句: boolean
+  /** 是否把 delta top5 重排套用到主排序（默認只統計對比） */
+  delta主排序?: boolean
 }
 
 export interface 中止請求 {

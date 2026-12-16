@@ -61,6 +61,8 @@ export interface 測評清單 {
     當量表命中: boolean
     /** 4-gram delta 表是否載入（缺失時重排對比爲 null） */
     delta表命中: boolean
+    /** 是否把 delta top5 重排套用到主排序 */
+    delta主排序: boolean
     delta重排候選數: number | null
     /** 主解碼束寬配置（位置→路徑上限、末桶池寬） */
     束寬: 束寬配置
@@ -99,6 +101,8 @@ export interface 建立清單輸入 {
   提前上屏門檻: number
   當量表命中: boolean
   delta表命中: boolean
+  /** 是否把 delta top5 重排套用到主排序 */
+  delta主排序: boolean
   句準: 句準結果
 }
 
@@ -212,6 +216,7 @@ export async function 建立測評清單(輸入: 建立清單輸入): Promise<�
       候選上限: 20,
       當量表命中: 輸入.當量表命中,
       delta表命中: 輸入.delta表命中,
+      delta主排序: 輸入.delta主排序,
       delta重排候選數: 輸入.句準.delta重排?.候選數 ?? null,
       束寬: 默認束寬,
       寬束: 寬束,

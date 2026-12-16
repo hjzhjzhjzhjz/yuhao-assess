@@ -304,7 +304,9 @@ class 整句累加器 {
     單元: 編碼單元[],
     取碼: (單元: 編碼單元) => string | undefined,
     選重鍵表: 選重鍵表型别,
-    當量表: Record<string, number> | undefined
+    當量表: Record<string, number> | undefined,
+    /** 相鄰鍵對 → 當量（-1 表示不在表内）；同一份碼表内大量重複鍵對，避免逐次查表 */
+    當量緩存?: Map<string, number>
   ): number | null {
     let 本句按鍵 = 0
     let 本句選重 = 0
@@ -348,8 +350,14 @@ class 整句累加器 {
       const 乙 = 鍵串[i + 1] ?? ''
       if (i + 1 >= 鍵串.length) continue
       if (當量表) {
-        const 當量 = 取鍵對當量(當量表, 甲, 乙)
-        if (當量 !== undefined) {
+        const 鍵 = `${甲}\u0000${乙}`
+        let 當量 = 當量緩存?.get(鍵)
+        if (當量 === undefined) {
+          const 查 = 取鍵對當量(當量表, 甲, 乙)
+          當量 = 查 === undefined ? -1 : 查
+          當量緩存?.set(鍵, 當量)
+        }
+        if (當量 >= 0) {
           this.當量合計 += 當量
           this.指標.當量鍵對數++
         }
@@ -430,6 +438,7 @@ export function 計算整句測評(
 
   const 全碼累加 = new 整句累加器()
   const 簡碼累加 = new 整句累加器()
+  const 當量緩存 = 選項.當量表 ? new Map<string, number>() : undefined
 
   const 缺字例: string[] = []
   let 缺字句數 = 0
@@ -459,8 +468,8 @@ export function 計算整句測評(
       continue
     }
 
-    const 全碼按鍵 = 全碼累加.記録一句(單元, 取全碼, 選重鍵表, 選項.當量表)
-    const 簡碼按鍵 = 簡碼累加.記録一句(單元, 取簡碼, 選重鍵表, 選項.當量表)
+    const 全碼按鍵 = 全碼累加.記録一句(單元, 取全碼, 選重鍵表, 選項.當量表, 當量緩存)
+    const 簡碼按鍵 = 簡碼累加.記録一句(單元, 取簡碼, 選重鍵表, 選項.當量表, 當量緩存)
     if (全碼按鍵 === null || 簡碼按鍵 === null) continue
   }
 

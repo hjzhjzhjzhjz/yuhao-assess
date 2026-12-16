@@ -207,6 +207,11 @@ export class 整句解碼器 {
   private 模型: 整句語言模型
   private 圖: 整句詞圖
   private 狀態: 狀態[] = []
+  /**
+   * 上一次解碼是否因爲束寬上限截斷過桶。
+   * false 表示搜索空間已完整展開，換更寬的束寬不會改變任何候選。
+   */
+  上次有截斷 = false
   /** 同一輪解碼内，同一組 (前二, 前一, 目標) 的 logp 只查一次模型。
       beam 裏大量狀態共享歷史前綴，這是逐鍵延遲熱路徑上最貴的重複工作。 */
   private 對數緩存 = new Map<number, number>()
@@ -257,6 +262,7 @@ export class 整句解碼器 {
       },
     }
     const 原文 = 規範化(碼)
+    this.上次有截斷 = false
     if (原文 === null || 原文.length === 0 || !有字母(原文) || 原文.length > 手動上限) return 空
     const 長 = 原文.length
 
@@ -265,6 +271,7 @@ export class 整句解碼器 {
     this.評估緩存.clear()
     const 桶組 = this.建桶(原文, 允許單字重碼, 上下文, 束寬)
     const { 完成, 證據池, 池已截斷, 池保留比例 } = this.輸出(原文, 桶組, 長, 允許單字重碼, 束寬)
+    this.上次有截斷 = 池已截斷 || 桶組.some(桶 => 桶.已截斷)
     const 證據 = 需要證據
       ? this.建證據(原文, 桶組, 證據池, 池已截斷, 池保留比例, 長, 束寬)
       : {

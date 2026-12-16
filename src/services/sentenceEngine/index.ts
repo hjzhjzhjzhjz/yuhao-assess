@@ -97,34 +97,59 @@ export function 取逐字全碼(句: string, 碼表: 處理後的碼表結果介
  * 放在本頁當基線：它只反映碼表與詞庫的首選排序，與上方整句解碼的差額就是模型的作用。
  * 同碼下優先取單字邊：那個碼位是給單字打的，詞邊搶首位不是用户會遇到的情形。
  */
-export function 取逐字首選(段: string[], 詞圖: 整句詞圖): string | null {
+export function 取逐字首選(
+  段: string[],
+  詞圖: 整句詞圖,
+  緩存?: Map<string, string | null>
+): string | null {
   let 結果 = ''
   for (const 一 of 段) {
-    const 邊組 = 詞圖.取邊(一)
-    if (!邊組?.length) return null
-    let 取: 詞圖邊 = 邊組[0] as 詞圖邊
-    for (const 邊 of 邊組) {
-      const 是單字 = [...邊.文本].length === 1
-      const 現爲單字 = [...取.文本].length === 1
-      if (是單字 && (!現爲單字 || 邊.名次 < 取.名次)) 取 = 邊
+    let 取文本 = 緩存?.get(一)
+    if (取文本 === undefined) {
+      const 邊組 = 詞圖.取邊(一)
+      if (!邊組?.length) {
+        取文本 = null
+      } else {
+        let 取: 詞圖邊 = 邊組[0] as 詞圖邊
+        for (const 邊 of 邊組) {
+          const 是單字 = [...邊.文本].length === 1
+          const 現爲單字 = [...取.文本].length === 1
+          if (是單字 && (!現爲單字 || 邊.名次 < 取.名次)) 取 = 邊
+        }
+        取文本 = 取.文本
+      }
+      緩存?.set(一, 取文本)
     }
-    結果 += 取.文本
+    if (取文本 === null) return null
+    結果 += 取文本
   }
   return 結果 ? 結果 : null
 }
 
 /** 字符級編輯距離：句準率只看整句對不對，這個看錯了幾個字 */
 function 編輯距離(甲: string, 乙: string): number {
+  if (甲 === 乙) return 0
   const 甲字 = [...甲]
   const 乙字 = [...乙]
-  if (!甲字.length) return 乙字.length
-  if (!乙字.length) return 甲字.length
-  let 上一行 = Array.from({ length: 乙字.length + 1 }, (_, i) => i)
-  let 當前行 = new Array<number>(乙字.length + 1)
-  for (let i = 1; i <= 甲字.length; i++) {
+  /* 先剥掉公共前後綴：解碼錯句通常只錯一兩個字，前後大段相同可少算大半張 DP 表 */
+  let 前 = 0
+  while (前 < 甲字.length && 前 < 乙字.length && 甲字[前] === 乙字[前]) 前 += 1
+  let 甲末 = 甲字.length
+  let 乙末 = 乙字.length
+  while (甲末 > 前 && 乙末 > 前 && 甲字[甲末 - 1] === 乙字[乙末 - 1]) {
+    甲末 -= 1
+    乙末 -= 1
+  }
+  const 甲段 = 甲字.slice(前, 甲末)
+  const 乙段 = 乙字.slice(前, 乙末)
+  if (!甲段.length) return 乙段.length
+  if (!乙段.length) return 甲段.length
+  let 上一行 = Array.from({ length: 乙段.length + 1 }, (_, i) => i)
+  let 當前行 = new Array<number>(乙段.length + 1)
+  for (let i = 1; i <= 甲段.length; i++) {
     當前行[0] = i
-    for (let j = 1; j <= 乙字.length; j++) {
-      const 同行 = 甲字[i - 1] === 乙字[j - 1] ? 0 : 1
+    for (let j = 1; j <= 乙段.length; j++) {
+      const 同行 = 甲段[i - 1] === 乙段[j - 1] ? 0 : 1
       const 替換 = (上一行[j - 1] ?? 0) + 同行
       當前行[j] = Math.min((上一行[j] ?? 0) + 1, (當前行[j - 1] ?? 0) + 1, 替換)
     }
@@ -132,7 +157,7 @@ function 編輯距離(甲: string, 乙: string): number {
     上一行 = 當前行
     當前行 = 臨時
   }
-  return 上一行[乙字.length] ?? 乙字.length
+  return 上一行[乙段.length] ?? 乙段.length
 }
 
 /** 錯型分解：甲 = 解碼首選，乙 = 原句 */
@@ -261,7 +286,7 @@ export interface 未上屏鍵分佈項 {
 }
 
 export interface 提前上屏統計 {
-  /** 參與統計的句數（受 提前上屏上限 限制） */
+  /** 參與統計的句數（全語料等距抽樣的句數） */
   句數: number
   /** 提前上屏的字數佔這些句總字數的比例，0–100 */
   覆蓋率: number
@@ -455,7 +480,7 @@ export interface 搜索誤差統計 {
 export interface 句準選項 {
   /** 只測前 N 句，默認全部 */
   上限?: number
-  /** 提前上屏統計只取前 N 句（開證據要多花約一成解碼時間），默認 1000 */
+  /** 提前上屏統計在全語料上等距抽 N 句（開證據要多花約一成解碼時間），默認 1000 */
   提前上屏上限?: number
   /** 每跑多少毫秒讓出一次主線程，默認 40ms（約兩帧多，够穩又不至於太慢） */
   每片毫秒?: number
@@ -473,12 +498,39 @@ export interface 句準選項 {
   領域?: string[]
   /** 4-gram delta 表；給了就算 top5 重排前後對比（不影響主指標） */
   delta表?: 四元Delta表 | null
+  /** 是否把 delta top5 重排套用到主排序（默認 false：只統計對比，不改主指標） */
+  delta主排序?: boolean
   /** 主解碼束寬配置；缺省用默認階梯（12 碼内 200，之後逐階收窄，末桶 200） */
   束寬?: 束寬配置
   /** 搜索誤差復算用的寬束配置；缺省用寬束（12 碼内 400，末桶 400） */
   寬束?: 束寬配置
   /** 默認束首選不對的句子是否用寬束復算，默認 true；關閉時 搜索誤差 爲 null */
   搜索誤差復算?: boolean
+}
+
+/**
+ * 提前上屏抽樣索引：在整份語料上等距抽 min(上限, 總) 句。
+ * 舊版取前 N 句，而 nova-eval 按領域分塊輪轉，前 1000 句只覆蓋 17/23 個領域；
+ * 等距抽樣在同樣成本下覆蓋每個領域與不同位置的句子，且結果確定可復現。
+ */
+function 建立提前抽樣(總: number, 上限: number): Set<number> | null {
+  if (上限 <= 0 || 總 <= 0) return null
+  const 數 = Math.min(總, 上限)
+  const 索引 = new Set<number>()
+  for (let j = 0; j < 數; j++) {
+    索引.add(Math.min(總 - 1, Math.floor(((j + 0.5) * 總) / 數)))
+  }
+  return 索引
+}
+
+/** 用 delta 表對前 5 候選重新打分：原分數 + Δ，同分保原序；其餘候選跟在後面 */
+function 按Delta重排(候選: 整句候選[], delta表: 四元Delta表): 整句候選[] {
+  const 前十 = 候選.slice(0, delta重排上限)
+  if (前十.length <= 1) return 候選
+  const 排序 = 前十
+    .map((候, 原) => ({ 原, 分: 候.分數 + delta表.取值(候.文本) }))
+    .sort((甲, 乙) => 乙.分 - 甲.分 || 甲.原 - 乙.原)
+  return [...排序.map(項 => 前十[項.原] as 整句候選), ...候選.slice(delta重排上限)]
 }
 
 /** 用真解碼器跑句準率：整句逐字全碼連打，看原句在候選裏排第幾 */
@@ -514,13 +566,15 @@ export async function 評估句準率(
   const 錯例: 句準結果['錯例'] = []
   /* 逐字首選基線：同一條鍵流，改成「每字敲完就看首選」，與上面的整句解碼共用分段 */
   const 詞圖 = 選項.詞圖
+  /** 同一碼的表身反覆出現，逐字首選結果按碼緩存（一次評估内詞圖固定） */
+  const 逐字首選緩存 = new Map<string, string | null>()
   let 首選句計 = 0
   let 首選句準 = 0
   let 首選字總數 = 0
   let 首選字錯 = 0
   let 鍵數總 = 0
   const 分桶 = 句長分桶名.map(名稱 => ({ 名稱, 句數: 0, 首準: 0, 錯字: 0, 字數: 0 }))
-  /* 句長桶的提前上屏統計：只有前 N 句有證據，没樣本的桶返回 0，页面顯示「—」 */
+  /* 句長桶的提前上屏統計：只記抽樣到的句子，没樣本的桶返回 0，页面顯示「—」 */
   const 提前分桶 = 句長分桶名.map(() => ({
     句數: 0,
     字數: 0,
@@ -534,8 +588,9 @@ export async function 評估句準率(
   const 領域統計 = 選項.領域
     ? new Map<string, { 句數: number; 首準: number; 錯字: number; 字數: number }>()
     : null
-  /* 4-gram delta：對同一批 top5 候選重新打分，只記對比，不改上面的主指標 */
+  /* 4-gram delta：對同一批 top5 候選重新打分；delta主排序 開時套用到主排序，否則只記對比 */
   const delta表 = 選項.delta表 ?? null
+  const delta主排序 = 選項.delta主排序 ?? false
   let delta句 = 0
   let delta前準 = 0
   let delta後準 = 0
@@ -555,8 +610,9 @@ export async function 評估句準率(
   let 片開始 = performance.now()
   if (選項.應中止?.()) 已中止 = true
 
-  /* 提前上屏：只在前 N 句上開證據（多花約一成解碼時間），够看出比例就够了 */
-  const 提前上屏上限 = 選項.提前上屏上限 ?? 提前上屏默認上限
+  /* 提前上屏：在全語料等距抽 N 句開證據（多花約一成解碼時間），够看出比例就够了 */
+  const 提前上限 = 選項.提前上屏上限 ?? 提前上屏默認上限
+  const 提前抽樣 = 建立提前抽樣(總, 提前上限)
   const 置信門檻 = 提前上屏置信門檻
   let 提前句 = 0
   let 提前樣本字數 = 0
@@ -594,12 +650,12 @@ export async function 評估句準率(
     鍵數總 += 碼.length
 
     if (詞圖) {
-      const 首選串 = 取逐字首選(段, 詞圖)
+      const 首選串 = 取逐字首選(段, 詞圖, 逐字首選緩存)
       if (首選串 !== null) {
         首選句計 += 1
         首選字總數 += 字數
         if (首選串 === 句) 首選句準 += 1
-        首選字錯 += 編輯距離(首選串, 句)
+        else 首選字錯 += 編輯距離(首選串, 句)
       }
     }
 
@@ -627,7 +683,7 @@ export async function 評估句準率(
     }
 
     let 候選: 整句候選[]
-    if (提前句 < 提前上屏上限) {
+    if (提前抽樣?.has(i)) {
       /* 這批句子順帶算提前上屏：解碼器本來就會給每個碼長邊界的前綴證據，
          份額够就是「這串碼到這裏已經没有别的解釋」，即輸入法此刻能提交的前綴。 */
       const 解 = 解碼器.解碼含證據(碼, '', true, true, 主束寬)
@@ -726,18 +782,27 @@ export async function 評估句準率(
     } else {
       候選 = 解碼器.解碼(碼, '', true, false, 主束寬)
     }
+    /* 默認束没截斷過任何桶時，換更寬的束寬不會改變結果：這種失敗句不必再寬束重解 */
+    const 主束有截斷 = 解碼器.上次有截斷 !== false
+    const 原始候選 = 候選
+    const 原位 = 原始候選.findIndex(候 => 候.文本 === 句)
+    if (delta表 && delta主排序) 候選 = 按Delta重排(原始候選, delta表)
     const 首選 = 候選[0]?.文本 ?? ''
     const 位 = 候選.findIndex(候 => 候.文本 === 句)
     句數 += 1
     if (搜索誤差復算 && 位 !== 0) {
       復算句數 += 1
-      /* 只復算默認束没排第一的句子：寬束首選若是原句，就是搜索剪枝造成的誤差 */
-      const 寬候選 = 解碼器.解碼(碼, '', true, false, 復算束寬)
-      if ((寬候選[0]?.文本 ?? '') === 句) 救回句數 += 1
+      /* 只復算默認束没排第一的句子：寬束首選若是原句，就是搜索剪枝造成的誤差。
+         没截斷過的句子寬束必然同結果，直接記未救回。delta主排序 開時寬束候選也同樣重排。 */
+      if (主束有截斷) {
+        const 寬候選 = 解碼器.解碼(碼, '', true, false, 復算束寬)
+        const 寬重排 = delta表 && delta主排序 ? 按Delta重排(寬候選, delta表) : 寬候選
+        if ((寬重排[0]?.文本 ?? '') === 句) 救回句數 += 1
+      }
     }
 
     // 字準率按「首選 vs 原句」的編輯距離算，長句錯一兩個字不至於和整句崩掉同罪
-    const 錯字 = 編輯距離(首選, 句)
+    const 錯字 = 首選 === 句 ? 0 : 編輯距離(首選, 句)
     錯字總數 += 錯字
     目標字總數 += 字數
     const 錯型: 錯型分解 = 錯字 > 0 ? 對齊分解(首選, 句) : { 替換: 0, 删除: 0, 插入: 0 }
@@ -755,27 +820,28 @@ export async function 評估句準率(
     const 候選外 = 位 < 0
     /* 候選外記 候選上限 + 1 而不是硬編碼 6：既與 top10 檔位單調，也避免和真實第 6 名混淆 */
     const 名次 = 候選外 ? 候選上限 + 1 : 位 + 1
+    const 原名次 = 原位 < 0 ? 候選上限 + 1 : 原位 + 1
     if (delta表) {
-      const 前十 = 候選.slice(0, delta重排上限)
+      const 前十 = 原始候選.slice(0, delta重排上限)
       const 打分 = 前十.map((候, 原) => {
         const 增量 = delta表.取值(候.文本)
         if (增量 !== 0) delta命中 += 1
         return { 原, 分: 候.分數 + 增量 }
       })
       const 排序 = [...打分].sort((甲, 乙) => 乙.分 - 甲.分 || 甲.原 - 乙.原)
-      let 新位次 = 名次
-      if (前十.length > 1 && !候選外 && 位 < 前十.length) {
-        const 新位 = 排序.findIndex(項 => 項.原 === 位)
-        新位次 = 新位 >= 0 ? 新位 + 1 : 名次
+      let 新位次 = 原名次
+      if (前十.length > 1 && 原位 >= 0 && 原位 < 前十.length) {
+        const 新位 = 排序.findIndex(項 => 項.原 === 原位)
+        新位次 = 新位 >= 0 ? 新位 + 1 : 原名次
       }
       /* 分母與主指標一致：只有一個候選或候選外的句子位次不變，也計入對比 */
       delta句 += 1
-      if (位 === 0) delta前準 += 1
+      if (原位 === 0) delta前準 += 1
       if (新位次 === 1) delta後準 += 1
-      if (位 !== 0 && 新位次 === 1) delta變對 += 1
-      if (位 === 0 && 新位次 !== 1) delta變錯 += 1
-      if (新位次 !== 名次 && delta變動例.length < 20) {
-        delta變動例.push({ 句子: 句, 原位次: 名次, 新位次 })
+      if (原位 !== 0 && 新位次 === 1) delta變對 += 1
+      if (原位 === 0 && 新位次 !== 1) delta變錯 += 1
+      if (新位次 !== 原名次 && delta變動例.length < 20) {
+        delta變動例.push({ 句子: 句, 原位次: 原名次, 新位次 })
       }
     }
     名次和 += 名次

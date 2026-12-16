@@ -14,6 +14,7 @@ import {
   message,
   Progress,
   Space,
+  Switch,
   Table,
   Tabs,
   Tag,
@@ -132,6 +133,7 @@ const 強調色 = {
 interface 測評參數 {
   碼表: unknown
   語料: string[] | null
+  delta主排序: boolean
 }
 
 /** 結果緩存狀態：命中時在工具列説明「這輪没重算」，並給出緩存時間 */
@@ -492,6 +494,8 @@ const 整句測評頁: React.FC = () => {
   const [句準錯誤, 設置句準錯誤] = useState<string | null>(null)
   const [視圖, 設置視圖] = useState<視圖鍵>('概覽')
   const [缺字展開, 設置缺字展開] = useState(false)
+  /* 4-gram delta 重排只當對比統計時不影響主指標；打開後套用到主排序並重算 */
+  const [delta主排序, 設置delta主排序] = useState(false)
   /* 當量表没拿到（網絡／路徑問題）：當量相關指標會是 0，得在頁面上説清楚，
      否則用户看到的是一排 0.000，以爲是算錯了 */
   const [當量缺失, 設置當量缺失] = useState(false)
@@ -594,6 +598,7 @@ const 整句測評頁: React.FC = () => {
           方案標識符: 當前方案?.元數據?.標識符 ?? '',
           選重鍵表,
           當量表命中,
+          delta主排序,
         })
         if (!強制重測) {
           const 緩存 = await 讀取測評緩存(鍵)
@@ -602,7 +607,7 @@ const 整句測評頁: React.FC = () => {
             設置句準(緩存.句準)
             設置測評清單(緩存.清單)
             發佈對比摘要(緩存.結果, 緩存.句準, 緩存.清單)
-            設置上次測評參數({ 碼表: 處理後碼表, 語料: 當前語料 })
+            設置上次測評參數({ 碼表: 處理後碼表, 語料: 當前語料, delta主排序 })
             設置緩存狀態({ 命中: true, 時間戳: 緩存.時間戳 })
             設置缺字展開(false)
             設置計算中(false)
@@ -623,7 +628,7 @@ const 整句測評頁: React.FC = () => {
         })
         if (序號 !== 運行序號.current) return
         設置結果(測評結果)
-        設置上次測評參數({ 碼表: 處理後碼表, 語料: 當前語料 })
+        設置上次測評參數({ 碼表: 處理後碼表, 語料: 當前語料, delta主排序 })
 
         // 二、句準率：全部交給 worker，主頁只收進度與最終結果
         if (!worker可用()) throw new Error('分析 Worker 不可用，請刷新頁面重試')
@@ -642,6 +647,7 @@ const 整句測評頁: React.FC = () => {
             領域: 待測領域 ?? undefined,
             當量表: 可用當量表,
             保留逐句: true,
+            delta主排序,
           },
           (完成, _總, 名稱) => {
             if (序號 !== 運行序號.current) return
@@ -673,6 +679,7 @@ const 整句測評頁: React.FC = () => {
           提前上屏門檻: 提前上屏置信門檻,
           當量表命中,
           delta表命中: 解碼結果.delta表命中,
+          delta主排序,
           句準: 解碼結果.句準,
         })
         if (序號 === 運行序號.current) {
@@ -717,6 +724,7 @@ const 整句測評頁: React.FC = () => {
       上傳檔名,
       語料元數據,
       發佈對比摘要,
+      delta主排序,
     ]
   )
 
@@ -834,11 +842,13 @@ const 整句測評頁: React.FC = () => {
   /* 當量表拿到了卻一個鍵對都没匹配上（碼表用的是當量表没收的鍵位）：
      這種情况整頁當量都是 0.000，必須説一句，别讓人以爲是算錯了 */
   const 當量未匹配 = !!結果 && 結果.全碼.當量鍵對數 + 結果.簡碼.當量鍵對數 === 0
-  /* 擺着的結果是不是上一組參數算的：改了碼表／語料但没重測時爲真 */
+  /* 擺着的結果是不是上一組參數算的：改了碼表／語料／delta 主排序但没重測時爲真 */
   const 參數已變更 =
     !!結果 &&
     上次測評參數 !== null &&
-    (上次測評參數.碼表 !== 處理後碼表 || 上次測評參數.語料 !== 當前語料)
+    (上次測評參數.碼表 !== 處理後碼表 ||
+      上次測評參數.語料 !== 當前語料 ||
+      上次測評參數.delta主排序 !== delta主排序)
 
   const 詳細内容 = 句準 ? (
     <Space orientation="vertical" size={16} style={{ width: '100%' }}>
@@ -1158,8 +1168,8 @@ const 整句測評頁: React.FC = () => {
                 </Text>
                 <Text type="secondary" style={{ fontSize: 12 }}>
                   Δ = log P4 − log P3，只重排前 {句準.delta重排.候選數}{' '}
-                  候選；分母與上方主指標相同（全部解碼句），候選數 ≤ 1
-                  的句子位次不變；主指標不含重排
+                  候選；分母與上方主指標相同（全部解碼句），候選數 ≤ 1 的句子位次不變；
+                  {測評清單?.參數.delta主排序 ? '主排序已套用 Δ 重排' : '主指標不含重排'}
                 </Text>
               </div>
               {句準.delta重排.句數 === 0 && (
@@ -1259,7 +1269,7 @@ const 整句測評頁: React.FC = () => {
                 style={{ marginBottom: 0, fontSize: 12, wordBreak: 'break-all' }}
               >
                 語料 #{測評清單.語料.哈希} · seed {測評清單.隨機種子}（{測評清單.隨機種子説明}
-                ）· 提前上屏門檻 {測評清單.參數.提前上屏門檻} · 前{' '}
+                ）· 提前上屏門檻 {測評清單.參數.提前上屏門檻} · 全語料等距抽{' '}
                 {測評清單.參數.提前上屏上限.toLocaleString()} 句統計 · 束寬{' '}
                 {測評清單.參數.束寬.名稱}
               </Paragraph>
@@ -1878,6 +1888,17 @@ const 整句測評頁: React.FC = () => {
                   停止
                 </Button>
               )}
+              <Space size={6}>
+                <Switch
+                  size="small"
+                  checked={delta主排序}
+                  onChange={設置delta主排序}
+                  disabled={計算中}
+                />
+                <Text type="secondary" style={{ fontSize: 12 }}>
+                  Δ 重排套用到主排序（實驗，改後需重新測評）
+                </Text>
+              </Space>
             </Space>
             {語料元數據 && (
               <Text type="secondary" style={{ flexBasis: '100%', fontSize: 12 }}>

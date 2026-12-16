@@ -169,6 +169,7 @@ async function 整句(請求: 請求包 & { 類型: 'sentence' }): Promise<void>
     保留逐句: 請求.保留逐句,
     領域: 請求.領域,
     delta表: Delta表緩存.get(請求.會話) ?? null,
+    delta主排序: 請求.delta主排序,
     應中止: () => 已中止,
     回調: (完成, 總) => 報告(完成, 總, '整句解碼'),
   })
