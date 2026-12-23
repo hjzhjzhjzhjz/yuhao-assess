@@ -3,8 +3,9 @@
   "version": "1.0.0",
   "description": "宇浩測評網 - 輸入法性能測評工具",
   "type": "module",
+  "packageManager": "bun@1.5.0",
   "engines": {
-    "bun": ">=1.4.3"
+    "bun": ">=1.5.0 <1.6.0"
   },
   "scripts": {
     "fetch": "bun scripts/fetch-data.mjs",
@@ -41,7 +42,7 @@
   },
   "devDependencies": {
     "@biomejs/biome": "2.6.11",
-    "@types/bun": "^1.4.5",
+    "@types/bun": "^1.5.0",
     "@types/node": "^26.6.12",
     "@types/react": "^19.3.3",
     "@types/react-dom": "^19.3.0",

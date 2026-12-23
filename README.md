@@ -30,7 +30,7 @@ function loadScheme(key: string): Promise<Config> { ... }
 
 ## 快速開始
 
-需要 Bun >= 1.4.3。
+需要 Bun 1.5.x（固定使用 1.5.0）。
 
 ```bash
 bun install           # 安裝依賴

@@ -4,7 +4,7 @@
  *
  * using Bun.FetchSession 提供獨立連接池與 keep-alive，
  * 全部文件並行下載；Bun.file/Bun.write 做原子寫入（.part 再重命名），
- * 避免留下半截文件。本專案強制 Bun 1.4.3+，无 Node 回退分支。
+ * 避免留下半截文件。本專案強制 Bun 1.5.x，无 Node 回退分支。
  */
 
 import path from 'node:path'
