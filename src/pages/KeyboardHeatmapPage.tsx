@@ -1,5 +1,5 @@
 import { ReloadOutlined } from '@ant-design/icons'
-import { Alert, Button, Card, Checkbox, message, Space, Spin, Statistic, Tabs } from 'antd'
+import { Alert, Button, Card, Checkbox, message, Space, Statistic, Tabs } from 'antd'
 import { useAtom } from 'jotai'
 import React, { useEffect, useMemo, useRef, useState } from 'react'
 import { Link } from 'react-router-dom'
@@ -12,7 +12,6 @@ import { 當前方案原子狀態 } from '@/atoms/scheme'
 import { 計算狀態區 } from '@/components/計算狀態區'
 import { type 人體工學指標, 計算人體工學指標 } from '@/services/ergonomicsMetricsService'
 import { 計算按鍵計數 } from '@/services/keyboardHeatmapService'
-import type { 處理後的碼表結果介面 } from '@/types'
 import { 默認選重鍵表 } from '@/types/scheme'
 import { 鍵位手指映射, 鍵位排映射 } from '@/utils/keyboardLayout'
 
@@ -483,12 +482,12 @@ export default function KeyboardHeatmapPage() {
   }
 
   // 自動計算：碼表就緒且無分析結果時自動觸發
-  // biome-ignore lint/correctness/useExhaustiveDependencies: 已初始化計算 ref 守衛確保只自動計算一次；補全依賴會重複觸發
   useEffect(() => {
     if (!分析結果 && 處理後碼表 && !已初始化計算.current) {
       已初始化計算.current = true
       重新計算()
     }
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- 已初始化計算 ref 守衛確保只自動計算一次；補全依賴會重複觸發
   }, [處理後碼表, 字頻表緩存])
 
   // 從 atom 中取得當前模式的按鍵計數

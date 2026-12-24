@@ -430,9 +430,8 @@ const ComparisonPage: React.FC = () => {
   // 本地方案
   const 本地方案列表 = useAtomValue(本地方案列表原子狀態)
   const 當前本地方案標識符 = useAtomValue(當前本地方案標識符原子狀態)
-  const [選中本地方案標識符列表, 設置選中本地方案標識符列表] = useAtom(
-    選中對比本地方案標識符列表原子狀態
-  )
+  const [選中本地方案標識符列表, 設置選中本地方案標識符列表] =
+    useAtom(選中對比本地方案標識符列表原子狀態)
   const [臨時已選本地方案標識符列表, 設置臨時已選本地方案標識符列表] = useState<string[]>([])
 
   // 本地方案列表變化時，自動將新增方案加入選中列表
@@ -465,7 +464,6 @@ const ComparisonPage: React.FC = () => {
   }
 
   // 加載對比方案數據（内聯於 useEffect 避免閉包問題）
-  // biome-ignore lint/correctness/useExhaustiveDependencies: 刷新計數是手動刷新觸發器，effect 體内不直接讀取但必須以其變化重新執行
   useEffect(() => {
     if (内置方案列表.length === 0) return
 
@@ -681,22 +679,20 @@ const ComparisonPage: React.FC = () => {
   const 獲取靜態重碼字數列 = (): TableColumnsType<對比方案數據介面> => {
     const 建一組 = (碼名稱: 全碼簡碼型别): 對比列[] => {
       const 碼類型: 靜態數值鍵 = 碼名稱 === '全碼' ? '全碼重碼字數' : '簡碼重碼字數'
-      return 字符集配置表.map(
-        ({ key, title, dataKey }): 對比列 => ({
-          title,
-          key: `${碼名稱}-${key}`,
-          sorter: (a, b) => {
-            const a值 = 取靜態數值(a, dataKey, 碼類型)
-            const b值 = 取靜態數值(b, dataKey, 碼類型)
-            if (a值 === undefined) return 1
-            if (b值 === undefined) return -1
-            return a值 - b值
-          },
-          提取數值: record => 取靜態數值(record, dataKey, 碼類型),
-          render: (_: unknown, record: 對比方案數據介面) =>
-            取靜態數值(record, dataKey, 碼類型) ?? 靜態缺失顯示(record, dataKey),
-        })
-      )
+      return 字符集配置表.map(({ key, title, dataKey }): 對比列 => ({
+        title,
+        key: `${碼名稱}-${key}`,
+        sorter: (a, b) => {
+          const a值 = 取靜態數值(a, dataKey, 碼類型)
+          const b值 = 取靜態數值(b, dataKey, 碼類型)
+          if (a值 === undefined) return 1
+          if (b值 === undefined) return -1
+          return a值 - b值
+        },
+        提取數值: record => 取靜態數值(record, dataKey, 碼類型),
+        render: (_: unknown, record: 對比方案數據介面) =>
+          取靜態數值(record, dataKey, 碼類型) ?? 靜態缺失顯示(record, dataKey),
+      }))
     }
 
     return [
@@ -720,24 +716,22 @@ const ComparisonPage: React.FC = () => {
         return 字數 - 組數
       }
 
-      return 字符集配置表.map(
-        ({ key, title, dataKey }): 對比列 => ({
-          title,
-          key: `${碼名稱}-${key}`,
-          sorter: (a, b) => {
-            const a值 = 計算(a, dataKey)
-            const b值 = 計算(b, dataKey)
-            if (a值 === undefined) return 1
-            if (b值 === undefined) return -1
-            return a值 - b值
-          },
-          提取數值: record => 計算(record, dataKey),
-          render: (_: unknown, record: 對比方案數據介面) => {
-            const 值 = 計算(record, dataKey)
-            return 值 !== undefined ? 值.toLocaleString() : 靜態缺失顯示(record, dataKey)
-          },
-        })
-      )
+      return 字符集配置表.map(({ key, title, dataKey }): 對比列 => ({
+        title,
+        key: `${碼名稱}-${key}`,
+        sorter: (a, b) => {
+          const a值 = 計算(a, dataKey)
+          const b值 = 計算(b, dataKey)
+          if (a值 === undefined) return 1
+          if (b值 === undefined) return -1
+          return a值 - b值
+        },
+        提取數值: record => 計算(record, dataKey),
+        render: (_: unknown, record: 對比方案數據介面) => {
+          const 值 = 計算(record, dataKey)
+          return 值 !== undefined ? 值.toLocaleString() : 靜態缺失顯示(record, dataKey)
+        },
+      }))
     }
 
     return [
@@ -961,24 +955,22 @@ const ComparisonPage: React.FC = () => {
         return '-'
       }
 
-      return 配置.map(
-        ({ key, title, dataKey }): 對比列 => ({
-          title,
-          key: `${碼名稱}-${key}`,
-          sorter: (a, b) => {
-            const a值 = 取值(a, title, dataKey)
-            const b值 = 取值(b, title, dataKey)
-            if (a值 === undefined) return 1
-            if (b值 === undefined) return -1
-            return a值 - b值
-          },
-          提取數值: record => 取值(record, title, dataKey),
-          render: (_: unknown, record: 對比方案數據介面) => {
-            const 值 = 取值(record, title, dataKey)
-            return 值 !== undefined ? `${(值 * 10000).toFixed(2)}‱` : 缺字顯示(record, title)
-          },
-        })
-      )
+      return 配置.map(({ key, title, dataKey }): 對比列 => ({
+        title,
+        key: `${碼名稱}-${key}`,
+        sorter: (a, b) => {
+          const a值 = 取值(a, title, dataKey)
+          const b值 = 取值(b, title, dataKey)
+          if (a值 === undefined) return 1
+          if (b值 === undefined) return -1
+          return a值 - b值
+        },
+        提取數值: record => 取值(record, title, dataKey),
+        render: (_: unknown, record: 對比方案數據介面) => {
+          const 值 = 取值(record, title, dataKey)
+          return 值 !== undefined ? `${(值 * 10000).toFixed(2)}‱` : 缺字顯示(record, title)
+        },
+      }))
     }
 
     return [
@@ -1033,7 +1025,6 @@ const ComparisonPage: React.FC = () => {
   }
 
   // 根據當前選擇動態生成列定義
-  // biome-ignore lint/correctness/useExhaustiveDependencies: 获取的列函数与高亮函数为组件内纯函数（每次渲染重建，列入依赖会使memo失效）；對比方案列表由高亮函数闭包读取，保留以触发重算
   const 當前列定義 = useMemo(() => {
     const 原始列: TableColumnsType<對比方案數據介面> = (() => {
       switch (當前分析類型) {
@@ -1056,6 +1047,7 @@ const ComparisonPage: React.FC = () => {
       }
     })()
     return 高亮最優列(原始列)
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- 刷新計數是手動刷新觸發器，effect 體内不直接讀取但必須以其變化重新執行
   }, [當前分析類型, 當前字頻來源, 對比方案列表, 手機])
 
   const 分析類型標題 = 分析類型全名[當前分析類型]
@@ -1209,7 +1201,7 @@ const ComparisonPage: React.FC = () => {
         {當前分析類型 === '字根手感' && (
           <Paragraph type="secondary" style={{ margin: '10px 0 0', fontSize: 12 }}>
             按字頻加權；大跨／小跨／干擾／錯手四類可重疊，所以四列之和可能大於「差手感占比」。
-            同一字頻來源內並排比較，字頻來源可在上方切換。
+            同一字頻來源内並排比較，字頻來源可在上方切換。
           </Paragraph>
         )}
         {當前分析類型 === '整句測評' && (

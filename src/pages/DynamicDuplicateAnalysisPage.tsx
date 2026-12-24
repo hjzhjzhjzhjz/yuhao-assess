@@ -14,7 +14,6 @@ import {
   計算動態選重率,
   計算原始碼表的動態選重率,
 } from '../services/duplicateAnalysisService'
-import type { 處理後的碼表結果介面 } from '../types'
 
 /**
  * 動態選重率分析頁面
@@ -171,7 +170,6 @@ const DynamicDuplicateAnalysisPage: React.FC = () => {
   /**
    * 組件掛載時檢查數據
    */
-  // biome-ignore lint/correctness/useExhaustiveDependencies: 僅掛載時檢查一次；重新計算/分析結果/碼表變化會各自觸發對effect的重新執行，重複計算反而浪费資源
   useEffect(() => {
     if (!分析結果 || !檢查數據完整性()) {
       // 數據不完整，自動觸發計算
@@ -179,6 +177,7 @@ const DynamicDuplicateAnalysisPage: React.FC = () => {
         重新計算()
       }
     }
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- 僅掛載時檢查一次；重新計算/分析結果/碼表變化會各自觸發對effect的重新執行，重複計算反而浪费資源
   }, [])
 
   /**

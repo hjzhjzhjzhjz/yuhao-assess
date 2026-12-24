@@ -20,8 +20,7 @@ const CardRoot = styled.button<{ $active: boolean }>`
   padding: 16px;
   text-align: left;
   cursor: pointer;
-  border: 1.5px solid
-    ${p => (p.$active ? 'var(--color-primary)' : 'var(--color-border-primary)')};
+  border: 1.5px solid ${p => (p.$active ? 'var(--color-primary)' : 'var(--color-border-primary)')};
   border-radius: var(--radius-lg);
   background: ${p => (p.$active ? 'var(--color-primary-light)' : 'var(--color-bg-card)')};
   box-shadow: ${p => (p.$active ? '0 4px 14px rgba(29, 117, 107,0.16)' : 'var(--shadow-sm)')};

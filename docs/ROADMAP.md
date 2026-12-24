@@ -23,7 +23,7 @@
 ## 開發約定
 
 - 命名遵循 [NOMENCLATURE.md](./NOMENCLATURE.md)；變量/函數用繁體中文且自顯示。
-- 提交前 Husky + lint-staged 會做字形轉換、Biome 檢查、Markdownlint。
+- 提交前 Husky + lint-staged 會做字形轉換、Bun lint/fmt 檢查、Markdownlint。
 - 每次改動跑：`bun run lint`、`bun run typecheck`、`bun run test`、`bun run build`；涉及頁面交互時跑 `bun run test:e2e`。
 - 首屏體積敏感：分析頁按路由懶加載，數據按路由預加載（`dataPreloadService`），避免把 WASM/字頻塞進首頁。
 

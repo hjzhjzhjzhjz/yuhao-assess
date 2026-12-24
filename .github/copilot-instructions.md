@@ -8,18 +8,18 @@
 - 變量、類型、函數名遵循繁體中文命名，要求具體、自顯示，不用縮寫或别名。
 - 組件文件名 PascalCase；業務邏輯放 `src/services/`，狀態放 `src/atoms/`。
 
-## 驗證命令（Bun >= 1.4.3）
+## 驗證命令（Bun 1.5.0）
 
 ```bash
-bun run lint       # Biome 檢查
-bun run format     # Biome 格式化
+bun run lint       # Bun 内置 lint + fmt 檢查
+bun run format     # Bun 内置格式化
 bun run typecheck  # Bun check 型别檢查
 bun run test       # bun test 單元測試
 bun run build      # typecheck + Bun.build
 bun run test:e2e   # 需先 build；本機 Chrome/Edge，CI 用 Playwright Chromium
 ```
 
-提交前 Husky + lint-staged 會自動做字形轉換（台灣繁體 → 大陸通規繁體）、Biome 檢查與 Markdownlint。
+提交前 Husky + lint-staged 會自動做字形轉換（台灣繁體 → 大陸通規繁體）、Bun lint/fmt 檢查與 Markdownlint。
 
 ## 關鍵約定
 

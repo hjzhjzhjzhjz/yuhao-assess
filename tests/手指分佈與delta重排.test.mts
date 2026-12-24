@@ -11,7 +11,6 @@ import { join } from 'node:path'
 import {
   建立4gramDelta表,
   整句解碼器,
-  type 整句解碼器 as 整句解碼器型别,
   整句詞圖,
   整句語言模型,
   評估句準率,

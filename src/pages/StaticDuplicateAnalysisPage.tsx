@@ -9,7 +9,6 @@ import type { 靜態重碼分析結果介面 } from '../atoms/staticDuplicate'
 import { 靜態重碼分析原子狀態, 驗證靜態重碼數據 } from '../atoms/staticDuplicate'
 import { 累積漢字集名稱型别 } from '../services/charsetService'
 import { 計算某字符集的重碼數據 } from '../services/duplicateAnalysisService'
-import type { 處理後的碼表結果介面 } from '../types'
 
 /**
  * 靜態重碼分析頁面
@@ -254,7 +253,6 @@ const StaticDuplicateAnalysisPage: React.FC = () => {
   /**
    * 組件掛載時檢查數據
    */
-  // biome-ignore lint/correctness/useExhaustiveDependencies: 僅掛載時檢查一次；補全依賴會導致每次渲染重複計算
   useEffect(() => {
     if (!分析結果 || !檢查數據完整性()) {
       // 數據不完整，自動觸發計算
@@ -262,6 +260,7 @@ const StaticDuplicateAnalysisPage: React.FC = () => {
         重新計算()
       }
     }
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- 僅掛載時檢查一次；補全依賴會導致每次渲染重複計算
   }, [])
 
   /**

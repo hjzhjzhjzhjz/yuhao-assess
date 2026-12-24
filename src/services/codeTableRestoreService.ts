@@ -18,7 +18,7 @@ import {
 } from '@/atoms/codeTable'
 import { 當前方案原子狀態 } from '@/atoms/scheme'
 import { 生成編碼預覽 } from './codeTableService'
-import { 清除碼表, 讀取碼表 } from './codeTableStore'
+import { 讀取碼表 } from './codeTableStore'
 import { worker可用, 請求Worker } from './workerClient'
 import type { 解析回傳 } from './workerTypes'
 

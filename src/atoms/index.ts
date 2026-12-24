@@ -21,11 +21,7 @@ export {
   編碼預覽數據原子狀態,
   解析統計原子狀態,
 } from './codeTable'
-export type {
-  動態選重分析結果介面,
-  動態選重結果介面,
-  靜態重碼結果介面,
-} from './dynamicDuplicate'
+export type { 動態選重分析結果介面, 動態選重結果介面, 靜態重碼結果介面 } from './dynamicDuplicate'
 // 動態選重原子狀態
 export { 動態選重分析原子狀態 } from './dynamicDuplicate'
 // 當量表原子狀態

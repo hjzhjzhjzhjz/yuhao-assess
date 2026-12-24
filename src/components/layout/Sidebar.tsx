@@ -3,7 +3,7 @@
  *
  * 全平台統一：從左側滑出的導航抽屜，由頂欄按鈕喚出。
  */
-import { AlignLeftOutlined, BarChartOutlined, HomeOutlined, SwapOutlined } from '@ant-design/icons'
+import { BarChartOutlined, HomeOutlined, SwapOutlined } from '@ant-design/icons'
 import { Drawer, Menu } from 'antd'
 import { useLocation, useNavigate } from 'react-router-dom'
 import styled from 'styled-components'

@@ -1,0 +1,10 @@
+[fmt]
+printWidth = 100
+semi = false
+singleQuote = true
+trailingComma = "es5"
+arrowParens = "avoid"
+
+[lint.rules]
+# 本專案 React 元件以繁體中文命名，Bun 的 rules-of-hooks 僅辨識 ASCII 大寫開頭
+"react-hooks/rules-of-hooks" = "off"

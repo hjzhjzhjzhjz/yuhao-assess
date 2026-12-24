@@ -1,6 +1,6 @@
 import { CopyOutlined, ReloadOutlined } from '@ant-design/icons'
 import type { TableColumnsType } from 'antd'
-import { Alert, Button, Input, Modal, message, Space, Spin, Table } from 'antd'
+import { Button, Input, Modal, message, Space, Table } from 'antd'
 import { useAtom } from 'jotai'
 import React, { useEffect, useMemo, useState } from 'react'
 import styled from 'styled-components'
@@ -10,7 +10,6 @@ import { 碼表原子狀態 } from '../atoms/codeTable'
 import { 當前方案原子狀態 } from '../atoms/scheme'
 import { 簡碼效率分析原子狀態 } from '../atoms/shortCodeEfficiency'
 import { 簡碼效率N值列表, 計算指定字頻下之簡碼效率 } from '../services/shortCodeEfficiencyService'
-import type { 處理後的碼表結果介面 } from '../types'
 
 // ===================
 // 樣式組件
@@ -349,11 +348,11 @@ const ShortCodeEfficiencyPage: React.FC = () => {
   /**
    * 自動計算（碼表或字頻表變化時）
    */
-  // biome-ignore lint/correctness/useExhaustiveDependencies: 僅在碼表/字頻表就緒時自動計算一次；分析結果由計算本身寫入，補全會循環觸發
   useEffect(() => {
     if (處理後碼表 && 字頻表緩存 && 字頻表緩存.size > 0 && !分析結果) {
       計算簡碼效率()
     }
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- 僅在碼表/字頻表就緒時自動計算一次；分析結果由計算本身寫入，補全會循環觸發
   }, [處理後碼表, 字頻表緩存])
 
   /**
@@ -623,7 +622,6 @@ const ShortCodeEfficiencyPage: React.FC = () => {
   /**
    * 構建詳情表格數據
    */
-  // biome-ignore lint/correctness/useExhaustiveDependencies: 獲取簡碼/碼長等爲组件内純函數，依赖的數據已由 詳情字符列表/詳情字頻類型 覆蓋
   const 詳情表格數據 = useMemo<詳情表格行數據[]>(() => {
     return 詳情字符列表.map((字符, 索引) => ({
       序號: 索引 + 1,
@@ -632,6 +630,7 @@ const ShortCodeEfficiencyPage: React.FC = () => {
       全碼: 獲取全碼(字符),
       簡碼效率: 獲取加權節約碼長(字符, 詳情字頻類型),
     }))
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- 獲取簡碼/碼長等爲组件内純函數，依赖的數據已由 詳情字符列表/詳情字頻類型 覆蓋
   }, [詳情字符列表, 詳情字頻類型])
 
   /**

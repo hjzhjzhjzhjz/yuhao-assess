@@ -22,7 +22,6 @@ import {
   計算速度指數,
   計算速度當量分佈,
 } from '../services/speedEquivalentService'
-import type { 處理後的碼表結果介面 } from '../types'
 import { 默認選重鍵表 } from '../types/scheme'
 
 /**
@@ -445,12 +444,12 @@ const SpeedEquivalentPage: React.FC = () => {
   /**
    * 組件掛載時檢查數據
    */
-  // biome-ignore lint/correctness/useExhaustiveDependencies: 已初始化計算 ref 守衛確保只自動計算一次；補全依賴會重複觸發
   useEffect(() => {
     if (!分析結果 && 處理後碼表 && 字頻表緩存 && !已初始化計算.current) {
       已初始化計算.current = true
       重新計算()
     }
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- 已初始化計算 ref 守衛確保只自動計算一次；補全依賴會重複觸發
   }, [處理後碼表, 字頻表緩存])
 
   /**

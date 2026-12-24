@@ -391,7 +391,6 @@ const 碼表解析内容: React.FC = () => {
   /* 載入即抓：方案帶下載鏈接、本機没有恢復出碼表、烟草也正在進站恢復時，
      自動跑一次「抓取＋解析」。延遲幾百毫秒是爲了等 MainLayout 的進站恢復先設好加載標誌，
      不然兩邊會同時下載同一份表。衹調度一次；手動選了文件/已有碼表就不再摻和。 */
-  // biome-ignore lint/correctness/useExhaustiveDependencies: 抓取並解析每次渲染都重建，加進去會讓下面的 600ms 定時器被反覆重置
   useEffect(() => {
     if (!自動抓取 || 已調度自動抓取.current) return
     if (!當前方案?.元數據.碼表下載鏈接) return
@@ -410,6 +409,7 @@ const 碼表解析内容: React.FC = () => {
       void 抓取並解析()
     }, 600)
     return () => window.clearTimeout(定時器)
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- 抓取並解析每次渲染都重建，加進去會讓下面的 600ms 定時器被反覆重置
   }, [當前方案, 加載中, 選中的文件, 編碼預覽數據.length, 自動抓取, store])
 
   // 處理文件上傳

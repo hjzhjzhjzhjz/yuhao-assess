@@ -102,8 +102,6 @@ export function generateSchemeTemplate(): string {
  */
 export async function loadScheme(filePath: string): Promise<方案配置介面> {
   const 文件 = Bun.file(filePath)
-  let text: string
-
   if (!(await 文件.exists())) {
     const template = generateSchemeTemplate()
     await Bun.write(filePath, template)
@@ -114,7 +112,7 @@ export async function loadScheme(filePath: string): Promise<方案配置介面> 
     )
     process.exit(0)
   }
-  text = await 文件.text()
+  const text = await 文件.text()
 
   // 解析 JSONC
   let parsed: unknown

@@ -77,15 +77,12 @@ const { 碼表處理服務實例 } = await import('../src/services/codeTableServ
 const { 默認選重鍵表 } = await import('../src/types/scheme.ts')
 const { 計算語料元數據 } = await import('../src/services/corpusMeta.ts')
 const { 解析nova文本 } = await import('../src/services/novaEvalCorpus.ts')
-const { 手感字頻來源列表, 取手感分項摘要, 診斷碼表手感 } = await import(
-  '../src/services/fingeringDiagnosisService.ts'
-)
-const { 計算整句測評, 建立整句測評摘要 } = await import(
-  '../src/services/sentenceEvaluationService.ts'
-)
-const { 加載4gramDelta表, 加載内置整句模型, 建立整句引擎, 評估句準率 } = await import(
-  '../src/services/sentenceEngine/index.ts'
-)
+const { 手感字頻來源列表, 取手感分項摘要, 診斷碼表手感 } =
+  await import('../src/services/fingeringDiagnosisService.ts')
+const { 計算整句測評, 建立整句測評摘要 } =
+  await import('../src/services/sentenceEvaluationService.ts')
+const { 加載4gramDelta表, 加載内置整句模型, 建立整句引擎, 評估句準率 } =
+  await import('../src/services/sentenceEngine/index.ts')
 const { loadCharFrequency, loadEquivTable } = await import('../src/cli/node-adapter.ts')
 
 // ---------------------------------------------------------------------------

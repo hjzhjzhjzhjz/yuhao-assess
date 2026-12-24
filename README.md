@@ -38,8 +38,8 @@ bun run fetch         # 下載字頻表、字符集與内置方案（開發前�
 bun run dev           # 開發模式（默認 http://localhost:3000）
 bun run build         # 型别檢查 + 構建生産版本到 dist/
 bun run preview       # 預覽構建産物
-bun run lint          # Biome 檢查
-bun run format        # Biome 格式化
+bun run lint          # Bun 内置 lint + fmt 檢查
+bun run format        # Bun 内置格式化
 bun run tc            # 字形轉換（台灣繁體 → 大陸通規繁體）
 bun run test          # 單元測試（bun test）
 bun run test:e2e      # 端到端檢查（用本機 Chrome/Edge，需先 bun run build）
@@ -102,7 +102,7 @@ yuhao-assess/
 - **狀態管理**: Jotai
 - **UI 庫**: Ant Design 6
 - **構建工具**: Bun 1.5 自帶 bundler（Bun.build）+ Bun.serve 開發/預覽服務器；離線 exe 用 `bun compile --trim` AOT 編譯（`python 打包/打包成exe.py`）
-- **代碼規範**: Biome（`bun run lint` / `bun run format`）
+- **代碼規範**: Bun 1.5 内置 lint / fmt（`bun run lint` / `bun run format`）
 - **Git Hooks**: Husky + lint-staged
 - **字形轉換**: normalize-traditional-chars (GujiCC)
 
@@ -110,7 +110,7 @@ yuhao-assess/
 
 1. **提交前自動處理** (pre-commit)：
    - 字形轉換（台灣繁體 → 大陸通規繁體）
-   - Biome 檢查與格式化
+   - Bun lint / fmt 檢查與格式化
    - Markdownlint 檢查
 2. **命名規範**：嚴格遵循 [NOMENCLATURE.md](./docs/NOMENCLATURE.md)，使用標準名稱與自顯示變量名。
 3. **代碼組織**：

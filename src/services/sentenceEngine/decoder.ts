@@ -626,7 +626,7 @@ export class 整句解碼器 {
     }
 
     const 全部 = 證據池
-    let 結果 = 全部
+    let 結果: 完成項[]
     if (允許單字重碼) {
       const 詞庫: 完成項[] = []
       const 生成: 完成項[] = []
