@@ -48,6 +48,10 @@ const routes = [
         element: <Navigate to="/analysis?tab=heatmap" replace />,
       },
       {
+        path: '/metrics',
+        element: <Navigate to="/analysis?tab=metrics" replace />,
+      },
+      {
         path: '/sentence',
         element: <Navigate to="/analysis?tab=sentence" replace />,
       },
