@@ -32,17 +32,14 @@ def 运行(命令: list[str] | str, cwd: Path) -> None:
 
 def main() -> None:
     if not (ROOT / "dist" / "index.html").is_file():
-        运行("pnpm build", ROOT)
+        运行("bun run build", ROOT)
 
     bun = 找_bun()
     命令 = [
         bun,
-        "build",
-        "--compile",
-        # Bun 1.4.3+：預先編譯字節碼並用 ESM 模組圖，啟動時免去解析/編譯
-        "--bytecode",
-        "--format=esm",
-        "--target=bun",
+        # Bun 1.5 AOT：提前編譯為機器碼，--trim 剔除未使用的 Bun/Node API
+        "compile",
+        "--trim",
         "--asset=dist",
         "--asset-naming=[dir]/[name].[ext]",
         "--windows-title=宇浩測評",

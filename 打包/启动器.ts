@@ -82,7 +82,7 @@ function 打开浏览器(url: string) {
 console.log('宇浩測評 · 離線單文件版')
 console.log('服務地址：' + 地址)
 console.log('瀏覽器會自動打開；關閉此視窗或按 Ctrl+C 結束。')
-打开浏览器(地址)
+if (Bun.env.YUHAO_NO_BROWSER !== '1') 打开浏览器(地址)
 
 process.on('SIGINT', () => {
   服务.stop()

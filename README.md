@@ -101,7 +101,7 @@ yuhao-assess/
 - **框架**: React 19 + TypeScript 6
 - **狀態管理**: Jotai
 - **UI 庫**: Ant Design 6
-- **構建工具**: Bun 自帶 bundler（Bun.build）+ Bun.serve 開發/預覽服務器
+- **構建工具**: Bun 1.5 自帶 bundler（Bun.build）+ Bun.serve 開發/預覽服務器；離線 exe 用 `bun compile --trim` AOT 編譯（`python 打包/打包成exe.py`）
 - **代碼規範**: Biome（`bun run lint` / `bun run format`）
 - **Git Hooks**: Husky + lint-staged
 - **字形轉換**: normalize-traditional-chars (GujiCC)
