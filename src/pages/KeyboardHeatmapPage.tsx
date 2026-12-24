@@ -9,7 +9,7 @@ import { 碼表原子狀態 } from '@/atoms/codeTable'
 import type { 鍵位熱力分析結果介面 } from '@/atoms/keyboardHeatmap'
 import { 鍵位熱力分析原子狀態 } from '@/atoms/keyboardHeatmap'
 import { 當前方案原子狀態 } from '@/atoms/scheme'
-import { 計算狀態區 } from '@/components/計算狀態區'
+import { ComputationStatusArea } from '@/components/ComputationStatusArea'
 import { type 人體工學指標, 計算人體工學指標 } from '@/services/ergonomicsMetricsService'
 import { 計算按鍵計數 } from '@/services/keyboardHeatmapService'
 import { 默認選重鍵表 } from '@/types/scheme'
@@ -639,7 +639,7 @@ export default function KeyboardHeatmapPage() {
           </Space>
         }
       >
-        <計算狀態區
+        <ComputationStatusArea
           錯誤信息={錯誤信息}
           清除錯誤={() => 設置錯誤信息(null)}
           計算中={計算中}

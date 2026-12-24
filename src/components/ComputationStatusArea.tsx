@@ -1,7 +1,7 @@
 import { Alert, Spin } from 'antd'
 import type { CSSProperties } from 'react'
 
-interface 計算狀態區Props {
+interface ComputationStatusAreaProps {
   錯誤信息: string | null
   清除錯誤: () => void
   /** 正在計算：顯示轉圈與説明，否則不渲染 */
@@ -17,7 +17,7 @@ interface 計算狀態區Props {
 /**
  * 各分析面板共用的「錯誤 → 加載中 → 無數據提示」狀態區。
  */
-export function 計算狀態區({
+export function ComputationStatusArea({
   錯誤信息,
   清除錯誤,
   計算中,
@@ -25,7 +25,7 @@ export function 計算狀態區({
   無數據提示,
   緊湊 = false,
   區塊樣式,
-}: 計算狀態區Props) {
+}: ComputationStatusAreaProps) {
   return (
     <>
       {錯誤信息 && (
@@ -51,4 +51,4 @@ export function 計算狀態區({
   )
 }
 
-export default 計算狀態區
+export default ComputationStatusArea

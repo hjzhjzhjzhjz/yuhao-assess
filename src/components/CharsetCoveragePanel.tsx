@@ -97,7 +97,7 @@ const 覆蓋列: ColumnsType<覆蓋行> = [
 ]
 
 /** 碼表解析的字集覆蓋：直接消費 cjkBlocks.json 的名義/實填上界，默認可見。 */
-export const 字集覆蓋面板: React.FC = () => {
+export const CharsetCoveragePanel: React.FC = () => {
   const [碼表] = useAtom(碼表原子狀態)
   const [區塊數據] = useAtom(CJK區塊數據原子狀態)
   const [列, 設列] = useState<覆蓋行[]>([])
@@ -196,4 +196,4 @@ export const 字集覆蓋面板: React.FC = () => {
   )
 }
 
-export default 字集覆蓋面板
+export default CharsetCoveragePanel

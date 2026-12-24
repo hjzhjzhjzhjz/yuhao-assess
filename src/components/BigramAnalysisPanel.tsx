@@ -23,7 +23,7 @@ import { 連擊分析原子狀態 } from '@/atoms/bigramAnalysis'
 import type { 字頻表類型 } from '@/atoms/charFrequency'
 import { 字頻表緩存原子狀態, 當前字頻表類型原子狀態 } from '@/atoms/charFrequency'
 import { 碼表原子狀態 } from '@/atoms/codeTable'
-import { 計算狀態區 } from '@/components/計算狀態區'
+import { ComputationStatusArea } from '@/components/ComputationStatusArea'
 import type { 連擊字例介面, 連擊指標介面, 鍵對統計介面 } from '@/services/bigramAnalysisService'
 import { 計算連擊分析 } from '@/services/bigramAnalysisService'
 import type { 處理後的碼表結果介面 } from '@/types'
@@ -241,7 +241,7 @@ const 字例列: ColumnsType<連擊字例介面> = [
  * 原本是獨立頁面，現在並入整句測評（同一頁看「打得準不準」與「打得順不順手」）。
  * 只依賴碼表與字頻，與整句解碼無關，所以自帶字頻來源切換與重算。
  */
-export const 連擊分析面板: React.FC = () => {
+export const BigramAnalysisPanel: React.FC = () => {
   const [碼表數據] = useAtom(碼表原子狀態)
   const [字頻表緩存] = useAtom(字頻表緩存原子狀態)
   const [字頻類型, 設置字頻類型] = useAtom(當前字頻表類型原子狀態)
@@ -328,7 +328,7 @@ export const 連擊分析面板: React.FC = () => {
         </Text>
       </Space>
 
-      <計算狀態區
+      <ComputationStatusArea
         錯誤信息={錯誤信息}
         清除錯誤={() => 設置錯誤信息(null)}
         計算中={計算中}
@@ -449,4 +449,4 @@ export const 連擊分析面板: React.FC = () => {
   )
 }
 
-export default 連擊分析面板
+export default BigramAnalysisPanel

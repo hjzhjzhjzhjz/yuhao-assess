@@ -24,9 +24,9 @@ import {
   解析統計原子狀態,
 } from '@/atoms'
 import { 當前方案原子狀態 } from '@/atoms/scheme'
-import { 字集覆蓋面板 } from '@/components/CharsetCoveragePanel'
-import { 全息字根表组件 } from '@/components/HoloRootTable'
-import { 解析統計面板 } from '@/components/ParseStatsPanel'
+import { CharsetCoveragePanel } from '@/components/CharsetCoveragePanel'
+import { HoloRootTablePanel } from '@/components/HoloRootTable'
+import { ParseStatsPanel } from '@/components/ParseStatsPanel'
 import {
   下載碼表文本,
   type 碼表下載結果,
@@ -46,7 +46,7 @@ type RcFile = Parameters<NonNullable<UploadProps['beforeUpload']>>[0]
 const { Title, Paragraph, Text, Link } = Typography
 const { Option } = Select
 
-const 碼表解析内容: React.FC = () => {
+const CodeTableParserContent: React.FC = () => {
   const store = useStore()
 
   // Jotai 狀態
@@ -500,7 +500,7 @@ const 碼表解析内容: React.FC = () => {
         </div>
 
         {/* 全息字根拆解：来自宇浩全息码表.duckdb，与是否解析码表无关，常驻可见 */}
-        <全息字根表组件 />
+        <HoloRootTablePanel />
 
         {/* 碼表下載鏈接 */}
         {當前方案?.元數據.碼表下載鏈接 && (
@@ -722,13 +722,13 @@ const 碼表解析内容: React.FC = () => {
         )}
 
         {/* 解析統計：有效/跳過各類行數 + 可展開的跳過行樣本 */}
-        <解析統計面板 />
+        <ParseStatsPanel />
 
         {/* 字集覆蓋：Unicode 18 名義/實填範圍 + 當前碼表收録率，常駐可見 */}
-        <字集覆蓋面板 />
+        <CharsetCoveragePanel />
       </Space>
     </div>
   )
 }
 
-export default 碼表解析内容
+export default CodeTableParserContent

@@ -9,7 +9,7 @@
 import { Card, Spin, Tabs } from 'antd'
 import { Suspense } from 'react'
 import { useSearchParams } from 'react-router-dom'
-import { 字根手感面板 } from '@/components/FingeringDiagnosisPanel'
+import { FingeringDiagnosisPanel } from '@/components/FingeringDiagnosisPanel'
 import { 懶加載頁面 } from '@/utils/lazyWithReload'
 import DynamicDuplicateAnalysisPage from './DynamicDuplicateAnalysisPage'
 import KeyboardHeatmapPage from './KeyboardHeatmapPage'
@@ -18,7 +18,7 @@ import SpeedEquivalentPage from './SpeedEquivalentPage'
 import StaticDuplicateAnalysisPage from './StaticDuplicateAnalysisPage'
 
 // 整句測評帶 Worker 與句庫引擎，體積大，切到該 Tab 才下載
-const 整句測評頁 = 懶加載頁面(() => import('./SentenceEvaluationPage'))
+const SentenceEvaluationPage = 懶加載頁面(() => import('./SentenceEvaluationPage'))
 
 const TAB_KEYS = [
   'static',
@@ -52,7 +52,7 @@ export default function AnalysisPage() {
             label: '字根手感',
             children: (
               <Card size="small">
-                <字根手感面板 />
+                <FingeringDiagnosisPanel />
               </Card>
             ),
           },
@@ -67,7 +67,7 @@ export default function AnalysisPage() {
                   </div>
                 }
               >
-                <整句測評頁 />
+                <SentenceEvaluationPage />
               </Suspense>
             ),
           },

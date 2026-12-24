@@ -3,7 +3,7 @@ import type { TableColumnsType } from 'antd'
 import { Alert, Button, Input, Modal, message, Space, Spin, Table } from 'antd'
 import { useAtom } from 'jotai'
 import React, { useEffect, useRef, useState } from 'react'
-import { 計算狀態區 } from '@/components/計算狀態區'
+import { ComputationStatusArea } from '@/components/ComputationStatusArea'
 import { 字頻表緩存原子狀態 } from '../atoms/charFrequency'
 import { 碼表原子狀態 } from '../atoms/codeTable'
 import { 當前方案原子狀態 } from '../atoms/scheme'
@@ -710,7 +710,7 @@ const SpeedEquivalentPage: React.FC = () => {
           </Button>
         </Space>
 
-        <計算狀態區
+        <ComputationStatusArea
           錯誤信息={錯誤信息}
           清除錯誤={() => 設置錯誤信息(null)}
           計算中={計算中}

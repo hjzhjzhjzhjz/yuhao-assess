@@ -23,7 +23,7 @@ import { 碼表原子狀態 } from '@/atoms/codeTable'
 import type { 手感診斷結果介面 } from '@/atoms/fingeringDiagnosis'
 import { 手感診斷分析原子狀態 } from '@/atoms/fingeringDiagnosis'
 import { 當前方案原子狀態 } from '@/atoms/scheme'
-import { 計算狀態區 } from '@/components/計算狀態區'
+import { ComputationStatusArea } from '@/components/ComputationStatusArea'
 import { 字頻表服務類别 } from '@/services/charFrequencyService'
 import type { 差手感類别, 手感鍵對明細 } from '@/services/fingeringDiagnosisService'
 import {
@@ -60,7 +60,7 @@ const 字頻選項: { value: 字頻表類型; label: string }[] = [
  * 鍵位分數衡量鍵頻分佈與理想分佈的偏離，這裏逐對列出大跨/小跨/干擾/錯手。
  * 只依賴碼表與字頻，與整句解碼無關，所以自帶字頻來源切換與重算。
  */
-export const 字根手感面板: React.FC = () => {
+export const FingeringDiagnosisPanel: React.FC = () => {
   const [碼表數據] = useAtom(碼表原子狀態)
   const [字頻表緩存] = useAtom(字頻表緩存原子狀態)
   const [字頻類型, 設置字頻類型] = useAtom(當前字頻表類型原子狀態)
@@ -232,7 +232,7 @@ export const 字根手感面板: React.FC = () => {
         </Text>
       </Space>
 
-      <計算狀態區
+      <ComputationStatusArea
         錯誤信息={錯誤信息}
         清除錯誤={() => 設置錯誤信息(null)}
         計算中={計算中}
@@ -383,4 +383,4 @@ export const 字根手感面板: React.FC = () => {
   )
 }
 
-export default 字根手感面板
+export default FingeringDiagnosisPanel

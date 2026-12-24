@@ -3,7 +3,7 @@ import type { TableColumnsType } from 'antd'
 import { Button, Input, Modal, message, Space, Spin, Table, Tooltip } from 'antd'
 import { useAtom } from 'jotai'
 import React, { useEffect, useState } from 'react'
-import { 計算狀態區 } from '@/components/計算狀態區'
+import { ComputationStatusArea } from '@/components/ComputationStatusArea'
 import { 碼表原子狀態 } from '../atoms/codeTable'
 import type { 動態選重分析結果介面 } from '../atoms/dynamicDuplicate'
 import { 動態選重分析原子狀態 } from '../atoms/dynamicDuplicate'
@@ -567,7 +567,7 @@ const DynamicDuplicateAnalysisPage: React.FC = () => {
           </Button>
         </Space>
 
-        <計算狀態區
+        <ComputationStatusArea
           錯誤信息={錯誤信息}
           清除錯誤={() => 設置錯誤信息(null)}
           計算中={計算中}

@@ -30,7 +30,7 @@ import { 碼表原子狀態 } from '@/atoms/codeTable'
 import { 當量表原子狀態 } from '@/atoms/equivTable'
 import { 當前方案原子狀態 } from '@/atoms/scheme'
 import { 整句測評摘要原子狀態 } from '@/atoms/sentenceSummary'
-import { 連擊分析面板 } from '@/components/BigramAnalysisPanel'
+import { BigramAnalysisPanel } from '@/components/BigramAnalysisPanel'
 import { useIsStuck } from '@/hooks/useIsStuck'
 import type { 語料元數據 } from '@/services/corpusMeta'
 import { 文本哈希, 計算語料元數據, 語料元數據摘要 } from '@/services/corpusMeta'
@@ -438,7 +438,7 @@ const 數字條: React.FC<{ 名稱: string; 值: string; 副?: string }> = ({ �
 /* 進度條自己管自己的狀態：解碼時每隔一百多毫秒刷一次，
    若把它掛在頁面 state 上，每刷一次都要重排整頁的指標卡與兩張表，
    光重排就够把主線程喫滿。 */
-const 解碼進度: React.FC<{ 設置器: React.RefObject<進度寫入 | null> }> = ({ 設置器 }) => {
+const DecodeProgress: React.FC<{ 設置器: React.RefObject<進度寫入 | null> }> = ({ 設置器 }) => {
   const [百分, 設百分] = useState(0)
   const [標籤, 設標籤] = useState('整句解碼')
   useEffect(() => {
@@ -463,7 +463,7 @@ type 視圖鍵 = '概覽' | '詳細' | '選重' | '連擊'
 /** 進度條的寫入口：百分 + 可選的階段名（整句解碼） */
 type 進度寫入 = (百分: number, 階段?: string) => void
 
-const 整句測評頁: React.FC = () => {
+const SentenceEvaluationPage: React.FC = () => {
   const [碼表數據] = useAtom(碼表原子狀態)
   const [當前方案] = useAtom(當前方案原子狀態)
   const [當量表] = useAtom(當量表原子狀態)
@@ -1852,7 +1852,7 @@ const 整句測評頁: React.FC = () => {
             </Space>
 
             <Space size={14} wrap>
-              {計算中 && <解碼進度 設置器={進度設置器} />}
+              {計算中 && <DecodeProgress 設置器={進度設置器} />}
               <Button
                 type="primary"
                 icon={<ReloadOutlined />}
@@ -1981,7 +1981,7 @@ const 整句測評頁: React.FC = () => {
               label: '連擊分析',
               children: (
                 <Card size="small">
-                  <連擊分析面板 />
+                  <BigramAnalysisPanel />
                 </Card>
               ),
             },
@@ -2020,4 +2020,4 @@ const 整句測評頁: React.FC = () => {
   )
 }
 
-export default 整句測評頁
+export default SentenceEvaluationPage

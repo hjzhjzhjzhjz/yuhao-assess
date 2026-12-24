@@ -29,7 +29,7 @@ const 樣本列: ColumnsType<跳過行樣本> = [
 ]
 
 /** 碼表解析的逐行統計：各類跳過原因一目了然，並可展開看具體被跳過的行。 */
-export const 解析統計面板: React.FC = () => {
+export const ParseStatsPanel: React.FC = () => {
   const [統計] = useAtom(解析統計原子狀態)
 
   if (!統計) return null
@@ -85,4 +85,4 @@ export const 解析統計面板: React.FC = () => {
   )
 }
 
-export default 解析統計面板
+export default ParseStatsPanel

@@ -58,7 +58,7 @@ const 可選列: { key: keyof 合併行; label: string }[] = [
 const 默認隱藏列 = new Set<keyof 合併行>(['簡碼加選重'])
 
 /** 碼表解析裏的單字編碼與宇浩全息字根合一表：支持排序、列顯隱、密度切換。 */
-export const 全息字根表组件: React.FC = () => {
+export const HoloRootTablePanel: React.FC = () => {
   const [編碼預覽數據] = useAtom(編碼預覽數據原子狀態)
   const [字頻類型, 設置字頻類型] = useAtom(當前字頻表類型原子狀態)
   const [全息字根表, 設置全息字根表] = useState<Map<string, string> | null>(null)
@@ -346,4 +346,4 @@ export const 全息字根表组件: React.FC = () => {
   )
 }
 
-export default 全息字根表组件
+export default HoloRootTablePanel
