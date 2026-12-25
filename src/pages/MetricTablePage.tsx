@@ -50,12 +50,28 @@ const 字頻文件: Record<字頻表類型, string> = {
   繁簡聯合字頻: 'charAbsoluteFrequencySC.json',
 }
 
+type 數據口徑 = 'chai' | 'builtin'
+
 function 歸一化頻數(頻數: Record<string, number>): Record<string, number> {
   const 總頻數 = Object.values(頻數).reduce((和, 值) => 和 + 值, 0)
   if (總頻數 <= 0) return {}
   const 頻率: Record<string, number> = {}
   for (const [文本, 值] of Object.entries(頻數)) 頻率[文本] = 值 / 總頻數
   return 頻率
+}
+
+/** chai 詞典按字符數切分單字與多字詞，值爲原始絶對頻數 */
+function 拆分chai詞典(詞典: Record<string, number>): {
+  單字: Record<string, number>
+  多字: Record<string, number>
+} {
+  const 單字: Record<string, number> = {}
+  const 多字: Record<string, number> = {}
+  for (const [文本, 頻數] of Object.entries(詞典)) {
+    if ([...文本].length === 1) 單字[文本] = 頻數
+    else 多字[文本] = 頻數
+  }
+  return { 單字, 多字 }
 }
 
 function 百分比(值: number): string {
@@ -263,6 +279,7 @@ export default function MetricTablePage() {
   const 碼表 = useAtomValue(碼表原子狀態)
   const 當前方案 = useAtomValue(當前方案原子狀態)
   const [當前字頻類型, 設置當前字頻類型] = useAtom(當前字頻表類型原子狀態)
+  const [口徑, 設置口徑] = useState<數據口徑>('chai')
   const [字頻, 設置字頻] = useState<Record<string, number>>({})
   const [詞頻, 設置詞頻] = useState<Record<string, number>>({})
   const [當量表, 設置當量表] = useState<Record<string, number>>({})
@@ -280,15 +297,27 @@ export default function MetricTablePage() {
     設置錯誤(null)
     ;(async () => {
       try {
-        const [字頻文件數據, 詞頻文件數據, 當量數據] = await Promise.all([
-          加載JSON數據文件<Record<string, number>>(字頻文件[當前字頻類型]),
-          dataLoaders.wordAbsoluteFrequencySC() as Promise<Record<string, number>>,
-          當量表服務實例.加載當量表(),
-        ])
-        if (取消) return
-        設置字頻(歸一化頻數(字頻文件數據))
-        設置詞頻(歸一化頻數(詞頻文件數據))
-        設置當量表(當量數據)
+        if (口徑 === 'chai') {
+          const [詞典, 當量數據] = await Promise.all([
+            加載JSON數據文件<Record<string, number>>('chai-dictionary.json'),
+            加載JSON數據文件<Record<string, number>>('chai-equivalence.json'),
+          ])
+          if (取消) return
+          const { 單字, 多字 } = 拆分chai詞典(詞典)
+          設置字頻(歸一化頻數(單字))
+          設置詞頻(歸一化頻數(多字))
+          設置當量表(當量數據)
+        } else {
+          const [字頻文件數據, 詞頻文件數據, 當量數據] = await Promise.all([
+            加載JSON數據文件<Record<string, number>>(字頻文件[當前字頻類型]),
+            dataLoaders.wordAbsoluteFrequencySC() as Promise<Record<string, number>>,
+            當量表服務實例.加載當量表(),
+          ])
+          if (取消) return
+          設置字頻(歸一化頻數(字頻文件數據))
+          設置詞頻(歸一化頻數(詞頻文件數據))
+          設置當量表(當量數據)
+        }
       } catch (錯誤信息) {
         if (!取消) 設置錯誤(錯誤信息 instanceof Error ? 錯誤信息.message : '數據加載失敗')
       } finally {
@@ -298,7 +327,7 @@ export default function MetricTablePage() {
     return () => {
       取消 = true
     }
-  }, [當前字頻類型, 重試序])
+  }, [當前字頻類型, 口徑, 重試序])
 
   const 表們 = useMemo(() => {
     if (!碼表 || 加載中 || Object.keys(字頻).length === 0) return [] as 分層指標表[]
@@ -366,11 +395,22 @@ export default function MetricTablePage() {
           <Space wrap>
             <Typography.Text strong>分層指標總覽</Typography.Text>
             <Select
-              value={當前字頻類型}
-              onChange={設置當前字頻類型}
-              options={字頻類型列表.map(值 => ({ label: 值, value: 值 }))}
-              style={{ width: 180 }}
+              value={口徑}
+              onChange={設置口徑}
+              options={[
+                { label: 'chai 词频库（对齐 chaifen.app）', value: 'chai' },
+                { label: '本站内置字频/当量', value: 'builtin' },
+              ]}
+              style={{ width: 260 }}
             />
+            {口徑 === 'builtin' && (
+              <Select
+                value={當前字頻類型}
+                onChange={設置當前字頻類型}
+                options={字頻類型列表.map(值 => ({ label: 值, value: 值 }))}
+                style={{ width: 180 }}
+              />
+            )}
             <Select
               mode="multiple"
               value={顯示類型}
@@ -392,7 +432,11 @@ export default function MetricTablePage() {
             type="info"
             showIcon
             icon={<InfoCircleOutlined />}
-            title="點擊任意數值格查看字詞明細；數值隨當前碼表與字頻源變化，非固定方案基準。"
+            title={
+              口徑 === 'chai'
+                ? '當前使用 chai 0.4.0 詞頻庫（76,914 條字/詞）與鍵對當量表，與 chaifen.app 截圖同口徑；點擊數值格可查看字詞明細。'
+                : '當前使用本站内置字頻、詞頻與當量表；點擊數值格查看字詞明細。'
+            }
           />
         </Space>
       </Card>

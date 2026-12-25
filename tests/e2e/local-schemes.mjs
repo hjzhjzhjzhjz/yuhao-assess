@@ -218,6 +218,7 @@ try {
   await 頁.getByRole('menuitem', { name: '分析' }).click()
   await 頁.getByRole('tab', { name: '分層總覽' }).click()
   await 頁.getByText('分層指標總覽').waitFor({ timeout: 20000 })
+  檢查((await 頁.getByText(/chai 0\.4\.0/).count()) > 0, '分層總覽默認使用 chai 詞頻與當量口徑')
   const 全碼卡 = 頁.locator('.ant-card').filter({ hasText: '点击数值查看明细' }).first()
   await 全碼卡.locator('.ant-table-tbody tr').first().waitFor({ timeout: 20000 })
   const 總覽行數 = await 全碼卡.locator('.ant-table-tbody tr').count()
