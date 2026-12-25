@@ -1,4 +1,10 @@
-import { CopyOutlined, InfoCircleOutlined, ReloadOutlined } from '@ant-design/icons'
+import {
+  ArrowDownOutlined,
+  ArrowUpOutlined,
+  CopyOutlined,
+  InfoCircleOutlined,
+  ReloadOutlined,
+} from '@ant-design/icons'
 import type { TableColumnsType } from 'antd'
 import {
   Alert,
@@ -161,7 +167,15 @@ const 明細列: TableColumnsType<明細行> = [
   },
 ]
 
-function MetricTableCard({ 表, onDetail }: { 表: 分層指標表; onDetail: (明細: 明細狀態) => void }) {
+interface MetricTableCardProps {
+  表: 分層指標表
+  索引: number
+  總數: number
+  onDetail: (明細: 明細狀態) => void
+  onMove: (方向: -1 | 1) => void
+}
+
+function MetricTableCard({ 表, 索引, 總數, onDetail, onMove }: MetricTableCardProps) {
   const 列 = useMemo<TableColumnsType<分層指標快照>>(() => {
     const 效率列: TableColumnsType<分層指標快照> = []
     const 離散列: TableColumnsType<分層指標快照> = []
@@ -256,21 +270,52 @@ function MetricTableCard({ 表, onDetail }: { 表: 分層指標表; onDetail: (�
     ]
   }, [表, onDetail])
 
+  const 無數據 = 表.層級.every(行 => 行.數量 === 0)
+
   return (
     <Card
       size="small"
-      title={表.類型}
+      title={
+        <Space size={4}>
+          <Typography.Text strong>{表.類型}</Typography.Text>
+          <Button
+            type="text"
+            size="small"
+            icon={<ArrowUpOutlined />}
+            title="上移"
+            aria-label={`上移${表.類型}`}
+            disabled={索引 === 0}
+            onClick={() => onMove(-1)}
+          />
+          <Button
+            type="text"
+            size="small"
+            icon={<ArrowDownOutlined />}
+            title="下移"
+            aria-label={`下移${表.類型}`}
+            disabled={索引 === 總數 - 1}
+            onClick={() => onMove(1)}
+          />
+        </Space>
+      }
       extra={<Typography.Text type="secondary">点击数值查看明细</Typography.Text>}
     >
-      <Table<分層指標快照>
-        size="small"
-        bordered
-        pagination={false}
-        scroll={{ x: 'max-content' }}
-        columns={列}
-        dataSource={表.層級}
-        rowKey="名稱"
-      />
+      {無數據 ? (
+        <Empty
+          image={Empty.PRESENTED_IMAGE_SIMPLE}
+          description={`当前码表无${表.類型 === '多字全碼' ? '词码' : '对应编码'}，载入含${表.類型 === '多字全碼' ? '词码' : '简码'}的方案后可见数据`}
+        />
+      ) : (
+        <Table<分層指標快照>
+          size="small"
+          bordered
+          pagination={false}
+          scroll={{ x: 'max-content' }}
+          columns={列}
+          dataSource={表.層級}
+          rowKey="名稱"
+        />
+      )}
     </Card>
   )
 }
@@ -331,26 +376,36 @@ export default function MetricTablePage() {
 
   const 表們 = useMemo(() => {
     if (!碼表 || 加載中 || Object.keys(字頻).length === 0) return [] as 分層指標表[]
-    const 結果: 分層指標表[] = []
-    for (const 類型 of 顯示類型) {
+    return 顯示類型.map(類型 => {
       if (類型 === '多字全碼') {
-        const 詞碼表 = 碼表.詞語全碼加選重鍵表
-        if (!詞碼表 || 詞碼表.size === 0) continue
-        結果.push(計算分層指標表({ 類型, 碼表: 詞碼表, 字頻: 詞頻, 當量表, 選重鍵表 }))
-      } else {
-        結果.push(
-          計算分層指標表({
-            類型,
-            碼表: 類型 === '一字全碼' ? 碼表.全碼加選重鍵表 : 碼表.簡碼加選重鍵表,
-            字頻,
-            當量表,
-            選重鍵表,
-          })
-        )
+        return 計算分層指標表({
+          類型,
+          碼表: 碼表.詞語全碼加選重鍵表 ?? new Map(),
+          字頻: 詞頻,
+          當量表,
+          選重鍵表,
+        })
       }
-    }
-    return 結果
+      return 計算分層指標表({
+        類型,
+        碼表: 類型 === '一字全碼' ? 碼表.全碼加選重鍵表 : 碼表.簡碼加選重鍵表,
+        字頻,
+        當量表,
+        選重鍵表,
+      })
+    })
   }, [碼表, 加載中, 字頻, 詞頻, 當量表, 選重鍵表, 顯示類型])
+
+  const 移動表 = (類型: 指標表類型, 方向: -1 | 1) => {
+    設置顯示類型(當前 => {
+      const 索引 = 當前.indexOf(類型)
+      const 目標 = 索引 + 方向
+      if (索引 < 0 || 目標 < 0 || 目標 >= 當前.length) return 當前
+      const 下一個 = [...當前]
+      ;[下一個[索引], 下一個[目標]] = [下一個[目標]!, 下一個[索引]!]
+      return 下一個
+    })
+  }
 
   const 明細行 = useMemo(() => (明細 ? 取明細行(明細) : []), [明細])
 
@@ -452,7 +507,16 @@ export default function MetricTablePage() {
           image={Empty.PRESENTED_IMAGE_SIMPLE}
         />
       ) : (
-        表們.map(表 => <MetricTableCard key={表.類型} 表={表} onDetail={打開明細} />)
+        表們.map((表, 索引) => (
+          <MetricTableCard
+            key={表.類型}
+            表={表}
+            索引={索引}
+            總數={表們.length}
+            onDetail={打開明細}
+            onMove={方向 => 移動表(表.類型, 方向)}
+          />
+        ))
       )}
 
       <Modal
