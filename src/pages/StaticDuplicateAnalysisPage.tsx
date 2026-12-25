@@ -1,14 +1,21 @@
 import { ReloadOutlined } from '@ant-design/icons'
 import type { TableColumnsType } from 'antd'
-import { Button, message, Space, Table } from 'antd'
+import { Button, message, Space, Table, Tooltip, Typography } from 'antd'
 import { useAtom } from 'jotai'
 import React, { useEffect, useState } from 'react'
 import { ComputationStatusArea } from '@/components/ComputationStatusArea'
+import { StaticDuplicateCharQuery } from '@/components/StaticDuplicateCharQuery'
+import {
+  StaticDuplicateDetailDrawer,
+  type 明細指標,
+  type 靜態重碼明細請求,
+} from '@/components/StaticDuplicateDetailDrawer'
 import { 碼表原子狀態 } from '../atoms/codeTable'
 import type { 靜態重碼分析結果介面 } from '../atoms/staticDuplicate'
 import { 靜態重碼分析原子狀態, 驗證靜態重碼數據 } from '../atoms/staticDuplicate'
 import { 累積漢字集名稱型别 } from '../services/charsetService'
 import { 計算某字符集的重碼數據 } from '../services/duplicateAnalysisService'
+import type { 碼表類型 } from '../services/staticDuplicateDetailService'
 
 /**
  * 靜態重碼分析頁面
@@ -19,6 +26,7 @@ const StaticDuplicateAnalysisPage: React.FC = () => {
   const [分析結果, 設置分析結果] = useAtom(靜態重碼分析原子狀態)
   const [計算中, 設置計算中] = useState(false)
   const [錯誤信息, 設置錯誤信息] = useState<string | null>(null)
+  const [明細請求, 設置明細請求] = useState<靜態重碼明細請求 | null>(null)
 
   // 類型斷言：碼表數據實際上是 處理後的碼表結果
   const 處理後碼表 = 碼表數據
@@ -272,12 +280,12 @@ const StaticDuplicateAnalysisPage: React.FC = () => {
     type 表格數據項 = {
       key: string
       字集名稱: 累積漢字集名稱型别
-      全碼重碼組數: string
-      簡碼重碼組數: string
-      全碼重碼字數: string
-      簡碼重碼字數: string
-      全碼選重個數: string
-      簡碼選重個數: string
+      全碼重碼組數: number
+      簡碼重碼組數: number
+      全碼重碼字數: number
+      簡碼重碼字數: number
+      全碼選重個數: number
+      簡碼選重個數: number
     }
 
     // 字集顯示順序（與 分析結果 的鍵名一一對應）
@@ -306,13 +314,51 @@ const StaticDuplicateAnalysisPage: React.FC = () => {
       return {
         key: String(索引 + 1),
         字集名稱,
-        全碼重碼組數: 字集數據.全碼重碼組數.toLocaleString(),
-        簡碼重碼組數: 字集數據.簡碼重碼組數.toLocaleString(),
-        全碼重碼字數: 字集數據.全碼重碼字數.toLocaleString(),
-        簡碼重碼字數: 字集數據.簡碼重碼字數.toLocaleString(),
-        全碼選重個數: 全碼選重個數.toLocaleString(),
-        簡碼選重個數: 簡碼選重個數.toLocaleString(),
+        全碼重碼組數: 字集數據.全碼重碼組數,
+        簡碼重碼組數: 字集數據.簡碼重碼組數,
+        全碼重碼字數: 字集數據.全碼重碼字數,
+        簡碼重碼字數: 字集數據.簡碼重碼字數,
+        全碼選重個數,
+        簡碼選重個數,
       }
+    })
+
+    const 渲染可查數字 = (
+      值: number,
+      字集名稱: 累積漢字集名稱型别,
+      碼表類型: 碼表類型,
+      指標: 明細指標
+    ) => (
+      <Tooltip
+        title={
+          處理後碼表
+            ? `點擊查看「${字集名稱} · ${碼表類型}${指標}」對應的漢字`
+            : '請先在「碼表解析」頁載入碼表，即可查看對應漢字'
+        }
+      >
+        <Button
+          type="link"
+          size="small"
+          disabled={!處理後碼表}
+          style={{ padding: 0, height: 'auto', fontVariantNumeric: 'tabular-nums' }}
+          onClick={() => 設置明細請求({ 字集名稱, 碼表類型, 指標, 數值: 值 })}
+        >
+          {值.toLocaleString()}
+        </Button>
+      </Tooltip>
+    )
+
+    const 可查列 = (
+      標題: string,
+      碼表類型: 碼表類型,
+      指標: 明細指標
+    ): TableColumnsType<表格數據項>[number] => ({
+      title: 標題,
+      dataIndex: 標題,
+      key: 標題,
+      align: 'right',
+      width: 130,
+      render: (值: number, 行: 表格數據項) => 渲染可查數字(值, 行.字集名稱, 碼表類型, 指標),
     })
 
     const 列定義: TableColumnsType<表格數據項> = [
@@ -323,34 +369,12 @@ const StaticDuplicateAnalysisPage: React.FC = () => {
         width: 120,
         fixed: 'left',
       },
-      {
-        title: '全碼重碼組數',
-        dataIndex: '全碼重碼組數',
-        key: '全碼重碼組數',
-        align: 'right',
-        width: 120,
-      },
-      {
-        title: '簡碼重碼組數',
-        dataIndex: '簡碼重碼組數',
-        key: '簡碼重碼組數',
-        align: 'right',
-        width: 120,
-      },
-      {
-        title: '全碼選重個數',
-        dataIndex: '全碼選重個數',
-        key: '全碼選重個數',
-        align: 'right',
-        width: 120,
-      },
-      {
-        title: '簡碼選重個數',
-        dataIndex: '簡碼選重個數',
-        key: '簡碼選重個數',
-        align: 'right',
-        width: 120,
-      },
+      可查列('全碼重碼字數', '全碼', '重碼字數'),
+      可查列('簡碼重碼字數', '簡碼', '重碼字數'),
+      可查列('全碼重碼組數', '全碼', '重碼組數'),
+      可查列('簡碼重碼組數', '簡碼', '重碼組數'),
+      可查列('全碼選重個數', '全碼', '選重個數'),
+      可查列('簡碼選重個數', '簡碼', '選重個數'),
     ]
 
     return (
@@ -359,6 +383,7 @@ const StaticDuplicateAnalysisPage: React.FC = () => {
         dataSource={靜態重碼數據}
         pagination={false}
         bordered
+        scroll={{ x: 1040 }}
         style={{ marginTop: 16 }}
       />
     )
@@ -368,7 +393,7 @@ const StaticDuplicateAnalysisPage: React.FC = () => {
     <div>
       <Space orientation="vertical" size="large" style={{ width: '100%' }}>
         {/* 操作按鈕 */}
-        <Space>
+        <Space wrap>
           <Button
             type="primary"
             icon={<ReloadOutlined />}
@@ -378,6 +403,11 @@ const StaticDuplicateAnalysisPage: React.FC = () => {
           >
             重新計算
           </Button>
+          <Typography.Text type="secondary">
+            {處理後碼表
+              ? '點擊表格中的數字可查看對應漢字，也可直接輸入漢字查詢'
+              : '請先在「碼表解析」頁載入碼表，即可查看統計數字對應的漢字'}
+          </Typography.Text>
         </Space>
 
         <ComputationStatusArea
@@ -389,8 +419,16 @@ const StaticDuplicateAnalysisPage: React.FC = () => {
           區塊樣式={{ marginTop: 16 }}
         />
 
+        <StaticDuplicateCharQuery 碼表={處理後碼表 ?? null} />
+
         {/* 數據表格 */}
         {!計算中 && 分析結果 && 渲染表格()}
+
+        <StaticDuplicateDetailDrawer
+          請求={明細請求}
+          碼表={處理後碼表 ?? null}
+          關閉={() => 設置明細請求(null)}
+        />
       </Space>
     </div>
   )

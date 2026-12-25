@@ -25,7 +25,7 @@ const 字符集映射快取 = new WeakMap<
   { size: number; 結果: Promise<Map<累積漢字集名稱型别, Set<string>>> }
 >()
 
-async function 取字符集映射(碼表: 碼表型别): Promise<Map<累積漢字集名稱型别, Set<string>>> {
+export async function 取字符集映射(碼表: 碼表型别): Promise<Map<累積漢字集名稱型别, Set<string>>> {
   const 快取 = 字符集映射快取.get(碼表)
   if (快取 && 快取.size === 碼表.size) return 快取.結果
   const 結果 = 批量過濾字符集(new Set(碼表.keys()))

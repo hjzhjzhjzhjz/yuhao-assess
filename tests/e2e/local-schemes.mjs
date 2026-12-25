@@ -174,6 +174,17 @@ await 頁.getByRole('menuitem', { name: '分析' }).click()
 await 頁.locator('.ant-table-tbody tr').first().waitFor({ timeout: 20000 })
 檢查((await 頁.locator('.ant-table-tbody tr').count()) > 0, '克隆方案下靜態重碼結果仍在')
 
+// ── 靜態重碼：漢字查詢入口默認可見 ────────────────────────────────────────────
+await 頁.getByText('漢字查詢', { exact: true }).first().waitFor({ timeout: 10000 })
+檢查(
+  (await 頁.getByText('請先在「碼表解析」頁載入碼表', { exact: false }).count()) > 0,
+  '靜態重碼頁默認有漢字查詢入口，未載入碼表時給出明確提示'
+)
+檢查(
+  await 頁.locator('.ant-table-tbody tr').first().locator('button').first().isDisabled(),
+  '未載入碼表時統計數字禁用查詢'
+)
+
 // ── 碼表解析：字集覆蓋面板默認可見 ──────────────────────────────────────────
 await 打開導航()
 await 頁.getByRole('menuitem', { name: '首頁' }).click()
@@ -217,6 +228,71 @@ const 彈窗 = await 頁
 檢查(
   /本地方案/.test(彈窗) && /内置方案|內置方案/.test(彈窗),
   '彈窗分「本地方案」與「內置方案」兩區'
+)
+
+await 頁.keyboard.press('Escape')
+await 頁.waitForTimeout(300)
+
+// ── 載入本地小碼表後，點數字查漢字與漢字查詢 ──────────────────────────────────
+await 打開導航()
+await 頁.getByRole('menuitem', { name: '首頁' }).click()
+await 頁.locator('button[aria-pressed="true"]').first().waitFor()
+await 頁
+  .locator('button[aria-pressed="true"]')
+  .first()
+  .locator('button:has(.anticon-upload)')
+  .click()
+// antd Upload 的 file input 默認隱藏；本頁啓用了 locateOnlyVisible，先讓它可定位
+await 頁.evaluate(() => {
+  for (const 輸入 of document.querySelectorAll('input[type="file"]')) {
+    if (!(輸入 instanceof HTMLElement)) continue
+    輸入.style.display = 'block'
+    輸入.style.position = 'fixed'
+    輸入.style.left = '-9999px'
+    輸入.style.width = '1px'
+    輸入.style.height = '1px'
+  }
+})
+await 頁
+  .locator('.ant-upload-drag input[type="file"]')
+  .first()
+  .setInputFiles({
+    name: 'e2e-small.txt',
+    mimeType: 'text/plain',
+    buffer: Buffer.from('中\taa\n文\taa\n字\taa\n的\tbb\n得\tbb\n一\tcc\n', 'utf8'),
+  })
+await 頁.getByRole('button', { name: '開始解析' }).click()
+await 頁.getByText('碼表解析完成', { exact: false }).first().waitFor({ timeout: 30000 })
+await 頁.keyboard.press('Escape')
+await 頁.waitForTimeout(500)
+
+await 打開導航()
+await 頁.getByRole('menuitem', { name: '分析' }).click()
+const 數字按鈕 = 頁.locator('.ant-table-tbody tr').first().locator('button').first()
+await 數字按鈕.waitFor({ timeout: 30000 })
+await 頁.waitForFunction(
+  () => !document.querySelector('.ant-table-tbody tr button')?.hasAttribute('disabled'),
+  null,
+  { timeout: 30000 }
+)
+await 數字按鈕.click()
+const 明細抽屜 = 頁.locator('[role="dialog"]').filter({ hasText: '重碼組數' }).first()
+await 明細抽屜.waitFor({ timeout: 10000 })
+const 抽屜文本 = await 明細抽屜.innerText()
+檢查(
+  抽屜文本.includes('重碼組數') && 抽屜文本.includes('選重個數') && 抽屜文本.includes('中'),
+  '點擊統計數字可查看對應漢字明細'
+)
+await 頁.locator('.ant-drawer-close').first().click()
+await 頁.waitForTimeout(300)
+const 查詢框 = 頁.getByPlaceholder('輸入漢字，可一次查多個（如：的 是一）')
+await 查詢框.fill('文')
+await 查詢框.press('Enter')
+await 頁.getByText('是否重碼', { exact: true }).first().waitFor({ timeout: 10000 })
+檢查(
+  (await 頁.getByText('是否重碼', { exact: true }).count()) > 0 &&
+    (await 頁.getByText('aa', { exact: true }).count()) > 0,
+  '漢字查詢返回編碼與重碼狀態'
 )
 
 檢查(頁面報錯.length === 0, '整趟沒有 page error', 頁面報錯.slice(0, 3).join(' | '))
