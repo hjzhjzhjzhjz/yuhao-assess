@@ -28,6 +28,7 @@ import { 當前方案原子狀態 } from '@/atoms/scheme'
 import { 當量表服務實例 } from '@/services/equivTableService'
 import {
   計算分層指標表,
+  推導詞語全碼表,
   生成當量明細,
   生成指標明細,
   手感指標列表,
@@ -376,15 +377,13 @@ export default function MetricTablePage() {
 
   const 表們 = useMemo(() => {
     if (!碼表 || 加載中 || Object.keys(字頻).length === 0) return [] as 分層指標表[]
+    const 詞碼表 =
+      碼表.詞語全碼加選重鍵表 && 碼表.詞語全碼加選重鍵表.size > 0
+        ? 碼表.詞語全碼加選重鍵表
+        : 推導詞語全碼表(碼表.全碼加選重鍵表, 詞頻)
     return 顯示類型.map(類型 => {
       if (類型 === '多字全碼') {
-        return 計算分層指標表({
-          類型,
-          碼表: 碼表.詞語全碼加選重鍵表 ?? new Map(),
-          字頻: 詞頻,
-          當量表,
-          選重鍵表,
-        })
+        return 計算分層指標表({ 類型, 碼表: 詞碼表, 字頻: 詞頻, 當量表, 選重鍵表 })
       }
       return 計算分層指標表({
         類型,
@@ -488,9 +487,12 @@ export default function MetricTablePage() {
             showIcon
             icon={<InfoCircleOutlined />}
             title={
-              口徑 === 'chai'
+              (口徑 === 'chai'
                 ? '當前使用 chai 0.4.0 詞頻庫（76,914 條字/詞）與鍵對當量表，與 chaifen.app 截圖同口徑；點擊數值格可查看字詞明細。'
-                : '當前使用本站内置字頻、詞頻與當量表；點擊數值格查看字詞明細。'
+                : '當前使用本站内置字頻、詞頻與當量表；點擊數值格查看字詞明細。') +
+              (碼表.詞語全碼加選重鍵表?.size
+                ? ''
+                : ' 當前方案無詞碼，多字全碼按字源 2.0 構詞規則由單字全碼推導（非方案原詞碼）。')
             }
           />
         </Space>

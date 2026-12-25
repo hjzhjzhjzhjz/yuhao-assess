@@ -188,7 +188,7 @@ await 頁.getByText('字集覆蓋', { exact: false }).first().waitFor({ timeout:
   (await 頁.getByText('字集覆蓋', { exact: false }).count()) > 0,
   '碼表解析彈窗裏字集覆蓋面板默認可見'
 )
-const 測試碼表 = ['中\ta', '文\ta', '字\tb', '測\tc', '試\td'].join('\n')
+const 測試碼表 = ['中\tab', '文\tac', '字\tbd', '測\tce', '試\tdf'].join('\n')
 // antd Upload 的 file input 默認隱藏，本頁用了 locateOnlyVisible 需要先讓它可見
 await 頁.evaluate(() => {
   const 輸入 = document.querySelector('.ant-modal input[type="file"]')
@@ -222,6 +222,11 @@ try {
   檢查(
     (await 頁.locator('.ant-card').filter({ hasText: '多字全碼' }).count()) > 0,
     '無詞碼時「多字全碼」表仍可見'
+  )
+  const 多字卡 = 頁.locator('.ant-card').filter({ hasText: '多字全碼' })
+  檢查(
+    (await 多字卡.locator('.ant-table-tbody tr').count()) >= 2,
+    '無詞碼方案按字源 2.0 規則推導多字全碼並給出分層行'
   )
   檢查(
     (await 頁.getByRole('button', { name: '上移多字全碼' }).count()) > 0,

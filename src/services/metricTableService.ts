@@ -348,3 +348,46 @@ export function 生成當量明細(表: 分層指標表, 層級名稱: string): 
   }
   return 行.sort((甲, 乙) => 乙.頻率 - 甲.頻率 || 甲.文本.localeCompare(乙.文本, 'zh-CN'))
 }
+
+/**
+ * 從單字全碼與詞頻，按字源 2.0 構詞規則推導多字全碼（供方案本身無詞碼時使用）。
+ *
+ * 規則（chai-system-dev/examples/ziyuan.yaml）：
+ * - 二字詞 AaAbBaBb：前兩字各取前 2 鍵
+ * - 三字詞 AaBaCaCb：前兩字各取首鍵，第三字取前 2 鍵
+ * - 四～十字詞 AaBaCaZa：前三字各取首鍵，末字取首鍵
+ *
+ * 同碼詞按詞頻降序分配 N 選（末尾追加位次數字，交由解析單位替換爲選重鍵）。
+ */
+export function 推導詞語全碼表(單字全碼表: 碼表型别, 詞頻: Record<string, number>): 碼表型别 {
+  const 結果: 碼表型别 = new Map()
+  const 取碼 = (字: string, 鍵數: number): string => {
+    const 原始 = 單字全碼表.get(字)?.[0] ?? ''
+    return 原始
+      .replace(/_+$/, '')
+      .replace(/[0-9]+$/, '')
+      .slice(0, 鍵數)
+  }
+  const 詞條 = Object.entries(詞頻)
+    .filter(([詞, 頻]) => 頻 > 0 && [...詞].length >= 2)
+    .sort(([甲, 頻甲], [乙, 頻乙]) => 頻乙 - 頻甲 || 甲.localeCompare(乙, 'zh-CN'))
+
+  const 同碼計數 = new Map<string, number>()
+  for (const [詞] of 詞條) {
+    const 字 = [...詞]
+    let 編碼 = ''
+    if (字.length === 2) {
+      編碼 = 取碼(字[0] ?? '', 2) + 取碼(字[1] ?? '', 2)
+    } else if (字.length === 3) {
+      編碼 = 取碼(字[0] ?? '', 1) + 取碼(字[1] ?? '', 1) + 取碼(字[2] ?? '', 2)
+    } else if (字.length <= 10) {
+      編碼 = [字[0], 字[1], 字[2], 字[字.length - 1]].map(字符 => 取碼(字符 ?? '', 1)).join('')
+    }
+    // 任一字的碼缺失則跳過該詞，避免以短碼冒充完整詞碼
+    if (編碼.length < 4) continue
+    const 位次 = (同碼計數.get(編碼) ?? 0) + 1
+    同碼計數.set(編碼, 位次)
+    結果.set(詞, [位次 > 1 ? `${編碼}${位次}` : 編碼])
+  }
+  return 結果
+}
