@@ -280,31 +280,21 @@ export class 整句語言模型 {
     return this.u32((this.段[段_TRI_RECS] as number) + 位 * 4)
   }
 
+  /** 桶内精确查找：显式边界快拒 + 二分，对齐 Hime `bucket_search`（bed5499） */
   private 桶查找(鍵起: number, 低: number, 高: number, 目標: number): number | null {
     const 首 = this.u16(鍵起 + 低 * 2)
     const 末 = this.u16(鍵起 + (高 - 1) * 2)
     if (目標 < 首 || 目標 > 末) return null
-    let 位置 = 低
-    if (末 !== 首) {
-      位置 = 低 + Math.floor(((高 - 低 - 1) * (目標 - 首)) / (末 - 首))
-      if (位置 >= 高) 位置 = 高 - 1
+    if (目標 === 首) return 低
+    if (目標 === 末) return 高 - 1
+    let a = 低 + 1
+    let b = 高 - 1
+    while (a < b) {
+      const m = a + ((b - a) >> 1)
+      if (this.u16(鍵起 + m * 2) < 目標) a = m + 1
+      else b = m
     }
-    while (位置 < 高 && this.u16(鍵起 + 位置 * 2) < 目標) {
-      位置 += 1
-      if (位置 < 高 && this.u16(鍵起 + 位置 * 2) < 目標) {
-        let a = 位置
-        let b = 高
-        while (a < b) {
-          const m = (a + b) >> 1
-          if (this.u16(鍵起 + m * 2) < 目標) a = m + 1
-          else b = m
-        }
-        位置 = a
-        break
-      }
-    }
-    if (位置 < 高 && this.u16(鍵起 + 位置 * 2) === 目標) return 位置
-    return null
+    return a < 高 && this.u16(鍵起 + a * 2) === 目標 ? a : null
   }
 
   /** P1(target) —— 一元概率，未登录码点落到 UNK 桶 */
