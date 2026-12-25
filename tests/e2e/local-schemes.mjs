@@ -188,6 +188,12 @@ await 頁.getByText('字集覆蓋', { exact: false }).first().waitFor({ timeout:
   (await 頁.getByText('字集覆蓋', { exact: false }).count()) > 0,
   '碼表解析彈窗裏字集覆蓋面板默認可見'
 )
+const 自動抓取開關 = 頁.getByRole('switch', { name: '載入時自動抓取並解析' })
+檢查((await 自動抓取開關.getAttribute('aria-checked')) === 'false', '碼表解析默認不自動聯網抓取')
+檢查(
+  (await 頁.getByText('最快，不聯網', { exact: false }).count()) > 0,
+  '碼表解析突出本地文件與本機緩存入口'
+)
 await 頁.keyboard.press('Escape')
 await 頁.waitForTimeout(500)
 

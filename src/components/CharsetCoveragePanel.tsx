@@ -179,7 +179,7 @@ export const CharsetCoveragePanel: React.FC = () => {
           type="info"
           showIcon
           style={{ marginBottom: 12 }}
-          title="上傳或自動抓取碼表後，這裏會顯示各字符集收録情况。"
+          title="上傳本地碼表或使用本機緩存解析後，這裏會顯示各字符集收録情况。"
         />
       )}
       <Table

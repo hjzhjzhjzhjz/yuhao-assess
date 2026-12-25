@@ -85,13 +85,13 @@ const CodeTableParserContent: React.FC = () => {
      一句「解析中...」看不出卡在哪一步。統一放一條帶階段文字的進度條。 */
   const [進度, 設置進度] = useState<{ 標題: string; 説明: string; 百分?: number } | null>(null)
 
-  /* 載入彈窗時自動抓取＋解析：本機没有緩存、也没有正在進行的進站恢復時才跑。
-     默認開，用户可在下方開關關掉（記到本機，下次沿用）。 */
+  /* 載入彈窗時自動抓取＋解析：官方站點動輒幾分鐘，默認關；
+     優先直接上傳本地文件或讀本機緩存，用户需要時再手動打開（記到本機）。 */
   const [自動抓取, 設置自動抓取] = useState(() => {
     try {
-      return localStorage.getItem('yuhao-assess-auto-fetch') !== '0'
+      return localStorage.getItem('yuhao-assess-auto-fetch') === '1'
     } catch {
-      return true
+      return false
     }
   })
   const 已調度自動抓取 = useRef(false)
@@ -323,7 +323,11 @@ const CodeTableParserContent: React.FC = () => {
     const 連結 = 當前方案.元數據.碼表下載鏈接
     const 控制器 = new AbortController()
     const 計時器 = setTimeout(() => 控制器.abort(), 180_000)
-    設置進度({ 標題: '正在下載碼表', 説明: '正在檢查本機缓存…' })
+    const 現有緩存 = 選項.強制刷新 ? null : await 讀取碼表下載緩存(連結)
+    設置進度({
+      標題: 現有緩存 ? '正在讀取本機緩存' : '正在下載碼表',
+      説明: 現有緩存 ? '直接使用已下載的碼表，不聯網…' : '正在檢查本機緩存…',
+    })
 
     try {
       const 結果: 碼表下載結果 = await 下載碼表文本(連結, {
@@ -371,7 +375,7 @@ const CodeTableParserContent: React.FC = () => {
     }
   }
 
-  // 抓取＋解析（方案帶下載鏈接時的唯一下載入口）
+  // 抓取＋解析（方案帶下載鏈接時的手動聯網入口；有緩存時會直接命中，不下載）
   const 抓取並解析 = async (強制刷新 = false) => {
     已調度自動抓取.current = true
     設置加載中(true)
@@ -384,6 +388,35 @@ const CodeTableParserContent: React.FC = () => {
         await 解析碼表文件(結果.文件, 'fetch', { 文本: 結果.文本, 編碼: 結果.編碼 })
       }
     } finally {
+      設置加載中(false)
+    }
+  }
+
+  /** 直接用本機緩存解析：整個過程不發任何網絡請求 */
+  const 解析本機緩存 = async () => {
+    const url = 當前方案?.元數據.碼表下載鏈接
+    if (!url || !當前方案) return
+    已調度自動抓取.current = true
+    設置加載中(true)
+    設置錯誤信息(null)
+    設置成功信息(null)
+
+    try {
+      設置進度({ 標題: '正在讀取本機緩存', 説明: '直接使用已下載的碼表，不聯網…' })
+      const 記録 = await 讀取碼表下載緩存(url)
+      if (!記録) {
+        設置錯誤信息('本機没有可用緩存，請直接拖入本地碼表文件解析（最快），或點「聯網抓取+解析」')
+        return
+      }
+      const 虚拟文件 = new window.File([記録.文本], 當前方案.元數據.標識符 + '.txt', {
+        type: 'text/plain',
+      }) as RcFile
+      手動改過配置.current = false
+      偵測並套用配置(記録.文本)
+      設置選中的文件(虚拟文件)
+      await 解析碼表文件(虚拟文件, 'fetch', { 文本: 記録.文本, 編碼: 記録.編碼 })
+    } finally {
+      設置進度(null)
       設置加載中(false)
     }
   }
@@ -502,7 +535,7 @@ const CodeTableParserContent: React.FC = () => {
         {/* 全息字根拆解：来自宇浩全息码表.duckdb，与是否解析码表无关，常驻可见 */}
         <HoloRootTablePanel />
 
-        {/* 碼表下載鏈接 */}
+        {/* 碼表下載鏈接：默認不聯網抓取，優先本地文件／本機緩存 */}
         {當前方案?.元數據.碼表下載鏈接 && (
           <div>
             <Space style={{ marginBottom: 8 }}>
@@ -513,32 +546,46 @@ const CodeTableParserContent: React.FC = () => {
                 onChange={切換自動抓取}
                 aria-label="載入時自動抓取並解析"
               />
-              <Text type="secondary">載入時自動抓取並解析</Text>
+              <Text type="secondary">載入時自動抓取並解析（默認關，聯網較慢）</Text>
             </Space>
             <div>
-              <Space>
+              <Space wrap>
                 <Link href={當前方案.元數據.碼表下載鏈接} target="_blank">
                   {當前方案.元數據.碼表下載鏈接}
                 </Link>
+                {有緩存 ? (
+                  <Button
+                    type="primary"
+                    icon={<ThunderboltOutlined />}
+                    size="middle"
+                    onClick={() => void 解析本機緩存()}
+                    loading={加載中}
+                  >
+                    使用本機緩存解析
+                  </Button>
+                ) : (
+                  <Text type="secondary">
+                    本地尚無緩存，推薦直接拖入下方本地碼表文件（最快，不聯網）
+                  </Text>
+                )}
                 <Button
-                  icon={<ThunderboltOutlined />}
                   size="middle"
                   onClick={() => void 抓取並解析()}
                   loading={加載中}
                   disabled={!當前方案.碼表元數據}
                 >
-                  抓取+解析
+                  聯網抓取+解析（慢）
                 </Button>
                 {有緩存 && (
                   <Button size="middle" onClick={強制刷新並解析} disabled={加載中}>
-                    忽略缓存重新抓取
+                    忽略緩存重新抓取
                   </Button>
                 )}
               </Space>
             </div>
             {緩存提示 && (
               <Text type="secondary" style={{ display: 'block', marginTop: 6 }}>
-                {緩存提示} · 抓取時直接复用，不需重新下載
+                {緩存提示} · 點「使用本機緩存解析」直接讀取，不需重新下載
               </Text>
             )}
           </div>
@@ -641,7 +688,7 @@ const CodeTableParserContent: React.FC = () => {
               <p className="ant-upload-drag-icon">
                 <InboxOutlined />
               </p>
-              <p className="ant-upload-text">點擊上傳或拖拽文件到此處</p>
+              <p className="ant-upload-text">點擊上傳或拖拽本地碼表文件到此處（最快，不聯網）</p>
               <p className="ant-upload-hint">支持 .txt、.csv 和 .tsv 格式</p>
             </Upload.Dragger>
           </div>

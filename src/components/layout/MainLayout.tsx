@@ -183,17 +183,16 @@ function MainLayout() {
     void 恢復上次碼表(store)
   }, [當前方案, store])
 
-  /* 碼表下載 optimisation：方案到位且浏览器空閒時先把碼表文本抓進本機缓存。
-     用户打开码表解析弹窗时直接命中缓存（零下载），慢源（shurufa.app 约 12 秒）
-     也不必等。用户关掉自动抓取就不预取；失败静默，不影响任何功能。 */
+  /* 碼表下載 optimisation：默認不聯網預取（慢源可能要幾分鐘），
+     優先本機緩存與本地文件；只有用户显式開啓自動抓取才在空閒時預取。 */
   const 已調度預取 = useRef<string | null>(null)
   useEffect(() => {
     const url = 當前方案?.元數據.碼表下載鏈接
     if (!url || 已調度預取.current === url) return
     try {
-      if (localStorage.getItem('yuhao-assess-auto-fetch') === '0') return
+      if (localStorage.getItem('yuhao-assess-auto-fetch') !== '1') return
     } catch {
-      /* 隱私模式讀不到就按默認開 */
+      /* 隱私模式讀不到就按默認關 */
     }
     const 執行 = () => {
       已調度預取.current = url
