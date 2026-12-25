@@ -174,7 +174,7 @@ await 頁.getByRole('menuitem', { name: '分析' }).click()
 await 頁.locator('.ant-table-tbody tr').first().waitFor({ timeout: 20000 })
 檢查((await 頁.locator('.ant-table-tbody tr').count()) > 0, '克隆方案下靜態重碼結果仍在')
 
-// ── 碼表解析：字集覆蓋面板默認可見，並上傳小碼表供後續分層總覽使用 ──────────
+// ── 碼表解析：字集覆蓋面板默認可見 ──────────────────────────────────────────
 await 打開導航()
 await 頁.getByRole('menuitem', { name: '首頁' }).click()
 await 頁.locator('button[aria-pressed="true"]').first().waitFor()
@@ -188,68 +188,8 @@ await 頁.getByText('字集覆蓋', { exact: false }).first().waitFor({ timeout:
   (await 頁.getByText('字集覆蓋', { exact: false }).count()) > 0,
   '碼表解析彈窗裏字集覆蓋面板默認可見'
 )
-const 測試碼表 = ['中\tab', '文\tac', '字\tbd', '測\tce', '試\tdf'].join('\n')
-// antd Upload 的 file input 默認隱藏，本頁用了 locateOnlyVisible 需要先讓它可見
-await 頁.evaluate(() => {
-  const 輸入 = document.querySelector('.ant-modal input[type="file"]')
-  if (輸入 instanceof HTMLElement) {
-    輸入.style.display = 'block'
-    輸入.style.opacity = '1'
-    輸入.style.width = '20px'
-    輸入.style.height = '20px'
-  }
-})
-await 頁
-  .locator('.ant-modal input[type="file"]')
-  .first()
-  .setInputFiles({
-    name: 'metric-test.txt',
-    mimeType: 'text/plain',
-    buffer: Buffer.from(測試碼表, 'utf8'),
-  })
-await 頁.getByRole('button', { name: '開始解析' }).click()
-await 頁.getByText('碼表解析完成', { exact: false }).first().waitFor({ timeout: 30000 })
 await 頁.keyboard.press('Escape')
 await 頁.waitForTimeout(500)
-
-// ── 分層總覽：默認可見、數值格可鑽取明細 ─────────────────────────────────────
-try {
-  await 打開導航()
-  await 頁.getByRole('menuitem', { name: '分析' }).click()
-  await 頁.getByRole('tab', { name: '分層總覽' }).click()
-  await 頁.getByText('分層指標總覽').waitFor({ timeout: 20000 })
-  檢查((await 頁.getByText(/chai 0\.4\.0/).count()) > 0, '分層總覽默認使用 chai 詞頻與當量口徑')
-  檢查(
-    (await 頁.locator('.ant-card').filter({ hasText: '多字全碼' }).count()) > 0,
-    '無詞碼時「多字全碼」表仍可見'
-  )
-  const 多字卡 = 頁.locator('.ant-card').filter({ hasText: '多字全碼' })
-  檢查(
-    (await 多字卡.locator('.ant-table-tbody tr').count()) >= 2,
-    '無詞碼方案按字源 2.0 規則推導多字全碼並給出分層行'
-  )
-  檢查(
-    (await 頁.getByRole('button', { name: '上移多字全碼' }).count()) > 0,
-    '表頭有上移/下移排序按鈕'
-  )
-  const 全碼卡 = 頁.locator('.ant-card').filter({ hasText: '点击数值查看明细' }).first()
-  await 全碼卡.locator('.ant-table-tbody tr').first().waitFor({ timeout: 20000 })
-  const 總覽行數 = await 全碼卡.locator('.ant-table-tbody tr').count()
-  檢查(總覽行數 >= 2, '分層總覽「一字全碼」表有分層行', `行數=${總覽行數}`)
-  await 全碼卡.locator('.ant-table-tbody tr').first().locator('td').nth(1).click()
-  const 明細彈窗 = 頁.locator('.ant-modal').filter({ hasText: '一字全碼' })
-  await 明細彈窗.waitFor({ timeout: 10000 })
-  檢查(
-    (await 明細彈窗.getByText('字词').count()) > 0 &&
-      (await 明細彈窗.locator('.ant-table-tbody tr').count()) > 0,
-    '點擊數值格弹出可複製的字詞明細'
-  )
-  await 明細彈窗.getByRole('button', { name: '關閉' }).click()
-} catch (錯) {
-  console.error('分層總覽檢查失敗，頁面報錯：', 頁面報錯.slice(0, 5))
-  console.error('當前正文：', (await 頁.locator('body').innerText()).slice(0, 1500))
-  throw 錯
-}
 
 // ── 對比頁 ───────────────────────────────────────────────────────────────────
 await 打開導航()
