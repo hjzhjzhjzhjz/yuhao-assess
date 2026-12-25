@@ -193,7 +193,8 @@ function MetricTableCard({ 表, onDetail }: { 表: 分層指標表; onDetail: (�
           onClick: () => onDetail({ 表, 層級: 行.名稱, 分組: '手感', 子列: 指標 }),
           style: { cursor: 'pointer' },
         }),
-        render: (_, 行) => 百分比(行.手感占比[指標] ?? 0),
+        render: (_, 行) =>
+          行.名稱 === '加權' ? 百分比(行.手感占比[指標] ?? 0) : (行.手感次數[指標] ?? 0),
       })
     }
 
@@ -208,28 +209,17 @@ function MetricTableCard({ 表, onDetail }: { 表: 分層指標表; onDetail: (�
             width: 92,
             align: 'right',
             onCell: 行 => ({
-              onClick: () => onDetail({ 表, 層級: 行.名稱, 分組: '效率', 子列: 0 }),
+              onClick: () => onDetail({ 表, 層級: 行.名稱, 分組: '離散', 子列: 0 }),
               style: { cursor: 'pointer' },
             }),
-            render: (_, 行) => 數值(行.加權碼長),
+            // 与原版一致：效率组末尾「合计」即离散总体选重
+            render: (_, 行) => (行.名稱 === '加權' ? 百分比(行.選重率) : 行.選重詞數),
           },
         ],
       },
       {
         title: '离散',
-        children: [
-          ...離散列,
-          {
-            title: '合计',
-            width: 92,
-            align: 'right',
-            onCell: 行 => ({
-              onClick: () => onDetail({ 表, 層級: 行.名稱, 分組: '離散', 子列: 0 }),
-              style: { cursor: 'pointer' },
-            }),
-            render: (_, 行) => 百分比(行.選重率),
-          },
-        ],
+        children: [...離散列],
       },
       {
         title: '手感',
@@ -394,13 +384,15 @@ export default function MetricTablePage() {
             </Button>
           </Space>
           <Typography.Text type="secondary">
-            效率合計爲加權平均碼長；離散合計爲選重率；手感爲字頻加權佔比。詞頻使用内置簡體詞頻。
+            前 N /
+            全部行顯示字詞數、選重數與相鄰鍵對命中次數；加權行顯示字頻加權佔比。效率「合計」即離散總選重；當量按字頻加權的每鍵對平均當量（未命中記
+            0）。
           </Typography.Text>
           <Alert
             type="info"
             showIcon
             icon={<InfoCircleOutlined />}
-            title="點擊任意數值格查看字詞明細；加權行與全部行口徑相同，僅顯示方式不同。"
+            title="點擊任意數值格查看字詞明細；數值隨當前碼表與字頻源變化，非固定方案基準。"
           />
         </Space>
       </Card>
