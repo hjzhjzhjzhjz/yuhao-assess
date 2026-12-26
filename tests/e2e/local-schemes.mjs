@@ -206,11 +206,11 @@ await 頁.getByText('字集覆蓋', { exact: false }).first().waitFor({ timeout:
 const 自動抓取開關 = 頁.getByRole('switch', { name: '載入時自動抓取並解析' })
 檢查((await 自動抓取開關.getAttribute('aria-checked')) === 'false', '碼表解析默認不自動聯網抓取')
 檢查(
-  (await 頁.getByRole('button', { name: /解析內置碼表/ }).count()) > 0,
+  (await 頁.getByRole('button', { name: /解析内置碼表/ }).count()) > 0,
   '碼表已預裝內置，解析入口默認可見且無需聯網'
 )
 檢查(
-  (await 頁.getByText('已內置碼表', { exact: false }).count()) > 0,
+  (await 頁.getByText('已内置碼表', { exact: false }).count()) > 0,
   '碼表解析明確提示已隨站點預裝內置碼表'
 )
 await 頁.keyboard.press('Escape')
@@ -320,7 +320,7 @@ await 頁
   .locator('button:has(.anticon-upload)')
   .click()
 await 頁
-  .getByRole('button', { name: /解析內置碼表/ })
+  .getByRole('button', { name: /解析内置碼表/ })
   .first()
   .click()
 await 頁.getByText('碼表解析完成', { exact: false }).first().waitFor({ timeout: 90000 })
