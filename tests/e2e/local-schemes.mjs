@@ -283,6 +283,13 @@ const 抽屜文本 = await 明細抽屜.innerText()
   抽屜文本.includes('重碼組數') && 抽屜文本.includes('選重個數') && 抽屜文本.includes('中'),
   '點擊統計數字可查看對應漢字明細'
 )
+const 每頁選擇器 = 明細抽屜.locator('.ant-pagination-options .ant-select').first()
+await 每頁選擇器.click()
+await 頁
+  .locator('.ant-select-dropdown:visible .ant-select-item-option', { hasText: '100' })
+  .first()
+  .click()
+檢查((await 每頁選擇器.innerText()).includes('100'), '明細抽屜每頁筆數可切到 100 筆／頁')
 await 頁.locator('.ant-drawer-close').first().click()
 await 頁.waitForTimeout(300)
 const 查詢框 = 頁.getByPlaceholder('輸入漢字，可一次查多個（如：的 是一）')

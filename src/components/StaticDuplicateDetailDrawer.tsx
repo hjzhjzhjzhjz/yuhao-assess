@@ -44,9 +44,12 @@ export const StaticDuplicateDetailDrawer: React.FC<Props> = ({ 請求, 碼表, �
   const [載入中, 設置載入中] = useState(false)
   const [錯誤, 設置錯誤] = useState<string | null>(null)
   const [篩選, 設置篩選] = useState('')
+  const [當前頁, 設置當前頁] = useState(1)
+  const [每頁筆數, 設置每頁筆數] = useState(20)
 
   useEffect(() => {
     設置篩選('')
+    設置當前頁(1)
     設置錯誤(null)
     if (!請求 || !碼表) {
       設置明細(null)
@@ -178,7 +181,10 @@ export const StaticDuplicateDetailDrawer: React.FC<Props> = ({ 請求, 碼表, �
               allowClear
               placeholder="按漢字或編碼篩選，例如：的 或 cqii"
               value={篩選}
-              onChange={事件 => 設置篩選(事件.target.value)}
+              onChange={事件 => {
+                設置篩選(事件.target.value)
+                設置當前頁(1)
+              }}
               style={{ width: 280 }}
             />
             <Button
@@ -197,10 +203,15 @@ export const StaticDuplicateDetailDrawer: React.FC<Props> = ({ 請求, 碼表, �
             bordered
             locale={{ emptyText: <Empty description="没有符合條件的重碼組" /> }}
             pagination={{
-              pageSize: 20,
+              current: 當前頁,
+              pageSize: 每頁筆數,
               showSizeChanger: true,
               pageSizeOptions: [20, 50, 100],
               showTotal: 總數 => `共 ${總數.toLocaleString()} 組`,
+              onChange: (頁, 大小) => {
+                設置當前頁(頁)
+                設置每頁筆數(大小)
+              },
             }}
           />
         </Space>
