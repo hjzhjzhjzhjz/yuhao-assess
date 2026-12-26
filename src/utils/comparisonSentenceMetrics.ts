@@ -50,6 +50,16 @@ export function 取嚴格置信區間(摘要: 整句測評摘要介面 | null | 
   return 威爾遜區間((首準率 / 100) * 句數, 總句數)
 }
 
+/**
+ * 該列是否值得標緑「最優」：至少兩個方案且有實際差異。
+ * 全列同值（例如内置歷史摘要的搜索誤差救回率全部為 0）時所有行都是最優，
+ * 標緑反而製造「全體最優」的假象，故一律不標。
+ */
+export function 是否標緑最優(有效數值: readonly number[]): boolean {
+  if (有效數值.length < 2) return false
+  return Math.max(...有效數值) !== Math.min(...有效數值)
+}
+
 /** 兩個置信區間是否重疊（重疊則「最優」不能視為統計顯著） */
 export function 置信區間重疊(甲: [number, number] | null, 乙: [number, number] | null): boolean {
   if (!甲 || !乙) return false

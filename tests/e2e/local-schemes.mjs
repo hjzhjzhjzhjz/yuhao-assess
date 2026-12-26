@@ -258,6 +258,16 @@ const 對比表身 = await 頁.locator('.ant-table-tbody').first().innerText()
     對比表身.includes('覆蓋'),
   '對比頁並列可編碼／嚴格句準率（無缺字時同值），附 Wilson 95% CI 與提前上屏覆蓋率'
 )
+const 救回率格 = 頁
+  .locator('.ant-table-tbody tr')
+  .first()
+  .locator('td')
+  .filter({ hasText: '復算' })
+  .first()
+檢查(
+  (await 救回率格.count()) > 0 && (await 救回率格.locator('b').count()) === 0,
+  '搜索誤差全 0 常數列不標緑，並給出復算／救回句數'
+)
 
 // ── 載入本地小碼表後，點數字查漢字與漢字查詢 ──────────────────────────────────
 await 打開導航()

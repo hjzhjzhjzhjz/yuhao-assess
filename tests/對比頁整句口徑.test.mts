@@ -13,6 +13,7 @@ import {
   取可編碼置信區間,
   取嚴格句準率,
   取嚴格置信區間,
+  是否標緑最優,
   置信區間重疊,
   威爾遜區間,
 } from '../src/utils/comparisonSentenceMetrics.ts'
@@ -77,6 +78,13 @@ describe('對比頁整句測評派生口徑', () => {
     expect(置信區間重疊([90.62, 92.07], [90.34, 91.82])).toBe(true)
     expect(置信區間重疊([96.03, 96.97], [20.71, 22.84])).toBe(false)
     expect(置信區間重疊([96.03, 96.97], null)).toBe(false)
+  })
+
+  it('全列同值或單一方案不標緑，避免常數列（如救回率全 0）全體標最優', () => {
+    expect(是否標緑最優([0, 0, 0, 0])).toBe(false)
+    expect(是否標緑最優([96.53])).toBe(false)
+    expect(是否標緑最優([])).toBe(false)
+    expect(是否標緑最優([0, 0, 12.5, 0])).toBe(true)
   })
 
   it('新摘要帶算法版本，历史内置摘要缺失以觸發混排警示', async () => {

@@ -56,6 +56,7 @@ import {
   取可編碼置信區間,
   取嚴格句準率,
   取嚴格置信區間,
+  是否標緑最優,
   置信區間重疊,
 } from '@/utils/comparisonSentenceMetrics'
 
@@ -951,7 +952,19 @@ const ComparisonPage: React.FC = () => {
         '搜索誤差救回率',
         '搜索誤差·救回率',
         record => 取摘要(record)?.句準.搜索誤差?.救回率,
-        百分,
+        (值, record) => {
+          const 誤差 = 取摘要(record)?.句準.搜索誤差
+          return (
+            <div>
+              <div>{百分(值)}</div>
+              {誤差 && (
+                <div style={{ fontSize: 10, fontWeight: 400, color: 主題色.次要文字 }}>
+                  復算 {誤差.復算句數.toLocaleString()} · 救回 {誤差.救回句數.toLocaleString()} 句
+                </div>
+              )}
+            </div>
+          )
+        },
         '高'
       ),
       建數值列(
@@ -1089,6 +1102,7 @@ const ComparisonPage: React.FC = () => {
       if (!有效.length) return col
       const 方向 = (col as 對比列).最優方向 ?? '低'
       const 最優 = 方向 === '高' ? Math.max(...有效) : Math.min(...有效)
+      const 可標緑 = 是否標緑最優(有效)
       const 置信 = (col as 對比列).置信區間
       let 最優與次優重疊 = false
       if (置信 && 有效.length > 1) {
@@ -1109,7 +1123,7 @@ const ComparisonPage: React.FC = () => {
         align: 'right',
         render: (value: unknown, record: 對比方案數據介面, index: number) => {
           const 内容 = 原渲染(value, record, index)
-          return 提取(record) === 最優 ? (
+          return 可標緑 && 提取(record) === 最優 ? (
             <b style={{ color: 主題色.青瓷緑, fontWeight: 700 }}>
               {内容}
               {最優與次優重疊 && (
@@ -1346,7 +1360,9 @@ const ComparisonPage: React.FC = () => {
             所有列均越高越好，高向列首點即降序。「可編碼句準率」剔除缺字句，「嚴格句準率」把缺字句計失敗
             （由摘要自帶的句數與缺字句數補算，對齊 nova-eval.score）；句準率附 Wilson 95% CI，
             緑色最優值帶 † 表示與次優 CI 重疊、差異不顯着。「提前上屏·準確率」須與「覆蓋率」並看，
-            覆蓋過低時 100% 不代表上屏能力。
+            覆蓋過低時 100% 不代表上屏能力。内置歷史摘要的「搜索誤差·救回率」全爲 0% （復算句數非
+            0、寬束未救回，且全列同值不標緑），需重跑内置方案後才有區分度；
+            當前引擎的實時搜索誤差見整句測評頁「詳細分析」。
             {整句語料哈希.length > 0 && (
               <>
                 {' '}
