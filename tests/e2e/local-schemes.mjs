@@ -248,8 +248,8 @@ const 對比表頭 = await 頁.locator('.ant-table-thead').first().innerText()
   對比表頭.includes('可編碼句準率') &&
     對比表頭.includes('嚴格句準率') &&
     對比表頭.includes('提前上屏·覆蓋率') &&
-    對比表頭.includes('搜索誤差·救回率'),
-  '對比頁整句測評並列可編碼／嚴格句準率、提前上屏覆蓋率與搜索誤差救回率'
+    !對比表頭.includes('搜索誤差·救回率'),
+  '對比頁整句測評並列可編碼／嚴格句準率、提前上屏覆蓋率，且已移除全 0 的搜索誤差救回率列'
 )
 const 對比表身 = await 頁.locator('.ant-table-tbody').first().innerText()
 檢查(
@@ -257,16 +257,6 @@ const 對比表身 = await 頁.locator('.ant-table-tbody').first().innerText()
     (對比表身.match(/93\.24%/g) ?? []).length >= 2 &&
     對比表身.includes('覆蓋'),
   '對比頁並列可編碼／嚴格句準率（無缺字時同值），附 Wilson 95% CI 與提前上屏覆蓋率'
-)
-const 救回率格 = 頁
-  .locator('.ant-table-tbody tr')
-  .first()
-  .locator('td')
-  .filter({ hasText: '復算' })
-  .first()
-檢查(
-  (await 救回率格.count()) > 0 && (await 救回率格.locator('b').count()) === 0,
-  '搜索誤差全 0 常數列不標緑，並給出復算／救回句數'
 )
 
 // ── 載入本地小碼表後，點數字查漢字與漢字查詢 ──────────────────────────────────
