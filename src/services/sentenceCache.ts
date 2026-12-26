@@ -20,7 +20,7 @@ const 庫名 = 'yuhao-assess-sentence-cache'
 const 庫版本 = 1
 const 倉名 = 'results'
 /** 引擎口徑（束寬、證據截斷折減、候選外、提前上屏、delta 重排等）一變就作廢舊緩存 */
-const 算法版本 = 9
+const 算法版本 = 10
 const 最多保留 = 6
 
 export interface 測評緩存參數 {
@@ -127,6 +127,8 @@ export async function 讀取測評緩存(鍵: string): Promise<測評緩存記�
   if (typeof 記録.句準.delta表命中 !== 'boolean') return null
   // 舊緩存没有搜索誤差／束寬參數，鍵碰巧命中也不能用
   if (!('搜索誤差' in 記録.句準)) return null
+  // 舊緩存没有嚴格句準率（缺字句計入分母）與缺字原因，不能沿用
+  if (typeof 記録.句準.嚴格句準率 !== 'number' || !Array.isArray(記録.句準.缺字原因)) return null
   if (!('束寬' in (記録.清單.參數 ?? {}))) return null
   return 記録
 }

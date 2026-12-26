@@ -494,6 +494,9 @@ const SentenceEvaluationPage: React.FC = () => {
   const [句準錯誤, 設置句準錯誤] = useState<string | null>(null)
   const [視圖, 設置視圖] = useState<視圖鍵>('概覽')
   const [缺字展開, 設置缺字展開] = useState(false)
+  const [缺字原因展開, 設置缺字原因展開] = useState(false)
+  /* 導出給 nova-eval 時是否做歸一化；默認關＝嚴格口徑 */
+  const [導出歸一化, 設置導出歸一化] = useState(false)
   /* 4-gram delta 重排只當對比統計時不影響主指標；打開後套用到主排序並重算 */
   const [delta主排序, 設置delta主排序] = useState(false)
   /* 當量表没拿到（網絡／路徑問題）：當量相關指標會是 0，得在頁面上説清楚，
@@ -742,15 +745,24 @@ const SentenceEvaluationPage: React.FC = () => {
      整份語料每一行都出一行，没測到或缺字的留空，由對方按空輸出計分 */
   const 導出首選 = useCallback(() => {
     if (!句準?.逐句 || !當前語料) return
-    const 匯出 = 生成首選結果文件(當前語料, 句準.逐句, 上傳編號)
+    const 匯出 = 生成首選結果文件(當前語料, 句準.逐句, 上傳編號, { 歸一化: 導出歸一化 })
     const 方案名 = (當前方案?.元數據?.方案名 ?? '方案').replace(/[\\/:*?"<>|]/g, '_')
     下載文本文件(`${方案名}-整句首選-${匯出.總行數}句.tsv`, 匯出.文本)
-    message.success(
+    const 校驗 = 匯出.校驗
+    const 校驗文案 = 校驗.完備
+      ? ` · id 校驗通過（${匯出.總行數.toLocaleString()} 個，無重複／無缺失）`
+      : ` · id 校驗異常：重複 ${校驗.重複總數} 個、缺失 ${校驗.缺失總數} 個` +
+        (校驗.重複編號.length > 0 ? `（重複例：${校驗.重複編號.slice(0, 3).join('、')}）` : '') +
+        (校驗.缺失編號.length > 0 ? `（缺失例：${校驗.缺失編號.slice(0, 3).join('、')}）` : '')
+    const 消息 =
       `已導出 ${匯出.總行數.toLocaleString()} 行` +
-        (匯出.留空 > 0 ? `，其中 ${匯出.留空.toLocaleString()} 行留空（没測到或缺字）` : '') +
-        (匯出.編號非數字 ? '；語料 id 不是純數字，已改用 1 起序號' : '')
-    )
-  }, [句準, 當前語料, 上傳編號, 當前方案])
+      (匯出.留空 > 0 ? `，其中 ${匯出.留空.toLocaleString()} 行留空（没測到或缺字）` : '') +
+      (匯出.編號非數字 ? '；語料 id 不是純數字，已改用 1 起序號' : '') +
+      校驗文案 +
+      (導出歸一化 ? '；已套用 nova-eval 歸一化' : '；嚴格口徑（未歸一化）')
+    if (校驗.完備) message.success(消息)
+    else message.warning(消息)
+  }, [句準, 當前語料, 上傳編號, 當前方案, 導出歸一化])
 
   /* 清單_json：把這一輪的碼表 / 模型 SHA-256、語料哈希、seed 與參數一起交出去 */
   const 導出清單 = useCallback(() => {
@@ -1483,8 +1495,15 @@ const SentenceEvaluationPage: React.FC = () => {
                 marginBottom: 10,
               }}
             >
+              <Space size={6}>
+                <Switch size="small" checked={導出歸一化} onChange={設置導出歸一化} />
+                <Text type="secondary" style={{ fontSize: 12 }}>
+                  nova-eval 歸一化導出（其它→其他、她它→他、地得→的；默認關＝嚴格）
+                </Text>
+              </Space>
               <Text type="secondary" style={{ fontSize: 12 }}>
-                每行「id + TAB + 首選」，整份語料都導出；没測到或缺字的行留空
+                每行「id + TAB +
+                首選」，整份語料都導出；空白（含全角空格）始終清除，没測到或缺字留空
               </Text>
               <Button
                 size="small"
@@ -1525,9 +1544,14 @@ const SentenceEvaluationPage: React.FC = () => {
             {/* 用 flex 而非 Space：Space 是 inline-flex，後面的「没有錯例」文字會接在同一行 */}
             <div style={{ display: 'flex', flexWrap: 'wrap', gap: 32, marginBottom: 14 }}>
               <數字條
-                名稱="句準率"
+                名稱="可編碼句準率"
                 值={`${句準.首準率.toFixed(2)}%`}
                 副={`95% CI ${句準.置信區間[0].toFixed(1)}–${句準.置信區間[1].toFixed(1)}%`}
+              />
+              <數字條
+                名稱="嚴格句準率"
+                值={`${句準.嚴格句準率.toFixed(2)}%`}
+                副={`缺字句計失敗 · 95% CI ${句準.嚴格置信區間[0].toFixed(1)}–${句準.嚴格置信區間[1].toFixed(1)}%`}
               />
               <數字條
                 名稱="字準率"
@@ -1543,8 +1567,30 @@ const SentenceEvaluationPage: React.FC = () => {
                 })()} 句`}
               />
               <數字條 名稱="解碼句" 值={句準.句數.toLocaleString()} />
-              <數字條 名稱="解碼缺字" 值={句準.缺字句.toLocaleString()} />
+              <數字條
+                名稱="解碼缺字"
+                值={句準.缺字句.toLocaleString()}
+                副={`佔 ${句準.總句數 > 0 ? ((句準.缺字句 / 句準.總句數) * 100).toFixed(2) : '0.00'}% · 共 ${句準.總句數.toLocaleString()} 句`}
+              />
             </div>
+            {句準.缺字原因.length > 0 && (
+              <div style={{ marginBottom: 14, fontSize: 12 }}>
+                <Text type="secondary">缺字原因樣本（計入嚴格句準率分母，最多 20 條）：</Text>{' '}
+                <Text style={{ fontSize: 12 }}>
+                  {(缺字原因展開 ? 句準.缺字原因 : 句準.缺字原因.slice(0, 3)).join('；')}
+                </Text>
+                {句準.缺字原因.length > 3 && (
+                  <Button
+                    type="link"
+                    size="small"
+                    style={{ padding: '0 4px' }}
+                    onClick={() => 設置缺字原因展開(值 => !值)}
+                  >
+                    {缺字原因展開 ? '收起' : `查看全部 ${句準.缺字原因.length} 條`}
+                  </Button>
+                )}
+              </div>
+            )}
             {句準.搜索誤差 && 句準.搜索誤差.復算句數 > 0 && (
               <div
                 style={{

@@ -73,6 +73,7 @@ export interface 測評清單 {
   結果摘要: {
     解碼句數: number
     句準率: number
+    嚴格句準率: number
     字準率: number
     提前覆蓋率: number | null
     正確前綴覆蓋率: number | null
@@ -225,6 +226,7 @@ export async function 建立測評清單(輸入: 建立清單輸入): Promise<�
     結果摘要: {
       解碼句數: 輸入.句準.句數,
       句準率: 輸入.句準.首準率,
+      嚴格句準率: 輸入.句準.嚴格句準率,
       字準率: 輸入.句準.字準率,
       提前覆蓋率: 提前?.覆蓋率 ?? null,
       正確前綴覆蓋率: 提前?.正確前綴覆蓋率 ?? null,
