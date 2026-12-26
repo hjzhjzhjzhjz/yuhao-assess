@@ -1,0 +1,124 @@
+{
+  "版本": 1,
+  "tables": {
+    "yuhao-ling": {
+      "文件": "yuhao-ling.txt",
+      "字節數": 1307344,
+      "碼表哈希值": "1bbcdbc1c37c3c884d49472aa9531f1cf231a9ff1136fcb530615ffcd159d462",
+      "sha256": "b747921d637ce7209021c11f2fffd40b1c05c44a4c0f79cc695ba365bd3aacb4",
+      "碼表下載鏈接": "https://shurufa.app/mabiao-ling.txt"
+    },
+    "yuhao-ling5": {
+      "文件": "yuhao-ling5.txt",
+      "字節數": 1846621,
+      "碼表哈希值": "7d18e5c6007fe5b960da4993d2cc08249716ca0c3d269da8ad31f61402fba196",
+      "sha256": "b9e8c8b52730dc19ff4a61b063e38a62ddaa766d61761a1a16914ee8e6995100",
+      "碼表下載鏈接": "https://shurufa.app/mabiao-ling5.txt"
+    },
+    "yuhao-star": {
+      "文件": "yuhao-star.txt",
+      "字節數": 1341020,
+      "碼表哈希值": "06d38a98ebe3d11f3026ea0cdcc6924b948876e6f7ca03d051ade0723f5ebc6a",
+      "sha256": "ca5345cf31851e23f0e25dee4f9419eb893c73765d844677d21d89de3dc59e66",
+      "碼表下載鏈接": "https://shurufa.app/mabiao-star.txt"
+    },
+    "yuhao-joy": {
+      "文件": "yuhao-joy.txt",
+      "字節數": 1315899,
+      "碼表哈希值": "c37f677443c2544288ad3aeb26b2820dc3e88c87021133e7fc2c789029405730",
+      "sha256": "9abb442319070965495e07f237fee1bb1fcd5da09b80f08f14072d8e07434d64",
+      "碼表下載鏈接": "https://shurufa.app/mabiao-joy.txt"
+    },
+    "yuhao-ming": {
+      "文件": "yuhao-ming.txt",
+      "字節數": 1583033,
+      "碼表哈希值": "c42d2ad3894abe035bd80dcf00dc376eceaf02005c233463ae09365e2fa5f690",
+      "sha256": "3895fdf2c7324a672837d9c1f588b69cdf3c11eadfd5b47b25eef84e0ac1dc29",
+      "碼表下載鏈接": "https://shurufa.app/mabiao-ming.txt"
+    },
+    "yuhao-xuma": {
+      "文件": "yuhao-xuma.txt",
+      "字節數": 1088414,
+      "碼表哈希值": "1dc9465bec876a7b28c73de9bfb8b7d5d49f1f4c85414729354477ab58051775",
+      "sha256": "8292cb3c5bc52327406522b81f6c9eb0a781032d865b42df74d7d4404cb08659",
+      "碼表下載鏈接": "https://raw.githubusercontent.com/forfudan/yu/main/src/public/mabiao-xuma.txt"
+    },
+    "yuhao-tupa": {
+      "文件": "yuhao-tupa.txt",
+      "字節數": 269258,
+      "碼表哈希值": "c0844a42e5c54c9415281917275dcbfb6532238f045006c0e9ca60a6344a874d",
+      "sha256": "1d69c5c8249ee58f1ffa6a6ba970fb1671db4b6468f8b01f690bf5acd8f7ffef",
+      "碼表下載鏈接": "https://raw.githubusercontent.com/forfudan/yu/main/src/public/mabiao-tupa.txt"
+    },
+    "yuhao-snow": {
+      "文件": "yuhao-snow.txt",
+      "字節數": 1027568,
+      "碼表哈希值": "963e9594c311b2d38e223c3505ed32ece9ef17174beeb6b25d490f65b2c4b7b6",
+      "sha256": "5927c0f9b7ae4c49afb2fafb8015b3da9628cb353cd052031f7f264b1d0a70d6",
+      "碼表下載鏈接": "https://raw.githubusercontent.com/forfudan/yu/main/src/public/mabiao-snow.txt"
+    },
+    "yuhao-light": {
+      "文件": "yuhao-light.txt",
+      "字節數": 1445415,
+      "碼表哈希值": "c27a045504c227129a2c27290645023091f6a0c19ff8e6974a68cfa954557e16",
+      "sha256": "169f93fee2b181426c8579bb5197201465586cad4b26353b4543ac1485a195aa",
+      "碼表下載鏈接": "https://raw.githubusercontent.com/forfudan/yu/main/src/public/mabiao-light.txt"
+    },
+    "cangjie-5": {
+      "文件": "cangjie-5.txt",
+      "字節數": 1347411,
+      "碼表哈希值": "b16c2d898b269c3bc188e2f69a67342f802085e031b947f7c35ed9d67407580f",
+      "sha256": "32b65de1e20010a1a51df8491aa86184b76434d1feee34e7d513dd6040c1790e",
+      "碼表下載鏈接": "https://zhuyuhao.com/yuhao-assess-data/tables/cangjie-5.txt"
+    },
+    "tiger": {
+      "文件": "tiger.txt",
+      "字節數": 1065304,
+      "碼表哈希值": "073fbf66f070bd6d04151560313e49df292f0f11a1f0db61143a7ca0a45e1031",
+      "sha256": "6b92d22bcb8f5195546f22d57d2c7f1cb098f68eb1c31c1726115213a74360d5",
+      "碼表下載鏈接": "https://zhuyuhao.com/yuhao-assess-data/tables/tiger.txt"
+    },
+    "sky": {
+      "文件": "sky.txt",
+      "字節數": 3585377,
+      "碼表哈希值": "0a95f671d3a33262b77aed1d091ae5adf10b3d4979ba7871fde0f484a36bcb59",
+      "sha256": "bd6061566e1ad490c08a343e46d8264a53dda1e3d78aa957474b357309caeac3",
+      "碼表下載鏈接": "https://zhuyuhao.com/yuhao-assess-data/tables/sky.txt"
+    },
+    "ziyuan": {
+      "文件": "ziyuan.txt",
+      "字節數": 2414224,
+      "碼表哈希值": "27e23a2547d311206daa59d47d2f9395f5693a64844b64927dd13d199f9d038d",
+      "sha256": "9f7ae16d106eb2004a0340e5ed89630bd63f380533e184e549da83054ad25e50",
+      "碼表下載鏈接": "https://zhuyuhao.com/yuhao-assess-data/tables/ziyuan.txt"
+    },
+    "snow-qingyun": {
+      "文件": "snow-qingyun.txt",
+      "字節數": 1037818,
+      "碼表哈希值": "e391d338ff1d61947283bd459cbe3e52ee0f282609b69b72e716a0a5b5e0c172",
+      "sha256": "2284ccadc20f1f7a1739ffa41bb2f4b266df30195a1cf632c7c7ee3ff7b4031b",
+      "碼表下載鏈接": "https://zhuyuhao.com/yuhao-assess-data/tables/snow-qingyun.txt"
+    },
+    "hao-xi": {
+      "文件": "hao-xi.txt",
+      "字節數": 1090082,
+      "碼表哈希值": "52a9c6a163005d247338ecb03a7246047576c40793200fb9662f421684d7da17",
+      "sha256": "c75d3b046ebbcd97ba5f9b286bc9e59a57d66424a8ce3ae6089058d17121444e",
+      "碼表下載鏈接": "https://zhuyuhao.com/yuhao-assess-data/tables/hao-xi.txt"
+    },
+    "weiyang": {
+      "文件": "weiyang.txt",
+      "字節數": 4069180,
+      "碼表哈希值": "767ea118100c8291ecef723bea88ea8a2d80b4d47b65f205e6ef58b46b0bf3b3",
+      "sha256": "1f602b1c77177f6258285e3e1f59dea16a6890b05666b587af9409087794b263",
+      "碼表下載鏈接": "https://zhuyuhao.com/yuhao-assess-data/tables/weiyang.txt"
+    },
+    "xiaoming": {
+      "文件": "xiaoming.txt",
+      "字節數": 1307932,
+      "碼表哈希值": "3836a403521cbd20cf22178f797a88de4d333af1f0b752b211babf6d68c1d5dd",
+      "sha256": "087b52c46cda87e86498d6cf4b5a1940e8f8db3e52c75dfdf9bec0d6900f01b3",
+      "碼表下載鏈接": "https://zhuyuhao.com/yuhao-assess-data/tables/xiaoming.txt"
+    }
+  }
+}

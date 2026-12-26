@@ -84,6 +84,10 @@ const 頁 = await 瀏覽器.newPage({
 })
 const 頁面報錯 = []
 頁.on('pageerror', e => 頁面報錯.push(String(e)))
+const 外域碼表請求 = []
+頁.on('request', r => {
+  if (/shurufa\.app|zhuyuhao\.com|raw\.githubusercontent/.test(r.url())) 外域碼表請求.push(r.url())
+})
 
 const 標題 = () =>
   頁
@@ -202,8 +206,12 @@ await 頁.getByText('字集覆蓋', { exact: false }).first().waitFor({ timeout:
 const 自動抓取開關 = 頁.getByRole('switch', { name: '載入時自動抓取並解析' })
 檢查((await 自動抓取開關.getAttribute('aria-checked')) === 'false', '碼表解析默認不自動聯網抓取')
 檢查(
-  (await 頁.getByText('最快，不聯網', { exact: false }).count()) > 0,
-  '碼表解析突出本地文件與本機緩存入口'
+  (await 頁.getByRole('button', { name: /解析內置碼表/ }).count()) > 0,
+  '碼表已預裝內置，解析入口默認可見且無需聯網'
+)
+檢查(
+  (await 頁.getByText('已內置碼表', { exact: false }).count()) > 0,
+  '碼表解析明確提示已隨站點預裝內置碼表'
 )
 await 頁.keyboard.press('Escape')
 await 頁.waitForTimeout(500)
@@ -300,6 +308,26 @@ await 頁.getByText('是否重碼', { exact: true }).first().waitFor({ timeout: 
   (await 頁.getByText('是否重碼', { exact: true }).count()) > 0 &&
     (await 頁.getByText('aa', { exact: true }).count()) > 0,
   '漢字查詢返回編碼與重碼狀態'
+)
+
+// ── 內置碼表一鍵解析：直接讀同源靜態資源，全程不碰外域碼表站 ──────────────
+await 打開導航()
+await 頁.getByRole('menuitem', { name: '首頁' }).click()
+await 頁.locator('button[aria-pressed="true"]').first().waitFor()
+await 頁
+  .locator('button[aria-pressed="true"]')
+  .first()
+  .locator('button:has(.anticon-upload)')
+  .click()
+await 頁
+  .getByRole('button', { name: /解析內置碼表/ })
+  .first()
+  .click()
+await 頁.getByText('碼表解析完成', { exact: false }).first().waitFor({ timeout: 90000 })
+檢查(
+  外域碼表請求.length === 0,
+  '內置碼表解析全程零外域碼表請求',
+  外域碼表請求.slice(0, 2).join(' | ')
 )
 
 檢查(頁面報錯.length === 0, '整趟沒有 page error', 頁面報錯.slice(0, 3).join(' | '))

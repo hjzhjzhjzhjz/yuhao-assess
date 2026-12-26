@@ -8,6 +8,7 @@ import { 測評結果原子表 } from '@/atoms/analysisResults'
 import { 碼表原子狀態 } from '@/atoms/codeTable'
 import { 當前方案原子狀態, 頂欄方案載入名原子狀態 } from '@/atoms/scheme'
 import { useLocalSchemeSyncMetrics } from '@/hooks/useLocalSchemeSyncMetrics'
+import { 取内置碼表路徑 } from '@/services/bundledCodeTableService'
 import { 預取碼表 } from '@/services/codeTableDownloadService'
 import { 恢復上次碼表 } from '@/services/codeTableRestoreService'
 import { 數據預加載服務類别 } from '@/services/dataPreloadService'
@@ -189,6 +190,8 @@ function MainLayout() {
   useEffect(() => {
     const url = 當前方案?.元數據.碼表下載鏈接
     if (!url || 已調度預取.current === url) return
+    /* 内置碼表已隨站點部署，無需在進站時預取外鏈 */
+    if (取内置碼表路徑(當前方案?.元數據.標識符, 當前方案?.元數據.碼表下載鏈接)) return
     try {
       if (localStorage.getItem('yuhao-assess-auto-fetch') !== '1') return
     } catch {
@@ -204,7 +207,7 @@ function MainLayout() {
     }
     const id = setTimeout(執行, 1500)
     return () => clearTimeout(id)
-  }, [當前方案?.元數據.碼表下載鏈接])
+  }, [當前方案?.元數據.碼表下載鏈接, 當前方案?.元數據.標識符, 當前方案])
 
   // 自動補齊：若有碼表但五類分析結果全缺（導入無結果方案、舊數據等），
   // 延遲一小段時間後原地重算一次。延遲是爲讓碼表解析彈窗自身的重算先完成，

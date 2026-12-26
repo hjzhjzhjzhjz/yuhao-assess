@@ -27,6 +27,7 @@ import { 當前方案原子狀態 } from '@/atoms/scheme'
 import { CharsetCoveragePanel } from '@/components/CharsetCoveragePanel'
 import { HoloRootTablePanel } from '@/components/HoloRootTable'
 import { ParseStatsPanel } from '@/components/ParseStatsPanel'
+import { 取内置碼表路徑, 讀取内置碼表 } from '@/services/bundledCodeTableService'
 import {
   下載碼表文本,
   type 碼表下載結果,
@@ -104,8 +105,19 @@ const CodeTableParserContent: React.FC = () => {
     }
   }
 
+  /* 隨站點預裝的内置碼表：命中時直接讀同源靜態資源，不發任何外部請求 */
+  const 内置碼表路徑 = useMemo(
+    () => 取内置碼表路徑(當前方案?.元數據.標識符, 當前方案?.元數據.碼表下載鏈接),
+    [當前方案?.元數據.標識符, 當前方案?.元數據.碼表下載鏈接]
+  )
+
   // 方案切換時刷新「本机缓存」状态，决定「強制刷新」按钮是否可用
   useEffect(() => {
+    if (内置碼表路徑) {
+      設置有緩存(true)
+      設置緩存提示('已内置碼表（隨站點預裝，無需聯網）')
+      return
+    }
     const url = 當前方案?.元數據.碼表下載鏈接
     if (!url) {
       設置有緩存(false)
@@ -120,7 +132,7 @@ const CodeTableParserContent: React.FC = () => {
           : null
       )
     })
-  }, [當前方案?.元數據.碼表下載鏈接])
+  }, [内置碼表路徑, 當前方案?.元數據.碼表下載鏈接])
 
   // 讀取文件：按 BOM／UTF-8／GBK 順序解碼，順帶回報實際編碼
   const 讀取文件 = async (file: RcFile): Promise<{ 文本: string; 編碼: 文本編碼 }> => {
@@ -320,6 +332,28 @@ const CodeTableParserContent: React.FC = () => {
        既費渲染也讓人以爲已經解析完了 */
     設置編碼預覽數據([])
 
+    /* 内置碼表優先：同源靜態文件，没有網絡瓶頸；只有「強制刷新」才走外鏈 */
+    if (内置碼表路徑 && !選項.強制刷新) {
+      設置進度({ 標題: '正在讀取内置碼表', 説明: '已隨站點預裝，直接解析，不聯網…' })
+      try {
+        const { 文本, 編碼 } = await 讀取内置碼表(内置碼表路徑)
+        手動改過配置.current = false
+        偵測並套用配置(文本)
+        const 虚拟文件 = new window.File([文本], 當前方案.元數據.標識符 + '.txt', {
+          type: 'text/plain',
+        }) as RcFile
+        設置選中的文件(虚拟文件)
+        設置有緩存(true)
+        設置緩存提示('已使用内置碼表（隨站點預裝，無需聯網）')
+        return { 文件: 虚拟文件, 文本, 編碼 }
+      } catch (error) {
+        設置錯誤信息(error instanceof Error ? error.message : '内置碼表讀取失敗')
+        return null
+      } finally {
+        設置進度(null)
+      }
+    }
+
     const 連結 = 當前方案.元數據.碼表下載鏈接
     const 控制器 = new AbortController()
     const 計時器 = setTimeout(() => 控制器.abort(), 180_000)
@@ -392,8 +426,12 @@ const CodeTableParserContent: React.FC = () => {
     }
   }
 
-  /** 直接用本機緩存解析：整個過程不發任何網絡請求 */
+  /** 直接用本機緩存或内置碼表解析：整個過程不發任何外部請求 */
   const 解析本機緩存 = async () => {
+    if (内置碼表路徑) {
+      await 抓取並解析(false)
+      return
+    }
     const url = 當前方案?.元數據.碼表下載鏈接
     if (!url || !當前方案) return
     已調度自動抓取.current = true
@@ -426,7 +464,7 @@ const CodeTableParserContent: React.FC = () => {
      不然兩邊會同時下載同一份表。衹調度一次；手動選了文件/已有碼表就不再摻和。 */
   useEffect(() => {
     if (!自動抓取 || 已調度自動抓取.current) return
-    if (!當前方案?.元數據.碼表下載鏈接) return
+    if (!當前方案?.元數據.碼表下載鏈接 && !内置碼表路徑) return
     if (store.get(碼表原子狀態)) {
       已調度自動抓取.current = true
       return
@@ -438,12 +476,14 @@ const CodeTableParserContent: React.FC = () => {
       if (store.get(碼表原子狀態) || store.get(碼表加載中原子狀態)) return
       if (store.get(碼表原子狀態)) return
       已調度自動抓取.current = true
-      設置成功信息('未找到本機緩存的碼表，已自動抓取並解析')
+      設置成功信息(
+        内置碼表路徑 ? '已自動解析内置碼表（無需聯網）' : '未找到本機緩存的碼表，已自動抓取並解析'
+      )
       void 抓取並解析()
     }, 600)
     return () => window.clearTimeout(定時器)
     // eslint-disable-next-line react-hooks/exhaustive-deps -- 抓取並解析每次渲染都重建，加進去會讓下面的 600ms 定時器被反覆重置
-  }, [當前方案, 加載中, 選中的文件, 編碼預覽數據.length, 自動抓取, store])
+  }, [當前方案, 内置碼表路徑, 加載中, 選中的文件, 編碼預覽數據.length, 自動抓取, store])
 
   // 處理文件上傳
   const 處理文件變化 = async (file: RcFile) => {
@@ -546,14 +586,28 @@ const CodeTableParserContent: React.FC = () => {
                 onChange={切換自動抓取}
                 aria-label="載入時自動抓取並解析"
               />
-              <Text type="secondary">載入時自動抓取並解析（默認關，聯網較慢）</Text>
+              <Text type="secondary">
+                {内置碼表路徑
+                  ? '載入時自動解析（内置碼表已預裝，不聯網）'
+                  : '載入時自動抓取並解析（默認關，聯網較慢）'}
+              </Text>
             </Space>
             <div>
               <Space wrap>
                 <Link href={當前方案.元數據.碼表下載鏈接} target="_blank">
                   {當前方案.元數據.碼表下載鏈接}
                 </Link>
-                {有緩存 ? (
+                {内置碼表路徑 ? (
+                  <Button
+                    type="primary"
+                    icon={<ThunderboltOutlined />}
+                    size="middle"
+                    onClick={() => void 解析本機緩存()}
+                    loading={加載中}
+                  >
+                    解析内置碼表（不聯網）
+                  </Button>
+                ) : 有緩存 ? (
                   <Button
                     type="primary"
                     icon={<ThunderboltOutlined />}
@@ -570,13 +624,13 @@ const CodeTableParserContent: React.FC = () => {
                 )}
                 <Button
                   size="middle"
-                  onClick={() => void 抓取並解析()}
+                  onClick={() => void 抓取並解析(!!内置碼表路徑)}
                   loading={加載中}
                   disabled={!當前方案.碼表元數據}
                 >
-                  聯網抓取+解析（慢）
+                  {内置碼表路徑 ? '強制從官網抓取（慢）' : '聯網抓取+解析（慢）'}
                 </Button>
-                {有緩存 && (
+                {!内置碼表路徑 && 有緩存 && (
                   <Button size="middle" onClick={強制刷新並解析} disabled={加載中}>
                     忽略緩存重新抓取
                   </Button>
@@ -585,7 +639,8 @@ const CodeTableParserContent: React.FC = () => {
             </div>
             {緩存提示 && (
               <Text type="secondary" style={{ display: 'block', marginTop: 6 }}>
-                {緩存提示} · 點「使用本機緩存解析」直接讀取，不需重新下載
+                {緩存提示} · 點「{内置碼表路徑 ? '解析内置碼表' : '使用本機緩存解析'}
+                」直接讀取，不需重新下載
               </Text>
             )}
           </div>
