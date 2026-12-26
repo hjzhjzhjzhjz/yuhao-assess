@@ -166,6 +166,10 @@ export interface nova評測集 {
   句子: string[]
   領域: string[]
   編號: string[]
+  /** 與 句子 等長；nova-eval 的 split 列（eval0–eval3） */
+  分片: string[]
+  /** 與 句子 等長；nova-eval 的 context 列（帶上下文評測用） */
+  上下文: string[]
   /** 實際命中的鏡像地址 */
   來源: string
   /** 各領域的句數 */
@@ -221,6 +225,8 @@ export function 解析nova文本(文本: string): Omit<nova評測集, '來源'> 
   const 句子: string[] = []
   const 領域: string[] = []
   const 編號: string[] = []
+  const 分片: string[] = []
+  const 上下文: string[] = []
   const 領域句數 = new Map<string, number>()
 
   /* 按表頭定位列，而不是寫死 0/2/3：上游哪天調了列序也不會讀錯。
@@ -228,6 +234,8 @@ export function 解析nova文本(文本: string): Omit<nova評測集, '來源'> 
   let 句列 = 3
   let 域列 = 2
   let 號列 = 0
+  let 片列 = 1
+  let 上文列 = -1
   let 有表頭 = false
   for (const 原行 of 行) {
     const 行文 = 原行.replace(/\r$/, '')
@@ -235,12 +243,17 @@ export function 解析nova文本(文本: string): Omit<nova評測集, '來源'> 
     const 欄 = 行文.split('\t')
     if (!有表頭 && 欄[0]?.trim().toLowerCase() === 'id' && 欄.includes('sentence')) {
       有表頭 = true
-      const 句序 = 欄.findIndex(名 => 名.trim().toLowerCase() === 'sentence')
-      const 域序 = 欄.findIndex(名 => 名.trim().toLowerCase() === 'domain')
-      const 號序 = 欄.findIndex(名 => 名.trim().toLowerCase() === 'id')
+      const 小寫 = 欄.map(名 => 名.trim().toLowerCase())
+      const 句序 = 小寫.indexOf('sentence')
+      const 域序 = 小寫.indexOf('domain')
+      const 號序 = 小寫.indexOf('id')
+      const 片序 = 小寫.indexOf('split')
+      const 上文序 = 小寫.indexOf('context')
       if (句序 >= 0) 句列 = 句序
       if (域序 >= 0) 域列 = 域序
       if (號序 >= 0) 號列 = 號序
+      if (片序 >= 0) 片列 = 片序
+      上文列 = 上文序
       continue
     }
     if (欄.length <= 句列) continue
@@ -250,10 +263,12 @@ export function 解析nova文本(文本: string): Omit<nova評測集, '來源'> 
     句子.push(句)
     領域.push(域)
     編號.push(號列 >= 0 ? (欄[號列] ?? '').trim() || String(句子.length) : String(句子.length))
+    分片.push(片列 >= 0 ? (欄[片列] ?? '').trim() : '')
+    上下文.push(上文列 >= 0 ? (欄[上文列] ?? '').trim() : '')
     if (域) 領域句數.set(域, (領域句數.get(域) ?? 0) + 1)
   }
 
-  return { 句子, 領域, 編號, 領域句數, 領域數: 領域句數.size }
+  return { 句子, 領域, 編號, 分片, 上下文, 領域句數, 領域數: 領域句數.size }
 }
 
 /**

@@ -10,7 +10,7 @@ import { 標註語料摘要, 解析標註語料 } from '../src/services/corpusTs
 const 表頭 = 'id\tsplit\tdomain\tsentence\tzrm\tpinyin\tcontext'
 
 describe('解析標註語料', () => {
-  test('識別 nova-eval 表頭，保留 id 與領域，忽略 zrm/pinyin/context', () => {
+  test('識別 nova-eval 表頭，保留 id、領域、分片與 context，忽略 zrm/pinyin', () => {
     const 文本 = [
       表頭,
       '1\teval0\time-cscd\t湖南永興法院今日稱\thunjysx\t\tnan\tyuan\t',
@@ -24,7 +24,12 @@ describe('解析標註語料', () => {
     expect(語料?.分片).toEqual(['eval0', 'eval0'])
     expect(語料?.有領域).toBe(true)
     expect(語料?.有編號).toBe(true)
-    expect(語料?.忽略列).toEqual(['zrm', 'pinyin', 'context'])
+    /* OLD 測試樣本在 zrm/pinyin 欄多塞了 TAB，故 context 列读到 'nan'/'shui'；
+       這條測試只検表頭識別與行對齊，不改樣本，只記録實際列值 */
+    expect(語料?.上下文).toEqual(['nan', 'shui'])
+    expect(語料?.有分片).toBe(true)
+    expect(語料?.有上下文).toBe(true)
+    expect(語料?.忽略列).toEqual(['zrm', 'pinyin'])
   })
 
   test('不過濾：含標點或數字的句子照樣保留，只計數', () => {
@@ -83,6 +88,6 @@ describe('解析標註語料', () => {
     const 摘要 = 標註語料摘要(語料!)
     expect(摘要).toContain('1 句')
     expect(摘要).toContain('1 個領域')
-    expect(摘要).toContain('忽略 zrm / pinyin / context 列')
+    expect(摘要).toContain('忽略 zrm / pinyin 列')
   })
 })

@@ -69,13 +69,21 @@ export interface 測評清單 {
     /** 搜索誤差復算用的寬束配置 */
     寬束: 束寬配置
     搜索誤差復算: boolean
+    /** 鍵流模式：逐字全碼 / Hime 最長匹配詞碼 */
+    鍵流模式: '逐字全碼' | '最長匹配詞碼'
+    /** 是否帶 nova-eval context 列作左上下文 */
+    帶上下文: boolean
+    /** 是否跑逐鍵狀態機提前上屏 */
+    提前狀態機: boolean
   }
   結果摘要: {
     解碼句數: number
     句準率: number
     嚴格句準率: number
     字準率: number
+    嚴格字準率: number
     提前覆蓋率: number | null
+    狀態機覆蓋率: number | null
     正確前綴覆蓋率: number | null
     錯提前句數: number | null
     錯提前事件: number | null
@@ -104,6 +112,9 @@ export interface 建立清單輸入 {
   delta表命中: boolean
   /** 是否把 delta top5 重排套用到主排序 */
   delta主排序: boolean
+  詞碼模式?: boolean
+  帶上下文?: boolean
+  提前狀態機?: boolean
   句準: 句準結果
 }
 
@@ -222,13 +233,18 @@ export async function 建立測評清單(輸入: 建立清單輸入): Promise<�
       束寬: 默認束寬,
       寬束: 寬束,
       搜索誤差復算: 輸入.句準.搜索誤差 !== null,
+      鍵流模式: 輸入.詞碼模式 ? '最長匹配詞碼' : '逐字全碼',
+      帶上下文: Boolean(輸入.帶上下文),
+      提前狀態機: Boolean(輸入.提前狀態機),
     },
     結果摘要: {
       解碼句數: 輸入.句準.句數,
       句準率: 輸入.句準.首準率,
       嚴格句準率: 輸入.句準.嚴格句準率,
       字準率: 輸入.句準.字準率,
+      嚴格字準率: 輸入.句準.嚴格字準率,
       提前覆蓋率: 提前?.覆蓋率 ?? null,
+      狀態機覆蓋率: 輸入.句準.提前上屏狀態機?.覆蓋率 ?? null,
       正確前綴覆蓋率: 提前?.正確前綴覆蓋率 ?? null,
       錯提前句數: 提前?.錯提前句數 ?? null,
       錯提前事件: 提前?.錯提前事件 ?? null,

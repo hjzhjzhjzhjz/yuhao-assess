@@ -13,6 +13,7 @@ import {
   Modal,
   message,
   Progress,
+  Segmented,
   Space,
   Switch,
   Table,
@@ -60,6 +61,7 @@ import {
   type 句準結果,
   提前上屏置信門檻,
   提前上屏默認上限,
+  提前狀態機默認上限,
 } from '@/services/sentenceEngine'
 import type {
   整句指標介面,
@@ -134,6 +136,9 @@ interface 測評參數 {
   碼表: unknown
   語料: string[] | null
   delta主排序: boolean
+  詞碼模式: boolean
+  帶上下文: boolean
+  提前狀態機: boolean
 }
 
 /** 結果緩存狀態：命中時在工具列説明「這輪没重算」，並給出緩存時間 */
@@ -479,6 +484,8 @@ const SentenceEvaluationPage: React.FC = () => {
   /* 上傳的是帶表頭的 TSV 時才有：與 上傳句庫 同序同長 */
   const [上傳領域, 設置上傳領域] = useState<string[] | null>(null)
   const [上傳編號, 設置上傳編號] = useState<string[] | null>(null)
+  const [上傳分片, 設置上傳分片] = useState<string[] | null>(null)
+  const [上傳上下文, 設置上傳上下文] = useState<string[] | null>(null)
   /* 語料來自 nova-eval 公開集時爲 true：頁面要顯示出處與各領域的許可狀態 */
   const [是nova語料, 設置是nova語料] = useState(false)
   const [nova抓取中, 設置nova抓取中] = useState(false)
@@ -499,6 +506,10 @@ const SentenceEvaluationPage: React.FC = () => {
   const [導出歸一化, 設置導出歸一化] = useState(false)
   /* 4-gram delta 重排只當對比統計時不影響主指標；打開後套用到主排序並重算 */
   const [delta主排序, 設置delta主排序] = useState(false)
+  /* 上游對齊開關：鍵流模式（Hime 最長匹配詞碼）、帶上下文、逐鍵狀態機 */
+  const [詞碼模式, 設置詞碼模式] = useState(false)
+  const [帶上下文, 設置帶上下文] = useState(false)
+  const [提前狀態機, 設置提前狀態機] = useState(false)
   /* 當量表没拿到（網絡／路徑問題）：當量相關指標會是 0，得在頁面上説清楚，
      否則用户看到的是一排 0.000，以爲是算錯了 */
   const [當量缺失, 設置當量缺失] = useState(false)
@@ -524,6 +535,9 @@ const SentenceEvaluationPage: React.FC = () => {
 
   /* 領域標籤與 待測句子 同序同長，索引一一對應 */
   const 待測領域 = useMemo(() => 上傳領域, [上傳領域])
+  const 待測分片 = useMemo(() => 上傳分片, [上傳分片])
+  const 待測上下文 = useMemo(() => 上傳上下文, [上傳上下文])
+  const 有上下文 = !!帶上下文 && !!待測上下文?.some(文 => 文)
 
   const 語料元數據 = useMemo<語料元數據 | null>(
     () => (當前語料 ? 計算語料元數據(當前語料, 上傳領域) : null),
@@ -602,6 +616,10 @@ const SentenceEvaluationPage: React.FC = () => {
           選重鍵表,
           當量表命中,
           delta主排序,
+          詞碼模式,
+          帶上下文: 有上下文,
+          提前狀態機,
+          分片哈希: 文本哈希((待測分片 ?? []).join('\n')),
         })
         if (!強制重測) {
           const 緩存 = await 讀取測評緩存(鍵)
@@ -610,7 +628,14 @@ const SentenceEvaluationPage: React.FC = () => {
             設置句準(緩存.句準)
             設置測評清單(緩存.清單)
             發佈對比摘要(緩存.結果, 緩存.句準, 緩存.清單)
-            設置上次測評參數({ 碼表: 處理後碼表, 語料: 當前語料, delta主排序 })
+            設置上次測評參數({
+              碼表: 處理後碼表,
+              語料: 當前語料,
+              delta主排序,
+              詞碼模式,
+              帶上下文: 有上下文,
+              提前狀態機,
+            })
             設置緩存狀態({ 命中: true, 時間戳: 緩存.時間戳 })
             設置缺字展開(false)
             設置計算中(false)
@@ -631,7 +656,14 @@ const SentenceEvaluationPage: React.FC = () => {
         })
         if (序號 !== 運行序號.current) return
         設置結果(測評結果)
-        設置上次測評參數({ 碼表: 處理後碼表, 語料: 當前語料, delta主排序 })
+        設置上次測評參數({
+          碼表: 處理後碼表,
+          語料: 當前語料,
+          delta主排序,
+          詞碼模式,
+          帶上下文: 有上下文,
+          提前狀態機,
+        })
 
         // 二、句準率：全部交給 worker，主頁只收進度與最終結果
         if (!worker可用()) throw new Error('分析 Worker 不可用，請刷新頁面重試')
@@ -651,6 +683,11 @@ const SentenceEvaluationPage: React.FC = () => {
             當量表: 可用當量表,
             保留逐句: true,
             delta主排序,
+            詞碼模式,
+            提前狀態機,
+            提前狀態機上限: 提前狀態機默認上限,
+            上文: 有上下文 ? (待測上下文 ?? undefined) : undefined,
+            分片: 待測分片 ?? undefined,
           },
           (完成, _總, 名稱) => {
             if (序號 !== 運行序號.current) return
@@ -683,6 +720,9 @@ const SentenceEvaluationPage: React.FC = () => {
           當量表命中,
           delta表命中: 解碼結果.delta表命中,
           delta主排序,
+          詞碼模式,
+          帶上下文: 有上下文,
+          提前狀態機,
           句準: 解碼結果.句準,
         })
         if (序號 === 運行序號.current) {
@@ -728,6 +768,11 @@ const SentenceEvaluationPage: React.FC = () => {
       語料元數據,
       發佈對比摘要,
       delta主排序,
+      詞碼模式,
+      有上下文,
+      待測上下文,
+      待測分片,
+      提前狀態機,
     ]
   )
 
@@ -793,6 +838,8 @@ const SentenceEvaluationPage: React.FC = () => {
       設置上傳句庫(集.句子)
       設置上傳領域(集.領域)
       設置上傳編號(集.編號)
+      設置上傳分片(集.分片)
+      設置上傳上下文(集.上下文)
       設置上傳檔名('nova-eval.tsv')
       設置是nova語料(true)
       設置結果(null)
@@ -860,7 +907,10 @@ const SentenceEvaluationPage: React.FC = () => {
     上次測評參數 !== null &&
     (上次測評參數.碼表 !== 處理後碼表 ||
       上次測評參數.語料 !== 當前語料 ||
-      上次測評參數.delta主排序 !== delta主排序)
+      上次測評參數.delta主排序 !== delta主排序 ||
+      上次測評參數.詞碼模式 !== 詞碼模式 ||
+      上次測評參數.帶上下文 !== 有上下文 ||
+      上次測評參數.提前狀態機 !== 提前狀態機)
 
   const 詳細内容 = 句準 ? (
     <Space orientation="vertical" size={16} style={{ width: '100%' }}>
@@ -1042,6 +1092,27 @@ const SentenceEvaluationPage: React.FC = () => {
                 {句準.首準率.toFixed(2)}% 是按句數加權的；領域之間句數不等時兩者會拉開，
                 差距越大説明短板越集中在少數領域。單個領域句數少時置信區間很寬，看大趨勢即可。
               </Paragraph>
+            </>
+          )}
+          {句準.分片對照.length > 0 && (
+            <>
+              <div style={{ marginBottom: 10 }}>
+                <Text strong style={{ fontSize: 13 }}>
+                  按 split 分片
+                </Text>
+                <Text type="secondary" style={{ fontSize: 12, marginLeft: 10 }}>
+                  nova-eval eval0–eval3 穩定性對照（各片覆蓋全部 23 個領域）
+                </Text>
+              </div>
+              <Table
+                size="small"
+                rowKey="名稱"
+                dataSource={句準.分片對照}
+                pagination={{ pageSize: 10, showSizeChanger: false, hideOnSinglePage: true }}
+                tableLayout="fixed"
+                style={{ marginBottom: 14 }}
+                columns={建立分領域列(手機, false)}
+              />
             </>
           )}
           {句準.當量對比 && (
@@ -1282,8 +1353,9 @@ const SentenceEvaluationPage: React.FC = () => {
               >
                 語料 #{測評清單.語料.哈希} · seed {測評清單.隨機種子}（{測評清單.隨機種子説明}
                 ）· 提前上屏門檻 {測評清單.參數.提前上屏門檻} · 全語料等距抽{' '}
-                {測評清單.參數.提前上屏上限.toLocaleString()} 句統計 · 束寬{' '}
-                {測評清單.參數.束寬.名稱}
+                {測評清單.參數.提前上屏上限.toLocaleString()} 句統計 · 鍵流 {測評清單.參數.鍵流模式}{' '}
+                · 帶上下文 {測評清單.參數.帶上下文 ? '是' : '否'} · 逐鍵狀態機{' '}
+                {測評清單.參數.提前狀態機 ? '開' : '關'} · 束寬 {測評清單.參數.束寬.名稱}
               </Paragraph>
             </div>
           )}
@@ -1559,6 +1631,11 @@ const SentenceEvaluationPage: React.FC = () => {
                 副={`錯 ${句準.錯字數.toLocaleString()} / ${句準.字總數.toLocaleString()} 字`}
               />
               <數字條
+                名稱="嚴格字準率"
+                值={`${句準.嚴格字準率.toFixed(3)}%`}
+                副={`缺字句全錯 · ${句準.嚴格錯字數.toLocaleString()} / ${句準.嚴格字總數.toLocaleString()} 字`}
+              />
+              <數字條
                 名稱="候選内平均名次"
                 值={句準.候選内平均名次.toFixed(2)}
                 副={`top${候選上限} 外 ${句準.候選外.句數.toLocaleString()} 句（${句準.候選外.比例.toFixed(2)}%）· top10 外 ${(() => {
@@ -1677,6 +1754,52 @@ const SentenceEvaluationPage: React.FC = () => {
                 )}
               </div>
             )}
+            {/* 逐鍵狀態機口徑（Hime auto_commit.rs）：與一次性口徑並列，不覆蓋原數字 */}
+            {句準.提前上屏狀態機 && (
+              <div
+                style={{
+                  display: 'flex',
+                  flexWrap: 'wrap',
+                  gap: '4px 24px',
+                  alignItems: 'flex-start',
+                  marginBottom: 14,
+                  padding: '10px 12px',
+                  background: 'rgba(127,127,127,0.04)',
+                  borderRadius: 6,
+                  border: '1px dashed rgba(127,127,127,0.35)',
+                }}
+              >
+                <Text strong style={{ fontSize: 12, flexBasis: '100%' }}>
+                  逐鍵狀態機提前上屏 · Hime auto_commit.rs（{' '}
+                  {句準.提前上屏狀態機.句數.toLocaleString()} 句抽樣）
+                </Text>
+                <數字條
+                  名稱="狀態機覆蓋率"
+                  值={`${句準.提前上屏狀態機.覆蓋率.toFixed(1)}%`}
+                  副={`上屏 ${句準.提前上屏狀態機.上屏字數.toLocaleString()} / ${句準.提前上屏狀態機.字總數.toLocaleString()} 字`}
+                />
+                <數字條
+                  名稱="上屏準確"
+                  值={`${句準.提前上屏狀態機.上屏準確率.toFixed(3)}%`}
+                  副={`錯提前 ${句準.提前上屏狀態機.錯提前句數} 句 / ${句準.提前上屏狀態機.錯提前事件} 事件`}
+                />
+                <數字條
+                  名稱="正確前綴覆蓋"
+                  值={`${句準.提前上屏狀態機.正確前綴覆蓋率.toFixed(2)}%`}
+                  副={`${句準.提前上屏狀態機.正確前綴字數.toLocaleString()} 字`}
+                />
+                <數字條
+                  名稱="提交次數"
+                  值={句準.提前上屏狀態機.次數均.toFixed(2)}
+                  副="次 / 句 · 3 代證據或 2 次強確認"
+                />
+                <數字條
+                  名稱="句末殘留"
+                  值={`${句準.提前上屏狀態機.末鍵均.toFixed(2)} 鍵`}
+                  副={`${句準.提前上屏狀態機.末字均.toFixed(2)} 字 · p50 ${句準.提前上屏狀態機.未上屏鍵分位.p50} / p90 ${句準.提前上屏狀態機.未上屏鍵分位.p90} 鍵`}
+                />
+              </div>
+            )}
             {/* Top-k 累計命中：平均名次 1.8 可能是「八成第一、少数掉到第 3」，
                 也可能是「一半第一、一半候選外」，兩者要修的地方完全不同 */}
             <div
@@ -1731,9 +1854,13 @@ const SentenceEvaluationPage: React.FC = () => {
             )}
             <Paragraph type="secondary" style={{ marginTop: 12, marginBottom: 0, fontSize: 12 }}>
               句準率按虎符萬句口徑，逐字首選按 AutoRime 跟打口徑（詳見「詳細分析」頁籤）。
-              置信區間按句數計；字準率爲 micro 口徑（總錯字 ÷ 總字數）。當量取本輪鍵流，
+              置信區間按句數計；字準率爲 micro 口徑（總錯字 ÷
+              總字數），另列「嚴格字準率」把缺字句按全句皆錯計入分母，對齊
+              nova-eval.score。當量取本輪鍵流，
               與「速度當量」頁的字頻加權口徑不同，不可互換。提前上屏份額在束截斷時按保留質量比例保守折減，
-              截斷丢掉的候選質量計入分母。
+              截斷丢掉的候選質量計入分母。句準取候選菜單首選（對應 nova-eval replay 的 --final
+              menu），與真正按空格上屏的 --final commit 口徑不同；nova-eval 官方 83.0% 爲帶 context
+              列的結果，可開「帶上下文測評」對齊。
             </Paragraph>
           </>
         )}
@@ -1845,11 +1972,15 @@ const SentenceEvaluationPage: React.FC = () => {
                     let 句子: string[]
                     let 領域: string[] | null = null
                     let 編號: string[] | null = null
+                    let 分片: string[] | null = null
+                    let 上下文: string[] | null = null
                     let 提示: string
                     if (標註) {
                       句子 = 標註.句子
                       領域 = 標註.領域
                       編號 = 標註.編號
+                      分片 = 標註.分片
+                      上下文 = 標註.上下文
                       提示 = 標註語料摘要(標註)
                     } else {
                       /* 整篇文章直接按行讀會得到帶標點的長句，句準率失真：
@@ -1871,6 +2002,8 @@ const SentenceEvaluationPage: React.FC = () => {
                     設置上傳句庫(句子)
                     設置上傳領域(領域)
                     設置上傳編號(編號)
+                    設置上傳分片(分片)
+                    設置上傳上下文(上下文)
                     設置上傳檔名(file.name)
                     設置結果(null)
                     設置句準(null)
@@ -1946,6 +2079,55 @@ const SentenceEvaluationPage: React.FC = () => {
                 </Text>
               </Space>
             </Space>
+            {/* 上游對齊口徑：默認逐字全碼、不帶上下文、一次性提前上屏；
+                三項均可切換並與原口徑並列對照，改後需重新測評 */}
+            <div
+              style={{
+                flexBasis: '100%',
+                display: 'flex',
+                flexWrap: 'wrap',
+                gap: '8px 20px',
+                alignItems: 'center',
+              }}
+            >
+              <Space size={6}>
+                <Text type="secondary" style={{ fontSize: 12 }}>
+                  鍵流模式
+                </Text>
+                <Segmented
+                  size="small"
+                  options={['逐字全碼', '最長匹配詞碼']}
+                  value={詞碼模式 ? '最長匹配詞碼' : '逐字全碼'}
+                  onChange={值 => 設置詞碼模式(值 === '最長匹配詞碼')}
+                  disabled={計算中}
+                />
+                <Text type="secondary" style={{ fontSize: 11 }}>
+                  Hime sentence_keys（≤8 字詞碼）
+                </Text>
+              </Space>
+              <Space size={6}>
+                <Switch
+                  size="small"
+                  checked={有上下文}
+                  onChange={設置帶上下文}
+                  disabled={計算中 || !待測上下文?.some(文 => 文)}
+                />
+                <Text type="secondary" style={{ fontSize: 12 }}>
+                  帶上下文測評（nova-eval context 列）
+                </Text>
+              </Space>
+              <Space size={6}>
+                <Switch
+                  size="small"
+                  checked={提前狀態機}
+                  onChange={設置提前狀態機}
+                  disabled={計算中}
+                />
+                <Text type="secondary" style={{ fontSize: 12 }}>
+                  逐鍵提前上屏（Hime 狀態機，抽樣 {提前狀態機默認上限} 句）
+                </Text>
+              </Space>
+            </div>
             {語料元數據 && (
               <Text type="secondary" style={{ flexBasis: '100%', fontSize: 12 }}>
                 語料：{語料元數據摘要(語料元數據)}

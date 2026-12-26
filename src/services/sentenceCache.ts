@@ -20,7 +20,7 @@ const 庫名 = 'yuhao-assess-sentence-cache'
 const 庫版本 = 1
 const 倉名 = 'results'
 /** 引擎口徑（束寬、證據截斷折減、候選外、提前上屏、delta 重排等）一變就作廢舊緩存 */
-const 算法版本 = 10
+const 算法版本 = 12
 const 最多保留 = 6
 
 export interface 測評緩存參數 {
@@ -31,6 +31,10 @@ export interface 測評緩存參數 {
   選重鍵表: unknown
   當量表命中: boolean
   delta主排序?: boolean
+  詞碼模式?: boolean
+  帶上下文?: boolean
+  提前狀態機?: boolean
+  分片哈希?: string
 }
 
 export interface 測評緩存記録 {
@@ -62,6 +66,10 @@ export function 生成測評緩存鍵(參數: 測評緩存參數): string {
     參數.選重鍵表,
     參數.當量表命中,
     Boolean(參數.delta主排序),
+    Boolean(參數.詞碼模式),
+    Boolean(參數.帶上下文),
+    Boolean(參數.提前狀態機),
+    參數.分片哈希 ?? '',
   ])
   return `${算法版本}-${哈希文本(内容)}`
 }
@@ -129,6 +137,10 @@ export async function 讀取測評緩存(鍵: string): Promise<測評緩存記�
   if (!('搜索誤差' in 記録.句準)) return null
   // 舊緩存没有嚴格句準率（缺字句計入分母）與缺字原因，不能沿用
   if (typeof 記録.句準.嚴格句準率 !== 'number' || !Array.isArray(記録.句準.缺字原因)) return null
+  // 舊緩存没有嚴格字準率（缺字句按全句皆錯計入字準率分母），不能沿用
+  if (typeof 記録.句準.嚴格字準率 !== 'number') return null
+  // 舊緩存没有分片對照與逐鍵狀態機欄位，不能沿用
+  if (!Array.isArray(記録.句準.分片對照) || !('提前上屏狀態機' in 記録.句準)) return null
   if (!('束寬' in (記録.清單.參數 ?? {}))) return null
   return 記録
 }

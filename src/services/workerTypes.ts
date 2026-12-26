@@ -47,6 +47,16 @@ export interface 整句請求 {
   保留逐句: boolean
   /** 是否把 delta top5 重排套用到主排序（默認只統計對比） */
   delta主排序?: boolean
+  /** 鍵流模式：true 用 Hime 最長匹配詞碼，false 用逐字全碼 */
+  詞碼模式?: boolean
+  /** 是否跑逐鍵狀態機提前上屏（Hime auto_commit.rs，需逐代重解碼） */
+  提前狀態機?: boolean
+  /** 逐鍵狀態機抽樣句數 */
+  提前狀態機上限?: number
+  /** 與 句子列 等長的上文（nova-eval context 列） */
+  上文?: string[]
+  /** 與 句子列 等長的 split 分片標籤 */
+  分片?: string[]
 }
 
 export interface 中止請求 {

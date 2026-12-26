@@ -3,8 +3,9 @@
  *
  * 口徑參考 nova-ime/nova-eval 的 `data/nova-eval.tsv`：TAB 分隔、首行表頭、
  * 字段内不含 TAB 與換行（不用引號轉義），列有 `id / split / domain / sentence /
- * zrm / pinyin / context`。本頁是形碼測評，`zrm`、`pinyin`、`context` 三列用不上，
- * 直接忽略；有用的是 `domain`（分領域統計）與 `id`（導出結果給外部打分器時對齊）。
+ * zrm / pinyin / context`。本頁是形碼測評，`zrm`、`pinyin` 用不上而忽略；
+ * `domain`（分領域）、`id`（導出對齊）、`split`（分片穩定性）、`context`（帶上下文評測）
+ * 均解析保留——後兩者對應 nova-eval `replay/rime_replay.c` 的 `--context-prop` 口徑。
  *
  * ⚠️ 與「切分上傳語料」的根本區别：這條路徑**不過濾、不改寫任何一行**。
  * 句子保持原樣、順序不動、id 一一對應——否則導出的 `id<TAB>首選` 交回
@@ -16,6 +17,7 @@ const 句子列名 = new Set(['sentence', '句子', '文本', 'text'])
 const 領域列名 = new Set(['domain', '領域', '领域', 'category'])
 const 編號列名 = new Set(['id', '編號', '编号'])
 const 分片列名 = new Set(['split', '分片'])
+const 上下文列名 = new Set(['context', '上下文'])
 
 const 純漢字 = /^[\u4e00-\u9fff]+$/
 
@@ -40,10 +42,14 @@ export interface 標註語料 {
   編號: string[]
   /** 與 句子 等長；没有 split 列時全爲空串 */
   分片: string[]
+  /** 與 句子 等長；没有 context 列時全爲空串（nova-eval 带上文評測用） */
+  上下文: string[]
   有領域: boolean
   有編號: boolean
+  有分片: boolean
+  有上下文: boolean
   表頭: string[]
-  /** 認得出來但用不上的列（zrm / pinyin / context 等） */
+  /** 認得出來但用不上的列（zrm / pinyin 等） */
   忽略列: string[]
   統計: 標註語料統計
 }
@@ -69,11 +75,13 @@ export function 解析標註語料(文本: string): 標註語料 | null {
   const 域列 = 找列(領域列名)
   const 號列 = 找列(編號列名)
   const 片列 = 找列(分片列名)
+  const 上文列 = 找列(上下文列名)
 
   const 句子: string[] = []
   const 領域: string[] = []
   const 編號: string[] = []
   const 分片: string[] = []
+  const 上下文: string[] = []
   const 統計: 標註語料統計 = {
     數據行數: 0,
     保留句數: 0,
@@ -101,17 +109,21 @@ export function 解析標註語料(文本: string): 標註語料 | null {
     領域.push(域列 >= 0 ? (欄[域列] ?? '').trim() : '')
     編號.push(號列 >= 0 ? (欄[號列] ?? '').trim() : String(句子.length))
     分片.push(片列 >= 0 ? (欄[片列] ?? '').trim() : '')
+    上下文.push(上文列 >= 0 ? (欄[上文列] ?? '').trim() : '')
   }
 
   統計.保留句數 = 句子.length
-  const 用到 = new Set([句列, 域列, 號列, 片列])
+  const 用到 = new Set([句列, 域列, 號列, 片列, 上文列])
   return {
     句子,
     領域,
     編號,
     分片,
+    上下文,
     有領域: 域列 >= 0,
     有編號: 號列 >= 0,
+    有分片: 片列 >= 0,
+    有上下文: 上文列 >= 0,
     表頭,
     忽略列: 表頭.filter((_, 序) => !用到.has(序)),
     統計,
@@ -124,6 +136,9 @@ export function 標註語料摘要(語料: 標註語料): string {
   const 領域數 = new Set(語料.領域.filter(名 => 名)).size
   const 明細: string[] = []
   if (語料.有領域) 明細.push(`${領域數} 個領域`)
+  if (語料.有分片) 明細.push(`${new Set(語料.分片.filter(名 => 名)).size} 個分片`)
+  const 有上文句 = 語料.上下文.filter(文 => 文).length
+  if (語料.有上下文 && 有上文句 > 0) 明細.push(`${有上文句.toLocaleString()} 句帶上下文`)
   if (語料.忽略列.length > 0) 明細.push(`忽略 ${語料.忽略列.join(' / ')} 列`)
   if (統計.非純漢字 > 0) 明細.push(`${統計.非純漢字.toLocaleString()} 句含非漢字（照常參與）`)
   const 丢棄 = 統計.空句 + 統計.欄位不足

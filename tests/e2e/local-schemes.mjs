@@ -276,6 +276,14 @@ await 頁.waitForTimeout(500)
 
 await 打開導航()
 await 頁.getByRole('menuitem', { name: '分析' }).click()
+await 頁.getByRole('tab', { name: '整句測評' }).click()
+await 頁.getByText('鍵流模式', { exact: true }).first().waitFor({ timeout: 20000 })
+檢查(
+  (await 頁.getByText('帶上下文測評（nova-eval context 列）', { exact: false }).count()) > 0 &&
+    (await 頁.getByText('逐鍵提前上屏（Hime 狀態機', { exact: false }).count()) > 0,
+  '上游對齊的三個口徑入口默認可見'
+)
+await 頁.getByRole('tab', { name: '靜態重碼' }).click()
 const 數字按鈕 = 頁.locator('.ant-table-tbody tr').first().locator('button').first()
 await 數字按鈕.waitFor({ timeout: 30000 })
 await 頁.waitForFunction(
