@@ -1,6 +1,7 @@
 import { PlusOutlined, ReloadOutlined } from '@ant-design/icons'
 import type { TableColumnsType, TableColumnType } from 'antd'
 import {
+  Alert,
   Button,
   Card,
   Checkbox,
@@ -47,8 +48,16 @@ import {
   type 手感字頻來源,
 } from '@/services/fingeringDiagnosisService'
 import { type 内置方案配置, 加載方案, 獲取内置方案列表 } from '@/services/schemeService'
+import { 當前算法版本 } from '@/services/sentenceAlgorithmVersion'
 import type { 整句指標摘要介面, 整句測評摘要介面 } from '@/services/sentenceEvaluationService'
 import type { 全碼簡碼型别, 字頻來源型别 } from '@/types'
+import {
+  取可編碼句準率,
+  取可編碼置信區間,
+  取嚴格句準率,
+  取嚴格置信區間,
+  置信區間重疊,
+} from '@/utils/comparisonSentenceMetrics'
 
 const { Title, Paragraph, Text } = Typography
 
@@ -357,6 +366,8 @@ type 對比列 = TableColumnType<對比方案數據介面> & {
   提取數值?: 數值提取器
   /** 高亮方向：缺省 '低'（越小越好），句準率等越高越好用 '高' */
   最優方向?: '低' | '高'
+  /** 可選：提供置信區間時，最優值與次優 CI 重疊會附加 † 提示 */
+  置信區間?: (record: 對比方案數據介面) => [number, number] | null
 }
 
 // 分組表頭：全碼 / 簡碼 兩組同表並列，不再需要切換
@@ -859,12 +870,17 @@ const ComparisonPage: React.FC = () => {
       key: string,
       title: string,
       取值: (record: 對比方案數據介面) => number | undefined,
-      格式: (值: number) => string,
-      方向: '低' | '高' = '低'
+      格式: (值: number, record: 對比方案數據介面) => React.ReactNode,
+      方向: '低' | '高' = '低',
+      置信區間?: (record: 對比方案數據介面) => [number, number] | null
     ): 對比列 => ({
       title,
       key,
       最優方向: 方向,
+      置信區間,
+      // 高向指标首点即降序（最优在前），与「越高越好」一致；表格级默认仍是升序优先
+      sortDirections:
+        方向 === '高' ? ['descend', 'ascend', 'descend'] : ['ascend', 'descend', 'ascend'],
       sorter: (a, b) => {
         const a值 = 取值(a)
         const b值 = 取值(b)
@@ -875,16 +891,55 @@ const ComparisonPage: React.FC = () => {
       提取數值: 取值,
       render: (_: unknown, record: 對比方案數據介面) => {
         const 值 = 取值(record)
-        return 值 !== undefined ? 格式(值) : '-'
+        return 值 !== undefined ? 格式(值, record) : '-'
       },
     })
 
     const 百分 = (值: number) => `${值.toFixed(2)}%`
     const 三位 = (值: number) => 值.toFixed(3)
+    const 帶區間百分 =
+      (取區間: (record: 對比方案數據介面) => [number, number] | null) =>
+      (值: number, record: 對比方案數據介面) => {
+        const 區間 = 取區間(record)
+        return (
+          <div>
+            <div>{百分(值)}</div>
+            {區間 && (
+              <div style={{ fontSize: 10, fontWeight: 400, color: 主題色.次要文字 }}>
+                95% CI {區間[0].toFixed(1)}–{區間[1].toFixed(1)}%
+              </div>
+            )}
+          </div>
+        )
+      }
+    const 可編碼置信 = (record: 對比方案數據介面) => 取可編碼置信區間(取摘要(record))
+    const 嚴格置信 = (record: 對比方案數據介面) => 取嚴格置信區間(取摘要(record))
 
     const 句準列: 對比列[] = [
-      建數值列('句準率', '句準率', record => 取摘要(record)?.句準.首準率, 百分, '高'),
+      建數值列(
+        '可編碼句準率',
+        '可編碼句準率',
+        record => 取可編碼句準率(取摘要(record)),
+        帶區間百分(可編碼置信),
+        '高',
+        可編碼置信
+      ),
+      建數值列(
+        '嚴格句準率',
+        '嚴格句準率',
+        record => 取嚴格句準率(取摘要(record)),
+        帶區間百分(嚴格置信),
+        '高',
+        嚴格置信
+      ),
       建數值列('字準率', '字準率', record => 取摘要(record)?.句準.字準率, 百分, '高'),
+      建數值列(
+        '逐字首選句準率',
+        '逐字首選·句準率',
+        record => 取摘要(record)?.句準.逐字首選?.句準率,
+        百分,
+        '高'
+      ),
       建數值列(
         '逐字首選字準率',
         '逐字首選·字準率',
@@ -893,10 +948,36 @@ const ComparisonPage: React.FC = () => {
         '高'
       ),
       建數值列(
+        '搜索誤差救回率',
+        '搜索誤差·救回率',
+        record => 取摘要(record)?.句準.搜索誤差?.救回率,
+        百分,
+        '高'
+      ),
+      建數值列(
+        '提前上屏覆蓋率',
+        '提前上屏·覆蓋率',
+        record => 取摘要(record)?.句準.提前上屏?.覆蓋率,
+        百分,
+        '高'
+      ),
+      建數值列(
         '提前上屏準確率',
         '提前上屏·準確率',
         record => 取摘要(record)?.句準.提前上屏?.上屏準確率,
-        百分,
+        (值, record) => {
+          const 覆蓋 = 取摘要(record)?.句準.提前上屏?.覆蓋率
+          return (
+            <div>
+              <div>{百分(值)}</div>
+              {覆蓋 !== undefined && (
+                <div style={{ fontSize: 10, fontWeight: 400, color: 主題色.次要文字 }}>
+                  覆蓋 {覆蓋.toFixed(1)}%
+                </div>
+              )}
+            </div>
+          )
+        },
         '高'
       ),
     ]
@@ -1006,7 +1087,21 @@ const ComparisonPage: React.FC = () => {
         .map(r => 提取(r))
         .filter((v): v is number => v !== undefined && Number.isFinite(v))
       if (!有效.length) return col
-      const 最優 = (col as 對比列).最優方向 === '高' ? Math.max(...有效) : Math.min(...有效)
+      const 方向 = (col as 對比列).最優方向 ?? '低'
+      const 最優 = 方向 === '高' ? Math.max(...有效) : Math.min(...有效)
+      const 置信 = (col as 對比列).置信區間
+      let 最優與次優重疊 = false
+      if (置信 && 有效.length > 1) {
+        const 帶區間 = 對比方案列表
+          .map(r => ({ 值: 提取(r), 區間: 置信(r) }))
+          .filter(
+            (項): 項 is { 值: number; 區間: [number, number] } =>
+              項.值 !== undefined && Number.isFinite(項.值) && 項.區間 !== null
+          )
+          .sort((a, b) => (方向 === '高' ? b.值 - a.值 : a.值 - b.值))
+        const 次優 = 帶區間.find(項 => 項.值 !== 帶區間[0]?.值)
+        if (帶區間[0] && 次優) 最優與次優重疊 = 置信區間重疊(帶區間[0].區間, 次優.區間)
+      }
       const 原渲染 = col.render as 渲染函數
       return {
         ...col,
@@ -1015,7 +1110,17 @@ const ComparisonPage: React.FC = () => {
         render: (value: unknown, record: 對比方案數據介面, index: number) => {
           const 内容 = 原渲染(value, record, index)
           return 提取(record) === 最優 ? (
-            <b style={{ color: 主題色.青瓷緑, fontWeight: 700 }}>{内容}</b>
+            <b style={{ color: 主題色.青瓷緑, fontWeight: 700 }}>
+              {内容}
+              {最優與次優重疊 && (
+                <span
+                  title="與次優的 95% 置信區間重疊，差異不顯着"
+                  style={{ fontSize: 10, fontWeight: 400, marginInlineStart: 2 }}
+                >
+                  †
+                </span>
+              )}
+            </b>
           ) : (
             内容
           )
@@ -1052,6 +1157,22 @@ const ComparisonPage: React.FC = () => {
 
   const 分析類型標題 = 分析類型全名[當前分析類型]
   const 需字頻來源 = 當前分析類型 === '當量與效率' || 當前分析類型 === '字根手感'
+  /** 整句測評：檢查内置靜態摘要與實時結果是否混排，並提取溯源信息 */
+  const 整句摘要列表 = useMemo(
+    () => 對比方案列表.map(r => r.整句測評).filter((s): s is 整句測評摘要介面 => !!s),
+    [對比方案列表]
+  )
+  const 整句口徑混排 =
+    當前分析類型 === '整句測評' &&
+    整句摘要列表.some(s => s.算法版本 === 當前算法版本) &&
+    整句摘要列表.some(s => s.算法版本 !== 當前算法版本)
+  const 整句語料哈希 = [...new Set(整句摘要列表.map(s => s.語料?.哈希).filter(Boolean))]
+  const 整句更新時間 = 整句摘要列表
+    .map(s => s.更新時間)
+    .filter((v): v is string => !!v)
+    .sort()
+  const 最早更新 = 整句更新時間.at(0)
+  const 最晚更新 = 整句更新時間.at(-1)
   /** 當量與效率的 10 個數值列短小，按固定列寬排；其餘分析是寬表，交由内容撑開 */
   const 窄表 = 當前分析類型 === '當量與效率'
   /** 窄表的最小内容寬：方案名列 + 每個數值列的下限（「一級簡碼當量」六字約 106px，取 118），不足時由外層橫向滚動 */
@@ -1149,6 +1270,21 @@ const ComparisonPage: React.FC = () => {
         }
         styles={{ body: { padding: '4px 12px 12px' } }}
       >
+        {整句口徑混排 && (
+          <Alert
+            type="warning"
+            showIcon
+            style={{ marginBottom: 10 }}
+            title="整句測評口徑混排：内置方案摘要早於當前算法版本"
+            description={
+              <>
+                内置方案的整句摘要是預先算好的靜態檔（無算法版本或早於 v{當前算法版本}），
+                與當前方案在瀏覽器實時計算的結果不同口徑；同表排序請以「嚴格句準率」與 95% CI
+                爲準，需要嚴格對齊時在整句測評頁重跑該方案。
+              </>
+            }
+          />
+        )}
         <div
           style={{
             position: 'relative',
@@ -1207,7 +1343,20 @@ const ComparisonPage: React.FC = () => {
         {當前分析類型 === '整句測評' && (
           <Paragraph type="secondary" style={{ margin: '10px 0 0', fontSize: 12 }}>
             整句測評固定用 nova-eval 全量語料與内置模型跑；「-」表示該方案尚無整句摘要。
-            句準率、字準率、逐字首選、提前上屏準確率越高越好，其餘越低越好。
+            所有列均越高越好，高向列首點即降序。「可編碼句準率」剔除缺字句，「嚴格句準率」把缺字句計失敗
+            （由摘要自帶的句數與缺字句數補算，對齊 nova-eval.score）；句準率附 Wilson 95% CI，
+            緑色最優值帶 † 表示與次優 CI 重疊、差異不顯着。「提前上屏·準確率」須與「覆蓋率」並看，
+            覆蓋過低時 100% 不代表上屏能力。
+            {整句語料哈希.length > 0 && (
+              <>
+                {' '}
+                語料哈希 {整句語料哈希.map(h => h.slice(0, 8)).join('、')}
+                {最早更新 &&
+                  ` · 摘要更新 ${最早更新.slice(0, 10)}${
+                    最晚更新 && 最晚更新 !== 最早更新 ? `～${最晚更新.slice(0, 10)}` : ''
+                  }`}
+              </>
+            )}
           </Paragraph>
         )}
       </Card>

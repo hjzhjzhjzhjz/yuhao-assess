@@ -9,6 +9,7 @@
 import { describe, expect, it } from 'bun:test'
 import { 解析導入JSON } from '../src/schemas/importScheme.ts'
 import { 合併測評結果 } from '../src/services/exportService.ts'
+import { 當前算法版本 } from '../src/services/sentenceAlgorithmVersion.ts'
 import type { 句準結果 } from '../src/services/sentenceEngine'
 import { 建立整句測評摘要, 計算整句測評 } from '../src/services/sentenceEvaluationService.ts'
 import type { 處理後的碼表結果介面 } from '../src/types'
@@ -135,6 +136,7 @@ describe('方案對比摘要補全', () => {
     expect((摘要.全碼 as unknown as Record<string, unknown>).選重分佈).toBeUndefined()
     expect(摘要.使用詞表).toBe(結果.使用詞表)
     expect(摘要.缺字句數).toBe(結果.缺字句數)
+    expect(摘要.算法版本).toBe(當前算法版本)
 
     // 摘要本身要能通過導入校驗
     const 導入 = 解析導入JSON(

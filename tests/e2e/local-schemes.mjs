@@ -241,6 +241,24 @@ const 彈窗 = await 頁
 await 頁.keyboard.press('Escape')
 await 頁.waitForTimeout(300)
 
+await 頁.locator('.ant-segmented-item').filter({ hasText: '整句測評' }).first().click()
+await 頁.getByText('95% CI', { exact: false }).first().waitFor({ timeout: 20000 })
+const 對比表頭 = await 頁.locator('.ant-table-thead').first().innerText()
+檢查(
+  對比表頭.includes('可編碼句準率') &&
+    對比表頭.includes('嚴格句準率') &&
+    對比表頭.includes('提前上屏·覆蓋率') &&
+    對比表頭.includes('搜索誤差·救回率'),
+  '對比頁整句測評並列可編碼／嚴格句準率、提前上屏覆蓋率與搜索誤差救回率'
+)
+const 對比表身 = await 頁.locator('.ant-table-tbody').first().innerText()
+檢查(
+  對比表身.includes('95% CI') &&
+    (對比表身.match(/93\.24%/g) ?? []).length >= 2 &&
+    對比表身.includes('覆蓋'),
+  '對比頁並列可編碼／嚴格句準率（無缺字時同值），附 Wilson 95% CI 與提前上屏覆蓋率'
+)
+
 // ── 載入本地小碼表後，點數字查漢字與漢字查詢 ──────────────────────────────────
 await 打開導航()
 await 頁.getByRole('menuitem', { name: '首頁' }).click()

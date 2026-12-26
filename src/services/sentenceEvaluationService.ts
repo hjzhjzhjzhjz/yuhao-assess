@@ -25,6 +25,7 @@
 import type { 處理後的碼表結果介面 } from '../types'
 import type { 選重鍵表型别 } from '../types/scheme'
 import { 默認選重鍵表 } from '../types/scheme'
+import { 當前算法版本 } from './sentenceAlgorithmVersion'
 import { 取鍵對當量 } from '../utils/equivKey'
 import {
   取鍵位信息,
@@ -536,6 +537,8 @@ export interface 整句測評摘要介面 {
   使用詞表: boolean
   缺字句數: number
   更新時間?: string
+  /** 生成這份摘要時的引擎口徑版本；内置方案的历史 JSON 没有此字段 */
+  算法版本?: number
 }
 
 export function 取整句指標摘要(指標: 整句指標介面): 整句指標摘要介面 {
@@ -602,5 +605,6 @@ export function 建立整句測評摘要(輸入: {
     使用詞表: 結果.使用詞表,
     缺字句數: 結果.缺字句數,
     更新時間: new Date().toISOString(),
+    算法版本: 當前算法版本,
   }
 }

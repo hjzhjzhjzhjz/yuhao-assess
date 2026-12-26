@@ -13,6 +13,7 @@
  */
 
 import type { 測評清單 } from './evaluationManifest'
+import { 當前算法版本 } from './sentenceAlgorithmVersion'
 import type { 句準結果 } from './sentenceEngine'
 import type { 整句測評結果介面 } from './sentenceEvaluationService'
 
@@ -20,7 +21,7 @@ const 庫名 = 'yuhao-assess-sentence-cache'
 const 庫版本 = 1
 const 倉名 = 'results'
 /** 引擎口徑（束寬、證據截斷折減、候選外、提前上屏、delta 重排等）一變就作廢舊緩存 */
-const 算法版本 = 12
+const 算法版本 = 當前算法版本
 const 最多保留 = 6
 
 export interface 測評緩存參數 {
