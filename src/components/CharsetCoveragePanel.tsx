@@ -12,7 +12,6 @@ import {
   type 漢字集名稱型别,
   過濾自定義字符集,
 } from '@/services/charsetService'
-import { 格式化覆蓋率 } from '@/utils/coveragePercent'
 
 const { Text } = Typography
 
@@ -86,20 +85,10 @@ const 覆蓋列: ColumnsType<覆蓋行> = [
     align: 'right',
     render: (_, 行: 覆蓋行) => {
       const 比率 = 行.理論 > 0 ? 行.收録 / 行.理論 : 0
-      const 缺失 = 行.理論 - 行.收録
       return (
-        <div>
-          <Tag color={比率 >= 0.9 ? 'green' : 比率 >= 0.5 ? 'blue' : 'orange'}>
-            {格式化覆蓋率(行.收録, 行.理論)}
-          </Tag>
-          {缺失 > 0 && 行.理論 > 0 && (
-            <div>
-              <Text type="secondary" style={{ fontSize: 10 }}>
-                缺 {缺失.toLocaleString()}
-              </Text>
-            </div>
-          )}
-        </div>
+        <Tag color={比率 >= 0.9 ? 'green' : 比率 >= 0.5 ? 'blue' : 'orange'}>
+          {(比率 * 100).toFixed(1)}%
+        </Tag>
       )
     },
   },
@@ -136,7 +125,7 @@ export const CharsetCoveragePanel: React.FC = () => {
             字符集: '大字集',
             理論: 大字集.size,
             收録: 統計大字集收録(字符, 大字集),
-            説明: '大字集.txt 主字表（基本區、擴A–E、擴G、兼容兩區與〇）',
+            説明: '大字集.txt 主字表（含 Unicode 擴展區、兼容漢字與〇）',
           },
         ]
 
