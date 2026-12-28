@@ -356,6 +356,17 @@ await 頁
   .first()
   .click()
 await 頁.getByText('碼表解析完成', { exact: false }).first().waitFor({ timeout: 90000 })
+const 大字集解析後 = 頁.locator('.ant-table-tbody tr').filter({ hasText: '大字集.txt' }).first()
+const 大字集儲存格 = await 大字集解析後.locator('td').allInnerTexts()
+const 大字集已收録 = Number((大字集儲存格[2] ?? '').replace(/,/g, ''))
+const 大字集覆蓋 = 大字集儲存格[3] ?? ''
+檢查(
+  大字集已收録 >= 30272
+    ? 大字集覆蓋.includes('100.0%')
+    : !大字集覆蓋.includes('100.0%') && 大字集覆蓋.includes('缺'),
+  '字集覆蓋率未滿時不顯示假 100.0%，並給出缺字數',
+  `收録=${大字集已收録} 覆蓋=${大字集覆蓋.replace(/\s+/g, ' ')}`
+)
 檢查(
   外域碼表請求.length === 0,
   '內置碼表解析全程零外域碼表請求',
