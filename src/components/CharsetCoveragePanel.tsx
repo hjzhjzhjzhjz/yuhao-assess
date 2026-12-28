@@ -4,6 +4,7 @@ import { getDefaultStore, useAtom } from 'jotai'
 import React, { useEffect, useState } from 'react'
 import { CJK區塊數據原子狀態 } from '@/atoms/charset'
 import { 碼表原子狀態 } from '@/atoms/codeTable'
+import { 加載大字集, 統計大字集收録 } from '@/services/bigCharsetService'
 import {
   getTheoreticalCharsetSize,
   loadCJKBlockData,
@@ -44,9 +45,11 @@ const 單區塊鍵: Record<(typeof 單區塊名稱)[number], string> = {
   CJK擴J: 'cjk_j',
 }
 
+type 覆蓋字符集名稱 = 漢字集名稱型别 | '大字集'
+
 interface 覆蓋行 {
   key: string
-  字符集: 漢字集名稱型别
+  字符集: 覆蓋字符集名稱
   理論: number
   收録: number
   説明: string
@@ -59,7 +62,7 @@ const 覆蓋列: ColumnsType<覆蓋行> = [
     title: '字符集',
     dataIndex: '字符集',
     width: 120,
-    render: (值: 漢字集名稱型别) => <Text strong>{值}</Text>,
+    render: (值: 覆蓋字符集名稱) => <Text strong>{值}</Text>,
   },
   {
     title: '理論字數',
@@ -96,13 +99,15 @@ const 覆蓋列: ColumnsType<覆蓋行> = [
   },
 ]
 
-/** 碼表解析的字集覆蓋：直接消費 cjkBlocks.json 的名義/實填上界，默認可見。 */
+/** 碼表解析的字集覆蓋：大字集.txt 主参照字集 + cjkBlocks.json 的名義/實填上界，默認可見。 */
 export const CharsetCoveragePanel: React.FC = () => {
   const [碼表] = useAtom(碼表原子狀態)
   const [區塊數據] = useAtom(CJK區塊數據原子狀態)
   const [列, 設列] = useState<覆蓋行[]>([])
   const [理論總數, 設理論總數] = useState(0)
   const [收録總數, 設收録總數] = useState(0)
+  const [大字集理論, 設大字集理論] = useState(0)
+  const [大字集收録, 設大字集收録] = useState(0)
   const [載入中, 設載入中] = useState(false)
 
   useEffect(() => {
@@ -112,9 +117,17 @@ export const CharsetCoveragePanel: React.FC = () => {
     async function 重算() {
       設載入中(true)
       try {
-        await loadCJKBlockData()
+        const [大字集] = await Promise.all([加載大字集(), loadCJKBlockData()])
         const 區塊 = getDefaultStore().get(CJK區塊數據原子狀態)?.blocks ?? {}
-        const 新列: 覆蓋行[] = []
+        const 新列: 覆蓋行[] = [
+          {
+            key: '大字集',
+            字符集: '大字集',
+            理論: 大字集.size,
+            收録: 統計大字集收録(字符, 大字集),
+            説明: '大字集.txt 主字表（含 Unicode 擴展區、兼容漢字與〇）',
+          },
+        ]
 
         for (const 名稱 of 單區塊名稱) {
           const 資料 = 區塊[單區塊鍵[名稱]]
@@ -151,6 +164,8 @@ export const CharsetCoveragePanel: React.FC = () => {
           設列(新列)
           設理論總數(到擴J理论)
           設收録總數(到擴J集合.size)
+          設大字集理論(大字集.size)
+          設大字集收録(新列[0]?.收録 ?? 0)
         }
       } finally {
         if (!已卸載) 設載入中(false)
@@ -168,7 +183,10 @@ export const CharsetCoveragePanel: React.FC = () => {
       size="small"
       title={`字集覆蓋（Unicode ${區塊數據?.version ?? '…'}）`}
       extra={
-        <Space size={8}>
+        <Space size={8} wrap>
+          <Tag color="purple">
+            大字集 收録 {大字集收録.toLocaleString()} / {大字集理論.toLocaleString()}
+          </Tag>
           <Tag>到擴J 理論 {理論總數.toLocaleString()}</Tag>
           <Tag color="blue">收録 {收録總數.toLocaleString()}</Tag>
         </Space>

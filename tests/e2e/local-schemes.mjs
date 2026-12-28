@@ -203,6 +203,12 @@ await 頁.getByText('字集覆蓋', { exact: false }).first().waitFor({ timeout:
   (await 頁.getByText('字集覆蓋', { exact: false }).count()) > 0,
   '碼表解析彈窗裏字集覆蓋面板默認可見'
 )
+const 大字集行 = 頁.locator('.ant-table-tbody tr').filter({ hasText: '大字集.txt' }).first()
+await 大字集行.waitFor({ timeout: 15000 })
+檢查(
+  (await 大字集行.innerText()).includes('30,272'),
+  '字集覆蓋面板默認顯示大字集.txt 主字表數據源（30,272 字）'
+)
 const 自動抓取開關 = 頁.getByRole('switch', { name: '載入時自動抓取並解析' })
 檢查((await 自動抓取開關.getAttribute('aria-checked')) === 'false', '碼表解析默認不自動聯網抓取')
 檢查(
